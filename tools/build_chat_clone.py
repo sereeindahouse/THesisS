@@ -38,6 +38,7 @@ OPTIONAL_FILES = ('data/stt-model-choice.json', 'requirements.txt', 'requirement
                   'runtime/website-sections.json', 'question_understanding.py', 'config/question-understanding.json')
 TREES = ('models/multilingual-e5-small', 'runtime/quality-media-20261021/teacher-media')
 KEY_FILE = 'runtime/gemini-credentials.dpapi'
+KEY_PATTERN = '*-credentials.dpapi'     # every saved service key (Windows-protected), never a .previous one
 MANIFEST = '.build-files.json'
 # Development notes kept beside the settings; no code reads them (a referral rule's own `note_mn` is
 # shown to the visitor and stays).
@@ -217,11 +218,15 @@ def build(target, *, root=ROOT, with_model=True, with_key=True, port=8780, dry_r
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, destination)
     key_copied = False
-    if with_key and (root / KEY_FILE).is_file() and not (target / KEY_FILE).exists():
+    keys = sorted((root / 'runtime').glob(KEY_PATTERN)) if with_key else []
+    for key in keys:
+        relative = 'runtime/' + key.name
+        if (target / relative).exists():
+            continue
         key_copied = True                 # the encrypted file as it is; never read or printed
         if not dry_run:
-            (target / KEY_FILE).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(root / KEY_FILE, target / KEY_FILE)
+            (target / relative).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(key, target / relative)
     # Files an earlier build wrote and this one does not: removed. Anything else in the folder stays.
     # With --skip-model the model already in the copy stays: the switch means «do not copy it now», not «remove
     # it» (code review 11/25).
