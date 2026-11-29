@@ -9,14 +9,14 @@
     node distance=0pt,
     box/.style={draw=nmBlueD, fill=nmBlue, line width=0.7pt, rounded corners=1.5pt, align=left, inner sep=3pt, minimum height=5.2mm},
     dom/.style={box, text width=3.7cm, anchor=west},
-    school/.style={draw=nmGreenD, fill=nmGreen},
+    school/.style={},
     subt/.style={box, text width=4.1cm, anchor=west},
     item/.style={box, text width=3.9cm, anchor=west},
     key/.style={minimum width=4mm, minimum height=3mm, inner sep=0pt, line width=0.7pt},
     note/.style={font=\scriptsize, inner sep=1.5pt},
     line/.style={semithick, black!70}]
 
-\node[box, draw=nmVioletD, fill=nmViolet, align=center, text width=2.1cm] (root) at (0,-2.275) {Сургуулийн\\мэдээлэл};
+\node[box, align=center, text width=2.1cm] (root) at (0,-2.275) {Сургуулийн\\мэдээлэл};
 
 \node[dom] (d0) at (2.6,0)     {Сургуулийн тухай};
 \node[dom] (d1) at (2.6,-0.65) {Элсэлт};
@@ -50,9 +50,5 @@
 
 % 11/29 хэрэглэгч: баганын нэр («Үндэс», «Хүрээ», «Дэд сэдэв (жишээ)», «Тэнхимийн мэдээлэл») хэрэггүй — бичвэр тайлбарлана.
 
-% --- өнгөний тайлбар
-\node[key, draw=nmBlueD, fill=nmBlue] (k1) at (2.8,-5.35) {};
-\node[note, anchor=west] at (k1.east) {вэб сайтаас авсан мэдээлэл};
-\node[key, draw=nmGreenD, fill=nmGreen] (k2) at (7.3,-5.35) {};
-\node[note, anchor=west] at (k2.east) {сургуулийн зүгээс өгсөн мэдээлэл};
+% 11/29 (4) хэрэглэгч: бүх зангилаа нэг өнгөтэй, өнгөний тайлбаргүй (хөх/ногоон ялгаа хасагдсан).
 \end{tikzpicture}
