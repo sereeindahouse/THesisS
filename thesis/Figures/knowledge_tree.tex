@@ -1,62 +1,61 @@
-% Мэдлэгийн модны бүтэц (TikZ). Эх: config/knowledge-topics.json (2026.11.16-нд тулгасан):
-% үндэс -> 11 хүрээ -> 31 дэд сэдэв. Зурагт «Элсэлт», «Байршил, өрөө» хоёр хүрээний дэд сэдвийг жишээ болгон задалсан.
-% 2026.11.20 (багш нар 11/17: «өнгө бүгд ижил»): хүрээг мэдээллийн эх сурвалжаар нь өнгөөр ялгасан —
-% хөх = вэб сайтаас авсан 8 хүрээ, ногоон = сургуулийн зүгээс өгсөн мэдээллийн 3 хүрээ (Хүснэгт 3.1-тэй ижил);
-% дэд сэдэв нь хүрээнийхээ өнгөтэй. Доод талд тайлбартай.
-% 2026.11.23 (багш: «жишээ болгон задалсан хүрээ өөр өнгөтэй байх хэрэг байна уу, бусад шиг болго»):
-% задалсан хоёр хүрээний тод дүүргэлтийг авч бусадтай ижил болгов; гарчгийн «(11)» тоог хасав (тайлбар доор нь).
+% Мэдлэгийн модны бүтэц (TikZ). Эх: config/knowledge-topics.json (2026.11.29-нд тулгасан): үндэс -> 8 хүрээ -> дэд сэдэв.
+% 2026.11.29 хэрэглэгч: «Байршил, өрөө», «Багш, ажилтан», «Анги, хичээлийн хуваарь» тусдаа хүрээ биш — тэдгээр нь
+% хамаарах хүрээндээ орно: багш, анги, хуваарь тэнхимийнхээ, алба тухайн хүрээний, өрөө «Холбоо барих, байршил»-ын дотор.
+% Зурагт «Сургалт, тэнхимүүд»-ийг (нэг тэнхимийн агуулгын хамт), «Сургуулийн тухай», «Холбоо барих, байршил»-ын
+% нэг дэд сэдвийг жишээ болгон задалсан. Хүрээ ба дэд сэдэв нь вэб сайтын цэсээр тул хөх; сургуулийн хүснэгтээс
+% мэдээлэл авдаг зангилаа ногоон. Зурагт тоо бичихгүй (багш 11/23). Шугам бүр хэвтээ, босоо.
 \begin{tikzpicture}[
     font=\footnotesize,
     node distance=0pt,
     box/.style={draw=nmBlueD, fill=nmBlue, line width=0.7pt, rounded corners=1.5pt, align=left, inner sep=3pt, minimum height=5.2mm},
-    dom/.style={box, text width=4.3cm, anchor=west},
+    dom/.style={box, text width=3.7cm, anchor=west},
     school/.style={draw=nmGreenD, fill=nmGreen},
-    subt/.style={box, text width=6.6cm, anchor=west},
+    subt/.style={box, text width=4.1cm, anchor=west},
+    item/.style={box, text width=3.9cm, anchor=west},
     key/.style={minimum width=4mm, minimum height=3mm, inner sep=0pt, line width=0.7pt},
     note/.style={font=\scriptsize, inner sep=1.5pt},
     line/.style={semithick, black!70}]
 
-\node[box, draw=nmVioletD, fill=nmViolet, align=center, text width=2.3cm] (root) at (0,-3.25) {Сургуулийн\\мэдээлэл};
+\node[box, draw=nmVioletD, fill=nmViolet, align=center, text width=2.1cm] (root) at (0,-2.275) {Сургуулийн\\мэдээлэл};
 
-\node[dom]       (d0)  at (2.9,0)     {Сургуулийн тухай};
-\node[dom]       (d1)  at (2.9,-0.65) {Элсэлт};
-\node[dom]       (d2)  at (2.9,-1.30) {Сургалт, тэнхимүүд};
-\node[dom]       (d3)  at (2.9,-1.95) {Оюутны амьдрал};
-\node[dom]       (d4)  at (2.9,-2.60) {Карьер, хамтын ажиллагаа};
-\node[dom]       (d5)  at (2.9,-3.25) {Мэдээ};
-\node[dom]       (d6)  at (2.9,-3.90) {Арга хэмжээ};
-\node[dom]       (d7)  at (2.9,-4.55) {Холбоо барих};
-\node[dom, school] (d8)  at (2.9,-5.20) {Байршил, өрөө};
-\node[dom, school] (d9)  at (2.9,-5.85) {Багш, ажилтан};
-\node[dom, school] (d10) at (2.9,-6.50) {Анги, хичээлийн хуваарь};
+\node[dom] (d0) at (2.6,0)     {Сургуулийн тухай};
+\node[dom] (d1) at (2.6,-0.65) {Элсэлт};
+\node[dom] (d2) at (2.6,-1.30) {Сургалт, тэнхимүүд};
+\node[dom] (d3) at (2.6,-1.95) {Оюутны амьдрал};
+\node[dom] (d4) at (2.6,-2.60) {Карьер, хамтын ажиллагаа};
+\node[dom] (d5) at (2.6,-3.25) {Мэдээ};
+\node[dom] (d6) at (2.6,-3.90) {Арга хэмжээ};
+\node[dom] (d7) at (2.6,-4.55) {Холбоо барих, байршил};
+\foreach \n in {d0,d1,d2,d3,d4,d5,d6,d7}
+    \draw[line] (root.east) -- ++(0.35,0) |- (\n.west);
 
-\foreach \n in {d0,d1,d2,d3,d4,d6,d7,d8,d9,d10}
-    \draw[line] (root.east) -- ++(0.45,0) |- (\n.west);
-\draw[line] (root.east) -- (d5.west);
+% дэд сэдэв (жишээ)
+\node[subt, school] (s0) at (7.1,0)     {Удирдлага, алба};
+\node[subt]         (s1) at (7.1,-0.75) {Хөтөлбөр, сургалтын хэлбэр};
+\node[subt]         (s2) at (7.1,-1.55) {Компьютерын ухааны тэнхим};
+\node[subt]         (s3) at (7.1,-2.35) {Бусад тэнхимүүд};
+\node[subt, school] (s4) at (7.1,-4.55) {Барилгын давхар, өрөө};
+\draw[line] (d0.east) -- (s0.west);
+\foreach \n in {s1,s2,s3}
+    \draw[line] (d2.east) -- ++(0.35,0) |- (\n.west);
+\draw[line] (d7.east) -- (s4.west);
 
-\node[subt] (a1) at (8.6,0.35)  {Элсэх шаардлага};
-\node[subt] (a2) at (8.6,-0.30) {Шалгалт, эссэ, ярилцлага};
-\node[subt] (a3) at (8.6,-0.95) {Бүрдүүлэх материал};
-\node[subt] (a4) at (8.6,-1.60) {Төлбөр, хураамж};
-\node[subt] (a5) at (8.6,-2.25) {Бүртгэл, элсэлтийн журам};
-\node[subt] (a6) at (8.6,-2.90) {Олимпиад, холбогдох элсэлтийн нөхцөл};
-\foreach \n in {a1,a2,a3,a4,a5,a6}
-    \draw[line] (d1.east) -- ++(0.45,0) |- (\n.west);
+% нэг тэнхимийн зангилааны агуулга
+\node[item]         (c1) at (11.9,-0.70) {Мэргэжил, хөтөлбөр};
+\node[item, school] (c2) at (11.9,-1.30) {Багш, ажлын өрөө, имэйл};
+\node[item, school] (c3) at (11.9,-1.90) {Анги бүлэг, ангийн өрөө};
+\node[item, school] (c4) at (11.9,-2.50) {Хичээлийн хуваарь};
+\foreach \n in {c1,c2,c3,c4}
+    \draw[line] (s2.east) -- ++(0.35,0) |- (\n.west);
 
-\node[subt, school] (l1) at (8.6,-4.55) {Давхар бүрийн өрөө};
-\node[subt, school] (l2) at (8.6,-5.20) {Ресепшн, үйлчилгээний өрөө};
-\node[subt, school] (l3) at (8.6,-5.85) {Тэнхимийн өрөө};
-\foreach \n in {l1,l3}
-    \draw[line] (d8.east) -- ++(0.45,0) |- (\n.west);
-\draw[line] (d8.east) -- (l2.west);
-
-\node[font=\scriptsize\bfseries, anchor=south] at (root.north |- 0,0.75) {Үндэс};
-\node[font=\scriptsize\bfseries, anchor=south west] at (2.9,0.75) {Хүрээ};
-\node[font=\scriptsize\bfseries, anchor=south west] at (8.6,0.75) {Дэд сэдэв (жишээ)};
+\node[font=\scriptsize\bfseries, anchor=south] at (root.north |- 0,0.45) {Үндэс};
+\node[font=\scriptsize\bfseries, anchor=south west] at (2.6,0.45) {Хүрээ};
+\node[font=\scriptsize\bfseries, anchor=south west] at (7.1,0.45) {Дэд сэдэв (жишээ)};
+\node[font=\scriptsize\bfseries, anchor=south west] at (11.9,0.45) {Тэнхимийн мэдээлэл};
 
 % --- өнгөний тайлбар
-\node[key, draw=nmBlueD, fill=nmBlue] (k1) at (3.1,-7.3) {};
+\node[key, draw=nmBlueD, fill=nmBlue] (k1) at (2.8,-5.35) {};
 \node[note, anchor=west] at (k1.east) {вэб сайтаас авсан мэдээлэл};
-\node[key, draw=nmGreenD, fill=nmGreen] (k2) at (8.8,-7.3) {};
+\node[key, draw=nmGreenD, fill=nmGreen] (k2) at (7.3,-5.35) {};
 \node[note, anchor=west] at (k2.east) {сургуулийн зүгээс өгсөн мэдээлэл};
 \end{tikzpicture}
