@@ -6,7 +6,7 @@ used in the knowledge tree and others».
 
 Read-only, no search, no model, no change to any answer:
 
-- tree():      the 11 domains (хүрээ) of config/knowledge-topics.json with their sub-sections (дэд хэсэг), and for
+- tree():      the domains (хүрээ; 8 since 11/29) of config/knowledge-topics.json with their sub-sections (дэд хэсэг), and for
                each how many saved pages and page sections, stored answers and school-table rows it holds;
 - datasets():  every data set the chat answers from, in plain words, with its size and the domains it feeds;
 - place():     for one reply, the domain and sub-section it came from and from which data set; for a reply that
@@ -14,7 +14,8 @@ Read-only, no search, no model, no change to any answer:
 
 Pages, sections, stored answers and facts are placed by the tree's own rules (URL rules, fact rules, labelled
 references — the same rules as tools/build_knowledge_tree.py); the school's tables by what they hold (rooms,
-offices, staff, classes, timetable). tree(), datasets() and place() carry counts only.
+offices, staff, classes, timetable): each row in the sub-section of its department or office, a room under
+«Холбоо барих, байршил» (11/29). tree(), datasets() and place() carry counts only.
 
 - full(kind):  11/28, the user: «show our all dataset … now it's just their names, I want to see it full» — every row of
                one data set for the «Бүгдийг харах» view: the school's tables (rooms, staff with post, office and school
@@ -36,30 +37,56 @@ SECTIONS_PATH = 'runtime/website-sections.json'
 ROOT_TOPIC, REVIEW_TOPIC = 'nmct', 'review-needed'
 WEEKDAYS_MN = dict(mon='Даваа', tue='Мягмар', wed='Лхагва', thu='Пүрэв', fri='Баасан', sat='Бямба', sun='Ням')
 
-# A reply from the school's tables: its reason code names what was looked up.
-REASON_TOPICS = {
-    'reception_person': 'staff.directory', 'reception_name_shared': 'staff.directory', 'reception_role_holder': 'staff.directory',
-    'reception_role_list': 'staff.directory', 'reception_role_name': 'staff.directory',
-    'reception_post_shared': 'staff.directory', 'reception_post_shared_at': 'staff.availability', 'reception_staff_at': 'staff.availability',
-    'reception_subject_teachers': 'staff.directory', 'reception_teacher_subjects': 'staff.directory',
-    'reception_office_staff': 'staff.directory', 'reception_class_teacher': 'classes.groups',
-    'reception_teacher_office': 'staff.offices', 'reception_teacher_office_unrecorded': 'staff.offices',
-    'reception_teacher_meet': 'staff.offices', 'reception_teacher_schedule': 'staff.availability', 'reception_teacher_at': 'staff.availability', 'reception_role_meet': 'staff.offices', 'reception_role_room': 'staff.offices',
-    'reception_teacher_email': 'staff.offices', 'reception_teacher_phone': 'staff.offices',
-    'reception_role_email': 'staff.offices', 'reception_teacher_hours': 'staff.offices',
-    'reception_subject_teacher_rooms': 'staff.offices', 'reception_class_teacher_room': 'classes.groups',
-    'reception_class_teacher_email': 'classes.groups',
-    'reception_teacher_day': 'staff.availability', 'reception_teacher_day_rooms': 'staff.availability',
-    'reception_teacher_timetable': 'staff.availability',
-    'reception_office_at': 'location.services', 'reception_service_lookup': 'location.services', 'reception_service_exists': 'location.services',
-    'reception_room_lookup': 'location.floors', 'reception_floor_rooms': 'location.floors',
-    'reception_purpose_lookup': 'location.floors', 'reception_department_rooms': 'location.departments',
-    'reception_class_room': 'classes.groups', 'reception_class_now': 'classes.timetable',
-    'reception_class_day': 'classes.timetable', 'reception_class_week': 'classes.timetable',
-    'reception_class_hours': 'classes.timetable', 'reception_school_hours': 'contact',
+# A reply from the school's tables: its reason code names what kind of row was looked up. Where the row sits in the
+# tree depends on the row (11/29, the user: the tree has the 8 website areas; a teacher, a class and its timetable
+# belong to their department, an office to the area it serves, a room by floor to «Холбоо барих, байршил»).
+PERSON, CLASS, OFFICE, ROOM, DEPARTMENT, HOURS = 'person', 'class', 'office', 'room', 'department', 'hours'
+REASON_KINDS = {
+    'reception_person': PERSON, 'reception_name_shared': PERSON, 'reception_role_holder': PERSON,
+    'reception_role_list': PERSON, 'reception_role_name': PERSON,
+    'reception_post_shared': PERSON, 'reception_post_shared_at': PERSON, 'reception_staff_at': PERSON,
+    'reception_subject_teachers': PERSON, 'reception_teacher_subjects': PERSON,
+    'reception_office_staff': OFFICE, 'reception_class_teacher': CLASS,
+    'reception_teacher_office': PERSON, 'reception_teacher_office_unrecorded': PERSON,
+    'reception_teacher_meet': PERSON, 'reception_teacher_schedule': PERSON, 'reception_teacher_at': PERSON,
+    'reception_role_meet': PERSON, 'reception_role_room': PERSON,
+    'reception_teacher_email': PERSON, 'reception_teacher_phone': PERSON,
+    'reception_role_email': PERSON, 'reception_teacher_hours': PERSON,
+    'reception_subject_teacher_rooms': PERSON, 'reception_class_teacher_room': CLASS,
+    'reception_class_teacher_email': CLASS,
+    'reception_teacher_day': PERSON, 'reception_teacher_day_rooms': PERSON,
+    'reception_teacher_timetable': PERSON,
+    'reception_office_at': OFFICE, 'reception_service_lookup': OFFICE, 'reception_service_exists': OFFICE,
+    'reception_room_lookup': ROOM, 'reception_floor_rooms': ROOM,
+    'reception_purpose_lookup': ROOM, 'reception_department_rooms': DEPARTMENT,
+    'reception_class_room': CLASS, 'reception_class_now': CLASS,
+    'reception_class_day': CLASS, 'reception_class_week': CLASS,
+    'reception_class_hours': CLASS, 'reception_school_hours': HOURS,
 }
+# Where a kind of row goes when the reply names no known person, class or office.
+KIND_FALLBACK = {PERSON: 'academics', CLASS: 'academics', OFFICE: 'school.offices', ROOM: 'contact.rooms',
+                 DEPARTMENT: 'academics', HOURS: 'contact'}
+# A department's sub-section, by a word of its name (the school's table spells «Барилга, дэд бүтцийн …»).
+DEPARTMENT_WORDS = (('компьютер', 'academics.computer-science'), ('механик', 'academics.mechanical'),
+                    ('цахилгаан', 'academics.electrical'), ('хими', 'academics.chemical'),
+                    ('барилга', 'academics.civil'), ('ерөнхий эрдэм', 'academics.general'))
+# An office or service of the school's tables, by a word of its name, to the area it serves.
+OFFICE_WORDS = (('карьер', 'career.centre'), ('номын сан', 'student.library'), ('оюутны алба', 'student.services'),
+                ('эмч', 'student.services'), ('сэтгэл зүйч', 'student.services'), ('сургалтын алба', 'school.offices'),
+                ('санхүү', 'school.offices'), ('чанарын алба', 'school.offices'), ('захирал', 'school.offices'),
+                ('захиргаа', 'school.offices'), ('ресепшн', 'school.offices'))
+
+
+def unit_topic(unit):
+    """The tree's sub-section for a department or office name of the school's tables, or None."""
+    text = (unit or '').casefold()
+    if 'тэнхим' in text:
+        return next((topic for word, topic in DEPARTMENT_WORDS if word in text), 'academics')
+    return next((topic for word, topic in OFFICE_WORDS if word in text), None)
+
+
 # The website's own teacher introductions, and fixed replies about the school itself.
-KIND_TOPICS = {'official_teacher_profile': 'staff.directory', 'partial_teacher_directory': 'staff.directory',
+KIND_TOPICS = {'official_teacher_profile': 'academics', 'partial_teacher_directory': 'academics',
                'school_website': 'contact'}
 SOURCE_LABELS = {'table': 'Сургуулиас өгсөн хүснэгт', 'stored': 'Сайтын үгээр бэлдсэн хариулт',
                  'section': 'Сайтын хуудасны хэсэг', 'page': 'Сайтын хуудас', 'site': 'Сургуулийн вэб сайт'}
@@ -107,6 +134,7 @@ class KnowledgeView:
         self.faq_topics, self.fact_topics = {}, {}
         self.website_database, self.content_database, self.tables = website_database, content_database, tables
         self._faqs, self._sources = [], {}
+        self._staff, self._groups, self._services = [], [], []
         self._pages(website_database)
         self._sections()
         self._content(content_database)
@@ -192,14 +220,24 @@ class KnowledgeView:
         rooms, staff = list(getattr(tables, 'rooms', ())), list(getattr(tables, 'staff', ()))
         classes, lessons = list(getattr(tables, 'classes', ())), list(getattr(tables, 'timetable', ()))
         services = [service for room in rooms for service in getattr(room, 'services', ())]
-        self._add('location.floors', 'rows', len(rooms))
-        self._add('location.services', 'rows', len(services))
-        self._add('location.departments', 'rows', sum(1 for room in rooms if getattr(room, 'department', '')))
-        self._add('staff.directory', 'rows', len(staff))
-        self._add('staff.offices', 'rows', sum(1 for person in staff if getattr(person, 'room', '')))
-        self._add('staff.availability', 'rows', len({getattr(lesson, 'teacher', '') for lesson in lessons} - {''}))
-        self._add('classes.groups', 'rows', len(classes))
-        self._add('classes.timetable', 'rows', len(lessons))
+        # Every row in the sub-section of the unit it belongs to (11/29).
+        self._add('contact.rooms', 'rows', len(rooms))
+        for room in rooms:
+            for service in getattr(room, 'services', ()):
+                self._add(unit_topic(service.name) or 'school.offices', 'rows')
+        department_of = {}
+        for person in staff:
+            topic = unit_topic(getattr(person, 'department', '')) or 'school.offices'
+            department_of[person.name] = topic
+            self._add(topic, 'rows')
+        for group in classes:
+            self._add(unit_topic(getattr(group, 'department', '')) or 'academics', 'rows')
+        group_topic = {group.group: unit_topic(getattr(group, 'department', '')) or 'academics' for group in classes}
+        for lesson in lessons:
+            self._add(group_topic.get(lesson.group) or department_of.get(lesson.teacher) or 'academics', 'rows')
+        self._staff = [(person.name, department_of[person.name]) for person in staff]
+        self._groups = sorted(group_topic.items(), key=lambda item: -len(item[0]))
+        self._services = sorted({service.name for room in rooms for service in getattr(room, 'services', ())}, key=len, reverse=True)
         self.sizes.update(rooms=len(rooms), services=len(services), staff=len(staff), classes=len(classes),
                           lessons=len(lessons))
 
@@ -270,7 +308,7 @@ class KnowledgeView:
         elif kind == 'site':
             made = self._full_site()
         else:
-            made = dict(title='Мэдлэгийн мод', note='Сургуулийн мэдээллийг зохион байгуулсан 11 хүрээ ба дэд хэсгүүд.',
+            made = dict(title='Мэдлэгийн мод', note='Сургуулийн мэдээллийг зохион байгуулсан ' + str(len(self.tree())) + ' хүрээ ба дэд хэсгүүд.',
                         tables=[dict(name='Хүрээ ба дэд хэсэг', columns=['Хүрээ', 'Дэд хэсэг', 'Сайтын хуудас', 'Хэсэг',
                                                                           'Бэлэн хариулт', 'Хүснэгтийн мөр'],
                                      rows=[[domain['label'], child['label']] + [child['counts'].get(key, 0) for key in
@@ -346,12 +384,31 @@ class KnowledgeView:
         return [key for key, words in self.keywords.items() if key in self.topics
                 and any(re.search(r'(?<!\w)' + re.escape(word), text) for word in words)]
 
-    def _one(self, reason, kind, faq_id, urls, locators):
+    def _table_topic(self, kind, text):
+        """The sub-section of the first person, class or office the reply names, by its unit in the school's tables."""
+        if kind in (PERSON, OFFICE, CLASS, DEPARTMENT):
+            found = []
+            if kind in (PERSON, OFFICE):
+                found += [(text.find(name), topic) for name, topic in self._staff if name and name in text]
+            if kind in (CLASS, PERSON):
+                found += [(match.start(), topic) for group, topic in self._groups
+                          for match in [re.search(r'(?<![\w-])' + re.escape(group) + r'(?![\w-])', text)] if match]
+            if kind in (OFFICE, DEPARTMENT, PERSON):
+                lowered = text.casefold()
+                found += [(lowered.find(name.casefold()), unit_topic(name)) for name in self._services
+                          if name.casefold() in lowered and unit_topic(name)]
+                if kind == DEPARTMENT:
+                    found += [(lowered.find(word), topic) for word, topic in DEPARTMENT_WORDS if word in lowered]
+            found = [item for item in found if item[0] >= 0 and item[1]]
+            if found:
+                return min(found)[1]
+        return KIND_FALLBACK.get(kind, 'academics')
+
+    def _one(self, reason, kind, faq_id, urls, locators, text=''):
         """(topic, data set) of one answered reply, or (None, None)."""
-        if reason in REASON_TOPICS or (reason or '').startswith('reception_'):
-            topic = REASON_TOPICS.get(reason) or ('classes.timetable' if 'class' in (reason or '') or 'timetable' in (reason or '')
-                                                  else 'location')
-            return topic, 'table'
+        if reason in REASON_KINDS or (reason or '').startswith('reception_'):
+            row = REASON_KINDS.get(reason) or (CLASS if 'class' in (reason or '') or 'timetable' in (reason or '') else ROOM)
+            return self._table_topic(row, text or ''), 'table'
         if kind in KIND_TOPICS:
             return KIND_TOPICS[kind], 'site'
         if faq_id and faq_id in self.faq_topics:
@@ -376,7 +433,8 @@ class KnowledgeView:
             if not part.get('answered', bool((part.get('answer') or '').strip())):
                 continue
             topic, source = self._one(part.get('reason_code'), part.get('answer_kind'), part.get('answer_faq_id'),
-                                      [url for url in part.get('source_urls') or [] if url], part.get('locators') or [])
+                                      [url for url in part.get('source_urls') or [] if url], part.get('locators') or [],
+                                      part.get('answer') or '')
             if topic is None or (topic, source) in seen:
                 continue
             seen.add((topic, source))

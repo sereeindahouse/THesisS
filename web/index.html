@@ -418,7 +418,7 @@ function renderTurn(turn, result) {
   refresh(); scrollDown();
 }
 // ---- the knowledge tree beside the chat (11/26) ----------------------------------------------------------
-// The server sends the tree (11 domains with sub-sections and what each holds) and the data sets; every reply
+// The server sends the tree (8 domains since 11/29, with sub-sections and what each holds) and the data sets; every reply
 // carries where in the tree it came from (result.knowledge). Nothing here changes an answer.
 let knowledge = null;
 const COUNT_WORDS = [["pages", "хуудас", "site"], ["sections", "хэсэг", "site"], ["answers", "бэлэн хариулт", "site"], ["rows", "хүснэгтийн мөр", "school"]];
@@ -429,7 +429,7 @@ function countBadges(counts) {
 }
 function drawTree() {
   const box = $("kTree"); box.replaceChildren();
-  box.append(el("p", "Сургуулийн мэдээллийг 11 хүрээ, тэдгээрийн дэд хэсгээр зохион байгуулсан. Асуулт бүр эдгээрийн аль нэгээс хайгдана. Хөх — сайтын мэдээлэл, ногоон — сургуулиас өгсөн хүснэгт.", "k-intro"));
+  box.append(el("p", "Сургуулийн мэдээллийг " + (knowledge?.tree || []).length + " хүрээ, тэдгээрийн дэд хэсгээр зохион байгуулсан. Багш, анги, хуваарь нь тэнхимийнхээ, алба нь хамаарах хүрээний, өрөө нь «Холбоо барих, байршил»-ын дотор байна. Хөх — сайтын мэдээлэл, ногоон — сургуулиас өгсөн хүснэгт.", "k-intro"));
   (knowledge?.tree || []).forEach((domain, index) => {
     const card = el("section", undefined, "k-domain"); card.dataset.id = domain.id;
     const head = el("div", undefined, "k-dhead"); head.append(el("span", String(index + 1), "k-num"), el("strong", domain.label));

@@ -11,7 +11,7 @@
       "nmct.edu.mn-ээс хадгалсан HTML болон сонгосон PDF/зургийн буулгалт, тэдгээрт холбогдсон бүтэцтэй баримт ба FAQ.",
       "Асуусан хүн/тэнхим, мэдээллийн талбар, он/хугацааг хамтад нь дэмжсэн эхийн мэдээлэл.",
       "Нэг эхийн хэд хэдэн мөрөөр өгсөн тоо, жагсаалт, нөхцөлийг бүтнээр нь авах хүсэлт.",
-      "Ресепшний асуулт: байршил, багш, анги, хуваарь. Сургуулиас мэдээлэл ирэхэд бөглөнө; одоогоор эх алга."
+      "Ресепшний асуулт: багш, анги, хуваарь (тэнхим бүрт), алба (тухайн хүрээнд), давхар, өрөө (Холбоо барих, байршил) — сургуулиас өгсөн хүснэгтээс."
     ],
     "excluded_mn": [
       "Хувийн дүн, ирц, нууц мэдээлэл, ажилтны нийтлэгдээгүй хувийн мэдээлэл.",
@@ -27,17 +27,14 @@
       "STT-ийн таньсан нэр/тоо тодорхой бус бол эхийн боломжит утгаар чимээгүй сольж болохгүй."
     ],
     "domains": [
-      {"topic_id": "school", "request_fields_mn": ["Танилцуулга, зорилго", "Түүх", "Чанарын баталгаажуулалтын нийтэлсэн мэдээлэл"]},
+      {"topic_id": "school", "request_fields_mn": ["Танилцуулга, зорилго", "Түүх", "Чанарын баталгаажуулалтын нийтэлсэн мэдээлэл", "Удирдлага, албадын байршил, ажлын цаг, ажилтан"]},
       {"topic_id": "admissions", "request_fields_mn": ["Элсэх шаардлага, хөтөлбөр", "Шалгалт, эссэ, ярилцлага", "Материал, төлбөр, бүртгэлийн нөхцөл", "Олимпиадын элсэлттэй холбоотой нөхцөл"]},
-      {"topic_id": "academics", "request_fields_mn": ["Тэнхим ба хөтөлбөр", "Нийтэлсэн багшийн танилцуулга", "Хичээл, кредит, хугацаа", "Нийтэлсэн оюутны тоо, лаборатори"]},
-      {"topic_id": "student", "request_fields_mn": ["Номын сан", "Суралцах ба спортын орчин", "Оюутны зөвлөлийн нийтэлсэн мэдээлэл"]},
-      {"topic_id": "career", "request_fields_mn": ["Дадлагын нийтэлсэн мэдээлэл", "Японтой холбоотой хөтөлбөр", "Хамтын ажиллагаа, хамтрагч байгууллагууд"]},
+      {"topic_id": "academics", "request_fields_mn": ["Тэнхим ба хөтөлбөр", "Нийтэлсэн багшийн танилцуулга", "Хичээл, кредит, хугацаа", "Нийтэлсэн оюутны тоо, лаборатори", "Тэнхим бүрийн багш, албан тушаал, ажлын өрөө", "Тэнхим бүрийн анги бүлэг, ангийн өрөө", "Долоо хоногийн хичээлийн хуваарь"]},
+      {"topic_id": "student", "request_fields_mn": ["Номын сан", "Суралцах ба спортын орчин", "Оюутны зөвлөлийн нийтэлсэн мэдээлэл", "Оюутны алба, эмч, сэтгэл зүйчийн байршил, цаг"]},
+      {"topic_id": "career", "request_fields_mn": ["Дадлагын нийтэлсэн мэдээлэл", "Японтой холбоотой хөтөлбөр", "Хамтын ажиллагаа, хамтрагч байгууллагууд", "Карьер хөгжлийн төвийн байршил, ажилтан"]},
       {"topic_id": "news", "request_fields_mn": ["Хадгалсан мэдээний агуулга", "Мэдээнд нэрлэсэн хүн, үйл явдал, нийтэлсэн огноо"]},
       {"topic_id": "events", "request_fields_mn": ["Хадгалсан арга хэмжээний агуулга, нөхцөл, огноо"]},
-      {"topic_id": "contact", "request_fields_mn": ["Нийтэлсэн ерөнхий утас, имэйл", "Байршил, цагийн хуваарийн эхэд байгаа мэдээлэл"]},
-      {"topic_id": "location", "request_fields_mn": ["Давхар бүрийн өрөө", "Ресепшн, номын сан, цайны газар зэрэг үйлчилгээний өрөө", "Тэнхимийн өрөө"]},
-      {"topic_id": "staff", "request_fields_mn": ["Тэнхим бүрийн багш, албан тушаал", "Багшийн өрөө, уулзах цаг", "Хуваариар одоо хичээлтэй эсвэл сул эсэх, дараагийн сул цаг"]},
-      {"topic_id": "classes", "request_fields_mn": ["Бүлэг, ангийн өрөө", "Нийтэлсэн долоо хоногийн хуваарь"]}
+      {"topic_id": "contact", "request_fields_mn": ["Нийтэлсэн ерөнхий утас, имэйл", "Байршил, цагийн хуваарийн эхэд байгаа мэдээлэл", "Давхар бүрийн өрөө, түүний зориулалт"]}
     ]
   },
   "topics": [
@@ -46,6 +43,7 @@
     {"topic_id": "school.overview", "parent_id": "school", "label_mn": "Ерөнхий танилцуулга"},
     {"topic_id": "school.history", "parent_id": "school", "label_mn": "Түүх"},
     {"topic_id": "school.quality", "parent_id": "school", "label_mn": "Чанарын баталгаажуулалт"},
+    {"topic_id": "school.offices", "parent_id": "school", "label_mn": "Удирдлага, алба"},
     {"topic_id": "admissions", "parent_id": "nmct", "label_mn": "Элсэлт"},
     {"topic_id": "admissions.requirements", "parent_id": "admissions", "label_mn": "Элсэх шаардлага"},
     {"topic_id": "admissions.exams", "parent_id": "admissions", "label_mn": "Шалгалт, эссэ, ярилцлага"},
@@ -66,24 +64,16 @@
     {"topic_id": "student.environment", "parent_id": "student", "label_mn": "Суралцах орчин"},
     {"topic_id": "student.sports", "parent_id": "student", "label_mn": "Спортын орчин"},
     {"topic_id": "student.council", "parent_id": "student", "label_mn": "Оюутны зөвлөл"},
+    {"topic_id": "student.services", "parent_id": "student", "label_mn": "Оюутны алба, эрүүл мэнд"},
     {"topic_id": "career", "parent_id": "nmct", "label_mn": "Карьер, хамтын ажиллагаа"},
     {"topic_id": "career.internship", "parent_id": "career", "label_mn": "Дадлага"},
     {"topic_id": "career.japan", "parent_id": "career", "label_mn": "Японтой холбоотой хөтөлбөрүүд"},
     {"topic_id": "career.partners", "parent_id": "career", "label_mn": "Хамтрагч байгууллагууд"},
+    {"topic_id": "career.centre", "parent_id": "career", "label_mn": "Карьер хөгжлийн төв"},
     {"topic_id": "news", "parent_id": "nmct", "label_mn": "Мэдээ"},
     {"topic_id": "events", "parent_id": "nmct", "label_mn": "Арга хэмжээ"},
-    {"topic_id": "contact", "parent_id": "nmct", "label_mn": "Холбоо барих"},
-    {"topic_id": "location", "parent_id": "nmct", "label_mn": "Байршил, өрөө"},
-    {"topic_id": "location.floors", "parent_id": "location", "label_mn": "Давхар бүрийн өрөө"},
-    {"topic_id": "location.services", "parent_id": "location", "label_mn": "Ресепшн, үйлчилгээний өрөө"},
-    {"topic_id": "location.departments", "parent_id": "location", "label_mn": "Тэнхимийн өрөө"},
-    {"topic_id": "staff", "parent_id": "nmct", "label_mn": "Багш, ажилтан"},
-    {"topic_id": "staff.directory", "parent_id": "staff", "label_mn": "Тэнхимийн багш, албан тушаал"},
-    {"topic_id": "staff.offices", "parent_id": "staff", "label_mn": "Багшийн өрөө, уулзах цаг"},
-    {"topic_id": "staff.availability", "parent_id": "staff", "label_mn": "Хуваариар хичээлтэй эсвэл сул"},
-    {"topic_id": "classes", "parent_id": "nmct", "label_mn": "Анги, хичээлийн хуваарь"},
-    {"topic_id": "classes.groups", "parent_id": "classes", "label_mn": "Бүлэг, ангийн өрөө"},
-    {"topic_id": "classes.timetable", "parent_id": "classes", "label_mn": "Долоо хоногийн хуваарь"},
+    {"topic_id": "contact", "parent_id": "nmct", "label_mn": "Холбоо барих, байршил"},
+    {"topic_id": "contact.rooms", "parent_id": "contact", "label_mn": "Барилгын давхар, өрөө"},
     {"topic_id": "review-needed", "parent_id": "nmct", "label_mn": "Ангиллыг нягтлах шаардлагатай"}
   ],
   "url_rules": [
