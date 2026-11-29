@@ -423,14 +423,23 @@ for item in list(s_plan.shapes):
         item._element.getparent().remove(item._element)
     elif item.left < 2_100_000 and words:
         item.width = Emu(4_150_000)
-        if words.startswith('Дуу:'):
-            item.text_frame.paragraphs[0].runs[0].text = 'Дууг олон хүнээр шалгах'
-            for extra in item.text_frame.paragraphs[0].runs[1:]:
-                extra._r.getparent().remove(extra._r)
+# The voice-check row goes (user 11/29: «олон хүний шалгалт гэдгийг арилга, ямар ч хэрэггүй»): remove its label and bar,
+# move every row below it up by one row height, and redo the alternating row bands below it.
+voice = next(item for item in s_plan.shapes if item.has_text_frame and item.text_frame.text.strip().startswith('Дуу:'))
+row_top, row_h = voice.top, 470_000
+for item in list(s_plan.shapes):
+    if item._element is voice._element or item.name.startswith('Bar Дуу:'):
+        item._element.getparent().remove(item._element)
+# Row bands stay where they are (the stripes keep alternating); only the last band, now below the last row, goes.
+bands = sorted((item for item in s_plan.shapes if item.name == 'Row band'), key=lambda item: item.top)
+for item in list(s_plan.shapes):
+    if item.name != 'Row band' and row_top + 100_000 < item.top < 9_300_000 and not item.name.startswith('Month'):
+        item.top = Emu(item.top - row_h)
+bands[-1]._element.getparent().remove(bands[-1]._element)
 notes(s_plan, 'Төлөвлөгөөг 5-р сар хүртэл сар бүрээр харуулав. Ногоон нь хийгдсэн ажил, цэнхэр нь төлөвлөсөн, Word тайланг тусдаа '
-      'мөрөөр, үзлэг, хамгаалалтыг улбар шар ромбоор. 12-р сард хайлт, хариулт сонгох аргыг харьцуулна; 1-р сард яриа танихыг '
-      'олон хүний яриагаар, дуугаар уншсан хариултыг сонсогчоор шалгана; 2-р сард ресепшнээс бодит асуулт цуглуулж, түүний дараа '
-      'эцсийн үнэлгээ; 3-р сард 40 хүртэл хуудастай бүтэн ноорог. Үзлэг, хамгаалалтын огноог тэнхим тогтооно. (50 сек)')
+      'мөрөөр, үзлэг, хамгаалалтыг улбар шар ромбоор. 12-р сард хайлт, хариулт сонгох аргыг харьцуулна; 2-р сард ресепшнээс '
+      'бодит асуулт цуглуулж, түүний дараа эцсийн үнэлгээ; 3-р сард 40 хүртэл хуудастай бүтэн ноорог. Үзлэг, хамгаалалтын '
+      'огноог тэнхим тогтооно. (50 сек)')
 
 # ------------------------------------------------------------------------ order and numbers
 for slide in (s_goal, s_objectives):
