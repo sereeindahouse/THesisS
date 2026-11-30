@@ -199,9 +199,11 @@ __pycache__/
 
 # Owner-accepted official sources and local, optional LLM correction; no credentials or new private voice.
 !/project_policy.py
+!/school_documents.py
 !/llm_runtime.py
 !/config/content-use.json
 !/tests/test_project_policy.py
+!/tests/test_school_documents.py
 !/tests/test_llm_runtime.py
 
 # Source-grounded web chat. Runtime, downloaded provider and model remain private.

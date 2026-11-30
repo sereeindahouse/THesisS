@@ -8,6 +8,7 @@ from datetime import date
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import school_documents
 from question_router import route_question
 from sqlite_retrieval import ReadOnlyContentStore, guarded_preview, search_content
 
@@ -47,6 +48,10 @@ class ContentUsePolicy:
         except (ValueError, TypeError):
             return False
 
+    def _accepted_source(self, url):
+        """The official website, or a registered unchanged school-supplied document (school_documents.py)."""
+        return self._official(url) or school_documents.accepted(self.root, url)
+
     def faq_accepted(self, content, faq_id):
         if not self.enabled:
             return False
@@ -63,7 +68,7 @@ class ContentUsePolicy:
             for reference in item['source_refs']:
                 source = sources.get((reference['document_id'], reference['version']))
                 if (source is None or source['approval_status'] not in ('draft', 'approved')
-                        or not self._official(source['source_url_or_filename'])
+                        or not self._accepted_source(source['source_url_or_filename'])
                         or source['content_capture'] not in ('selected_fact_extract', 'full_snapshot')):
                     return False
         return True
@@ -86,14 +91,17 @@ class ContentUsePolicy:
         answer_id = result.get('answer_faq_id')
         if answer_id and not self.faq_accepted(content, answer_id):
             return route_question(db, query, allow_draft=False, package_id=result['package_id'])
-        if any(not self._official(c['source_url_or_filename']) for c in result['citations']):
+        if any(not self._accepted_source(c['source_url_or_filename']) for c in result['citations']):
             return route_question(db, query, allow_draft=False, package_id=result['package_id'])
+        school = any(school_documents.is_reference(c['source_url_or_filename']) for c in result['citations'])
         result.update(mode='official_website', source_accepted_for_project=True,
                       acceptance_basis=self.config['basis'], school_staff_approval_claimed=False)
         result['citations'] = self.attribution(content, result['citations'])
         if result['answer'] is not None:
             result.update(answer_kind='official_website_snapshot',
-                          message='Албан сайтад нийтэлсэн эхийн мэдээлэл. Эхийн огноо, хамрах хүрээг хадгалсан.',
+                          message=('Сургуулийн өгсөн баримтын мэдээлэл. Эх сурвалжийн огноо, хамрах хүрээг хадгалсан.'
+                                   if school else
+                                   'Албан сайтад нийтэлсэн эхийн мэдээлэл. Эхийн огноо, хамрах хүрээг хадгалсан.'),
                           reason_code='official_website_stored_answer',
                           reason_codes=['official_website_stored_answer'])
         return result

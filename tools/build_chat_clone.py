@@ -170,6 +170,16 @@ def plan(root=ROOT, *, with_model=True):
     for name in OPTIONAL_FILES:
         if (root / name).is_file():
             items[name] = root / name
+    # School-supplied documents that stored answers cite (school_documents.py): the register, pointed at the copy's
+    # own folder, and every registered file, so the copy accepts exactly the same sources.
+    register_path = root / 'config/school-documents.json'
+    if register_path.is_file():
+        register = json.loads(register_path.read_text(encoding='utf-8-sig'))
+        if register.get('enabled') is True:
+            for name in register.get('documents', {}):
+                items['school-documents/' + name] = root / register['folder'] / name
+            register = dict(without_notes(register), folder='school-documents')
+            items['config/school-documents.json'] = (json.dumps(register, ensure_ascii=False, indent=2) + '\n').encode('utf-8')
     content, website, _ = content_databases(root)
     items['runtime/content.db'] = content
     items['CORE/database/website.db'] = website

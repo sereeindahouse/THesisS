@@ -21,6 +21,7 @@ import stat
 import time
 
 from content_store import ContentStore, canonical, shape_errors
+import school_documents
 from CORE.website_corpus import canonical_url, import_snapshot
 from sqlite_retrieval import ReadOnlyContentStore
 from tools import manage_snapshot as snapshots
@@ -317,6 +318,10 @@ class ContentReleaseManager:
             url = source['source_url_or_filename']
             # Documents are accepted only when their actual saved original is
             # present in assets; filename-only and external origins are denied.
+            # A registered, unchanged school-supplied document is the one other
+            # accepted origin (school_documents.py; user, 2026-11-30).
+            if school_documents.accepted(self.root, url):
+                continue
             if (not isinstance(url, str) or not url.startswith('https://nmct.edu.mn/')
                     or url not in urls):
                 raise ReleaseInvalid('Every content source must reference a captured official URL.')

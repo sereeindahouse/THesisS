@@ -124,6 +124,8 @@
     {"entity_id": "nmct.admissions", "key_prefixes": ["inquiry_phones."], "topic_id": "contact"},
     {"entity_id": "nmct.computer_science", "key_prefixes": [""], "topic_id": "academics.computer-science"},
     {"entity_id": "nmct.computer_science", "key_prefixes": ["arc_", "sakura_"], "topic_id": "career.japan"},
+    {"entity_id": "nmct.career", "key_prefixes": ["japan_"], "topic_id": "career.japan"},
+    {"entity_id": "nmct.career", "key_prefixes": ["office_"], "topic_id": "career.centre"},
     {"entity_id": "nmct", "key_prefixes": ["categories.", "registration."], "topic_id": "admissions.olympiad"},
     {"entity_id": "nmct", "key_prefixes": ["departments."], "topic_id": "academics"},
     {"entity_id": "nmct", "key_prefixes": ["contact_reply_promise.", "general_email", "general_hours.", "general_phone", "location"], "topic_id": "contact"}

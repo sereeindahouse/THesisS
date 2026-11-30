@@ -332,7 +332,7 @@ function sourceList(citations) {
     try { url = new URL(c.source_url_or_filename); } catch {}
     if (url && ["https:", "http:"].includes(url.protocol)) { const a = el("a", c.title || c.document_id); a.href = url.href; a.target = "_blank"; a.rel = "noopener noreferrer"; item.append(a); }
     else item.append(el("span", c.title || c.document_id));
-    item.append(el("span", " · сургуулийн сайт" + (c.retrieved_at ? " · " + c.retrieved_at.slice(0, 10) + "-ны байдлаар" : "")));
+    item.append(el("span", (String(c.source_url_or_filename || "").startsWith("school-document:") ? " · сургуулийн өгсөн баримт" : " · сургуулийн сайт") + (c.retrieved_at ? " · " + c.retrieved_at.slice(0, 10) + "-ны байдлаар" : "")));
     if (c.locators.size) item.append(el("div", [...c.locators].join(" · "), "locator"));
     list.append(item);
   }
