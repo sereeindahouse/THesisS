@@ -175,6 +175,12 @@ class MeetingScheduleTests(unittest.TestCase):
         self.assertIn('Энэ улирлын хуваарь 2026-12-25-нд дууссан; дараагийн хичээлийн өдрийн хуваарь бүртгэгдээгүй.', answer)
         self.assertNotIn('чөлөөтэй', answer)
 
+    def test_a_class_teacher_meeting_says_whose_class_teacher(self):
+        # 11/30: «МИ-3 ангийн багштай яаж уулзах вэ» showed only the post («Биеийн тамирын багш»): a parent took it for
+        # the wrong person.
+        answer = calendar_path().answer('ЗА-1 ангийн багштай яаж уулзах вэ?', now=datetime(2026, 11, 23, 10, 0))
+        self.assertTrue(answer['answer'].startswith('ЗА-1 ангийн багш З.Саран — Математикийн багш.'), answer['answer'])
+
     def test_now_is_said_plainly_first(self):
         # 11/30, the user: «Хуваариар бол (даваа 10:48): хичээлтэй.» did not say which class or where.
         made = calendar_path()

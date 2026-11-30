@@ -2219,6 +2219,14 @@ class ReceptionAnswerPath:
         result = self._answer_core(query, now=now)
         if self.complete and (result is None or not result.get('answer')):
             result = self._instead(query, now) or result
+            # 11/30: «МИ-3 ангийн багштай яаж уулзах вэ» is answered under the teacher's name; say that this is
+            # the class's teacher — the post alone («Биеийн тамирын багш») looked like a wrong person to a parent.
+            asked = re.search(r'(?<!\w)([А-ЯӨҮЁA-Z]{1,4}-\d)\s+ангийн\s+багш', query or '')
+            group = asked and self.tables is not None and next(
+                (group for group in self.tables.classes if _key(group.group) == _key(asked.group(1))), None)
+            shown = result.get('answer') if isinstance(result, dict) else None
+            if group and group.teacher and isinstance(shown, str) and shown.startswith(group.teacher):
+                result['answer'] = group.group + ' ангийн багш ' + shown
         if (self.complete and result is not None and result.get('answer') and self.tables is not None
                 and not (result.get('reception') or {}).get('completed')):
             try:

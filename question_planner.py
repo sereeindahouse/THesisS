@@ -55,6 +55,8 @@ FUNCTION_WORDS = frozenset('''вэ бэ уу үү юу юм хэн хэнд хэ
     нь бол болох байдаг байна байх вэ? бас мөн тэгээд мөн ба болон эсвэл гэж гэх юм бэ уу? одоо
     хийж хийх авах өгөх очих төлж төлөх сурч сурах үргэлжлүүлэн хэсэгчлэн'''.split())
 GROUP = re.compile(r'(?<![\w-])([А-ЯӨҮЁ]{2}-\d)(?!\d)')
+# 11/30: the class table writes «ЦИ-2», «БИ-2»; people (and the career office's own lists) write «ЦЭИ-2», «БДБИ-2».
+CLASS_ALIASES = {'ЦЭИ': 'ЦИ', 'БДБИ': 'БИ'}
 # «хаана» as a word: «хаанаас авах» (where to get a paper) is not where a class meets (review, round 9).
 LOCATION = re.compile(r'(?<!\w)хаана(?!\w)|тоот|өрөө|давхар|хичээллэ', re.I)
 TIME_WORDS = re.compile(r'өнөөдөр|маргааш|одоо|цаг|гараг|даваа|мягмар|лхагва|пүрэв|баасан|бямба|ням', re.I)
@@ -650,11 +652,24 @@ class QuestionPlanner:
 
     def _class_contact(self, text):
         group = self._known_group(text)
-        if not group or not re.search(r'багш', text, re.I) or not (CONTACT.search(text) or PHONE.search(text)):
+        # 11/30, the user: «тэдэнтэй яаж холбогдох вэ манай хүүхэд КУ 2 ангид сурдаг юмаа» — «them» about a child's
+        # class asks for the people of that class, the class teacher first, as «багштай нь» does.
+        people = re.search(r'багш|(?<!\w)(?:тэд(?:эн)?|түүн)(?:тэй|д)(?!\w)', text, re.I)
+        if not group or not people or not (CONTACT.search(text) or PHONE.search(text)):
             return text, None
         # A phone question keeps its own wording: the reply says phones are not shown, then gives
         # the school e-mail, as the reception desk does.
         canonical = group + (' ангийн багшийн утас?' if PHONE.search(text) else ' ангийн багшийн имэйл?')
+        return canonical, dict(rule='closed_wording', text=text, value=canonical)
+
+    def _class_meet(self, text):
+        """«МИ-3 ангийн багштай уулзмаар байна» (11/30): a wish to meet a recorded class's teacher, said without a
+        question, takes the meeting wording the desk's lookup reads."""
+        group = self._known_group(text)
+        if (not group or CONTACT.search(text) or PHONE.search(text)
+                or not re.search(r'ангийн\s+багш(?:тай|тэй)\s+(?:\w+\s+)?уулз\w*(?:маар|моор)', text, re.I)):
+            return text, None
+        canonical = group + ' ангийн багштай яаж уулзах вэ?'
         return canonical, dict(rule='closed_wording', text=text, value=canonical)
 
     def _class_day(self, text):
@@ -726,10 +741,11 @@ class QuestionPlanner:
         code only right before «анги», so «Би 2 давхарт …» keeps its pronoun."""
         def code(match):
             digit = match.group(2) or match.group(3) or str(SPOKEN_DIGITS.get((match.group(4) or '').casefold(), ''))
-            value = match.group(1).upper() + '-' + digit
+            letters = match.group(1).upper()
+            value = CLASS_ALIASES.get(letters, letters) + '-' + digit
             return value if digit and value in self.class_names else match.group(0)
         # «КУ хоёр анги» (speech writes the number as a word), round 13.
-        fixed = re.sub(r'(?<![\w-])([А-ЯӨҮЁа-яөүё]{2})(?:-?(\d)(?![\w-])|\s+(\d)(?=\s+анги)|\s+(' + '|'.join(SPOKEN_DIGITS)
+        fixed = re.sub(r'(?<![\w-])([А-ЯӨҮЁа-яөүё]{2,4})(?:-?(\d)(?![\w-])|\s+(\d)(?=\s+анги)|\s+(' + '|'.join(SPOKEN_DIGITS)
                        + r')(?=\s+анги))', code, text, flags=re.I)
         return (fixed, dict(rule='class_code', text=text, value=fixed)) if fixed != text else (text, None)
 
@@ -1031,7 +1047,9 @@ class QuestionPlanner:
         text = query.strip()
         lowered = text.casefold()
         if (not isinstance(previous, str) or not previous.strip() or len(_words(text)) > max_words
-                or not (QUESTION_WORD.search(text) or re.search(r'(?<!\w)нь\s*\?*$', lowered))
+                or not (QUESTION_WORD.search(text) or re.search(r'(?<!\w)нь\s*\?*$', lowered)
+                        # 11/30: «тэдэнтэй уулзмаар байна» after «хүүхэд маань МИ-3 ангид сурдаг»
+                        or re.search(r'(?<!\w)(?:түүнтэй|тэд(?:эн)?тэй|тэр\s+хүнтэй)(?!\w)\s+(?:\w+\s+)?(?:уулз|холбогд)', lowered))
                 or GREETING.fullmatch(lowered.strip(' ?!.'))
                 or GROUP.search(self._class_code(text)[0]) or self._named(text) is not None
                 or (any(keyword in lowered for keyword in self.topic_keywords if keyword not in FOLLOWUP_ATTRIBUTES)
@@ -1057,11 +1075,13 @@ class QuestionPlanner:
         rest = re.sub(r'\s+(?=[?!.])', '', re.sub(r'(?<!\w)(?:нь|тэнд)(?!\w)\s*', '', text, flags=re.I)).strip()
         # «Түүнтэй уулзаж болох уу?» (round 20): «түүнтэй» (with them) is the thing just named, which then takes
         # «-тай» whatever follows («Одоо түүнтэй …», «Түүнтэй утсаар холбогдож болох уу?», review).
-        with_them = bool(re.search(r'(?<!\w)(?:түүнтэй|тэр\s+хүнтэй)(?!\w)', rest, re.I))
-        rest = re.sub(r'\s*(?<!\w)(?:түүнтэй|тэр\s+хүнтэй)(?!\w)\s*', ' ', rest, flags=re.I).strip()
+        with_them = bool(re.search(r'(?<!\w)(?:түүнтэй|тэд(?:эн)?тэй|тэр\s+хүнтэй)(?!\w)', rest, re.I))
+        rest = re.sub(r'\s*(?<!\w)(?:түүнтэй|тэд(?:эн)?тэй|тэр\s+хүнтэй)(?!\w)\s*', ' ', rest, flags=re.I).strip()
         rest = rest[:1].lower() + rest[1:]
         group = GROUP.search(previous)
-        if (group and entity == group.group(1) + ' анги' and re.match(r'\s+ангийн\s+багш', previous[group.end():])
+        if group and entity == group.group(1) + ' анги' and with_them:
+            entity = group.group(1) + ' ангийн багш'
+        elif (group and entity == group.group(1) + ' анги' and re.match(r'\s+ангийн\s+багш', previous[group.end():])
                 and (with_them or re.match(r'(?:и-?мэйл|имэйл|мэйл|цахим|өрөө|утас|утсан|байршил|давхар)', rest.casefold()))):
             # «КУ-2 ангийн багш хэн бэ?» then «Өрөө нь хаана вэ?» / «Имэйл нь?» (round 9): the class
             # teacher's room or e-mail, not the class's own room.
@@ -1169,7 +1189,8 @@ class QuestionPlanner:
                 parts.append(dict(original=original, query=about + ' — юу мэдэх вэ?', rewrites=rewrites))
                 continue
             if self.class_groups:
-                for rule in (self._class_code, self._class_group, self._class_contact, self._class_day, self._class_intent,
+                for rule in (self._class_code, self._class_group, self._class_contact, self._class_meet, self._class_day,
+                             self._class_intent,
                              self._office):
                     text, rewrite = rule(text)
                     rewrites += [rewrite] if rewrite else []

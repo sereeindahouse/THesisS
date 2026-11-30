@@ -385,7 +385,9 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
 
             def answer_one(text, asked=None):
                 one = first_answer(text)
-                if reader is None or 'clarification_id' in body:
+                # A sentence with no question is asked back («КУ-2 анги — юу мэдэх вэ?», 11/28 (4)); a reader must not
+                # replace that with a passage of its own (11/30: slow, and an unrelated news line).
+                if reader is None or 'clarification_id' in body or (asked or text).endswith(' — юу мэдэх вэ?'):
                     return one
                 try:
                     return reader.retry(one, asked or text, first_answer, planner, rag, database, previous=context_query)
@@ -529,6 +531,28 @@ def already_running(port):
         return False
 
 
+WARM_UP_QUESTIONS = ('Сургалтын төлбөр хэд вэ?', 'Номын сан хаана байдаг вэ?', 'Сургуулийн түүхийн талаар')
+
+
+def warm_up(url):
+    """11/30, the user: the first question after a start took 21 s (the search models load on first use). Ask a few
+    ordinary questions in the background once the server listens, so a visitor's first question does not wait."""
+    import threading
+    import urllib.request
+
+    def ask_all():
+        for query in WARM_UP_QUESTIONS:
+            request = urllib.request.Request(url + '/api/route', data=json.dumps({'query': query}).encode('utf-8'),
+                                             headers={'Content-Type': 'application/json'}, method='POST')
+            try:
+                with urllib.request.urlopen(request, timeout=180) as response:
+                    response.read()
+            except Exception:
+                return
+
+    threading.Thread(target=ask_all, name='warm-up', daemon=True).start()
+
+
 def main():
     parser = argparse.ArgumentParser(description='ШМТК-ийн ухаалаг туслах — чатын сервер')
     parser.add_argument('--port', type=int, default=PORT)
@@ -545,6 +569,7 @@ def main():
         return
     with make_server(port=args.port) as server:
         print(f'ШМТК-ийн ухаалаг туслах: {url}  (зогсоох: Ctrl+C)', flush=True)
+        warm_up(url)
         if args.open:
             import webbrowser
             webbrowser.open(url)

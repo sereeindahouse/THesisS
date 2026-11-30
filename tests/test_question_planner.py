@@ -334,6 +334,21 @@ class QuestionPlannerTests(unittest.TestCase):
         self.assertEqual(self.queries(p.plan('КУ-2 ангийн даваа гарагийн эхний хичээл хэдэн цагт эхлэх вэ?')),
                          ['КУ-2 анги даваа гарагт хэдэн цагт хичээлтэй вэ?'])
         self.assertFalse(p.plan('ЗЗ-9 ангийн багштай яаж холбогдох вэ?')['changed'])   # not a recorded group
+        # 11/30, the user: a parent says «them» and the child's class in one sentence, after a department question.
+        self.assertEqual(self.queries(p.plan('тэдэнтэй яаж холбогдох вэ манай хүүхэд КУ 2 ангид сурдаг юмаа',
+                                             'Компьютерын ухааны тэнхимийн эрхлэгч хэн бэ?')), ['КУ-2 ангийн багшийн имэйл?'])
+        self.assertEqual(self.queries(p.plan('Түүнтэй яаж холбогдох вэ, хүүхэд маань КУ-2 ангид сурдаг')),
+                         ['КУ-2 ангийн багшийн имэйл?'])
+        self.assertEqual(self.queries(p.plan('манай хүүхэд КУ 2 ангид сурдаг юмаа')), ['КУ-2 анги — юу мэдэх вэ?'])
+        # people write the electrical and civil classes «ЦЭИ», «БДБИ»; the table writes «ЦИ», «БИ» (when recorded)
+        coded = QuestionPlanner(enabled=True, class_groups=True, class_names=['ЦИ-2', 'БИ-2'])
+        self.assertEqual(self.queries(coded.plan('манай охин ЦЭИ-2 ангид сурдаг')), ['ЦИ-2 анги — юу мэдэх вэ?'])
+        self.assertEqual(self.queries(coded.plan('БДБИ 2 ангийн багш хэн бэ')), ['БИ-2 ангийн багш хэн бэ'])
+        self.assertEqual(self.queries(coded.plan('Би 2 давхарт байна')), ['Би 2 давхарт байна'])
+        # a wish to meet, said without a question, and «them» after the class was named
+        self.assertEqual(self.queries(p.plan('КУ-2 ангийн багштай уулзмаар байна')), ['КУ-2 ангийн багштай яаж уулзах вэ?'])
+        self.assertEqual(self.queries(p.plan('тэдэнтэй уулзмаар байна', 'КУ-2 анги — юу мэдэх вэ?')),
+                         ['КУ-2 ангийн багштай яаж уулзах вэ?'])
 
     def test_named_teacher_contact_room_and_meeting(self):
         p = planner()
