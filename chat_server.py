@@ -388,7 +388,7 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                 if reader is None or 'clarification_id' in body:
                     return one
                 try:
-                    return reader.retry(one, asked or text, first_answer, planner, rag, database)
+                    return reader.retry(one, asked or text, first_answer, planner, rag, database, previous=context_query)
                 except Exception:
                     return one
             if plan is None or not plan['changed']:
