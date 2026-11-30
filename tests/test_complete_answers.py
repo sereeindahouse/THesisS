@@ -134,14 +134,18 @@ class MeetingScheduleTests(unittest.TestCase):
 
     def test_a_school_day_lists_the_lessons_left_and_the_free_stretches(self):
         answer = self.card(datetime(2026, 11, 25, 10, 0))['answer']
-        self.assertIn('Хуваариар өнөөдөр (лхагва, 11/25), 10:00-аас хойш: хичээлтэй — 09:35–11:05 ЗА-1 (612 тоот); '
-                      'хичээлгүй — 11:05–17:00 (сургуулийн цайны цаг 12:40–13:20).', answer)
+        # 11/30: one line per stretch of the day, the one going on now marked (the user: «make it easier»).
+        self.assertIn('Хуваариар өнөөдөр (лхагва, 11/25):\n'
+                      '• 09:35–11:05 — хичээлтэй: ЗА-1, 612 тоот (одоо)\n'
+                      '• 11:05–17:00 — хичээлгүй (цайны цаг 12:40–13:20)', answer)
 
     def test_a_holiday_shows_the_next_school_day(self):
         answer = self.card(datetime(2026, 11, 26, 9, 0))['answer']
-        self.assertIn('Өнөөдөр амралтын өдөр. Хуваариар дараагийн хичээлийн өдөр — баасан (11/27): хичээлтэй — '
-                      '13:30–15:00 ЗА-1 (612 тоот); хичээлгүй — 08:00–13:30, 15:00–17:00 (сургуулийн цайны цаг 12:40–13:20).',
-                      answer)
+        self.assertIn('Өнөөдөр амралтын өдөр. Хуваариар дараагийн хичээлийн өдөр — баасан (11/27):\n'
+                      '• 08:00–13:30 — хичээлгүй (цайны цаг 12:40–13:20)\n'
+                      '• 13:30–15:00 — хичээлтэй: ЗА-1, 612 тоот\n'
+                      '• 15:00–17:00 — хичээлгүй', answer)
+        self.assertNotIn('(одоо)', answer)
         self.assertNotIn('одоо хичээлтэй', answer)
 
     def test_after_hours_and_at_the_weekend_the_next_school_day(self):
@@ -171,11 +175,21 @@ class MeetingScheduleTests(unittest.TestCase):
         self.assertIn('Энэ улирлын хуваарь 2026-12-25-нд дууссан; дараагийн хичээлийн өдрийн хуваарь бүртгэгдээгүй.', answer)
         self.assertNotIn('чөлөөтэй', answer)
 
+    def test_now_is_said_plainly_first(self):
+        # 11/30, the user: «Хуваариар бол (даваа 10:48): хичээлтэй.» did not say which class or where.
+        made = calendar_path()
+        busy = made.answer('З.Наран багш одоо хичээлтэй юу', now=datetime(2026, 11, 25, 10, 0))['answer']
+        self.assertTrue(busy.startswith('Одоо (лхагва 10:00) хуваариар хичээлтэй: 09:35–11:05 ЗА-1 (612 тоот).'), busy)
+        free = made.answer('З.Наран багш одоо хичээлтэй юу', now=datetime(2026, 11, 25, 12, 0))['answer']
+        self.assertTrue(free.startswith('Одоо (лхагва 12:00) хуваариар хичээлгүй — ажлын өрөө: 604 тоот, 6-р давхар.'), free)
+        self.assertNotIn('өрөөндөө байна', busy + free)
+
     def test_an_impossible_lunch_time_does_not_break_the_card(self):
         made = calendar_path()
         made.tables = ReceptionTables(**{**made.tables.__dict__, 'lunch_break': '12:60-13:20'})
         answer = made.answer('З.Наран багштай яаж уулзах вэ?', now=datetime(2026, 11, 25, 10, 0))['answer']
-        self.assertIn('хичээлгүй — 11:05–17:00.', answer)
+        self.assertIn('• 11:05–17:00 — хичээлгүй', answer)
+        self.assertNotIn('цайны цаг', answer)
 
     def test_switched_off_the_non_teaching_card_keeps_its_status(self):
         answer = calendar_path(complete=False).answer('З.Тэмүүлэн багштай яаж уулзах вэ?',
@@ -297,9 +311,11 @@ class TeacherAtATimeTests(unittest.TestCase):
 
     def test_the_cards_show_the_day_a_visitor_can_come_with_the_caveat(self):
         card = self.ask('З.Наран багш гэж хэн бэ', datetime(2026, 11, 26, 9, 0))['answer']
-        self.assertIn('Хуваариар дараагийн хичээлийн өдөр — баасан (11/27): хичээлтэй — 13:30–15:00 ЗА-1 (612 тоот)', card)
+        self.assertIn('Хуваариар дараагийн хичээлийн өдөр — баасан (11/27):\n• 08:00–13:30 — хичээлгүй', card)
+        self.assertIn('• 13:30–15:00 — хичээлтэй: ЗА-1, 612 тоот', card)
         office = self.ask('З.Наран багшийн өрөө хаана вэ')['answer']
-        self.assertIn('Хуваариар өнөөдөр (лхагва, 11/25), 08:30-аас хойш: хичээлтэй — 09:35–11:05 ЗА-1 (612 тоот)', office)
+        self.assertIn('Хуваариар өнөөдөр (лхагва, 11/25):\n• 08:30–09:35 — хичээлгүй (одоо)\n'
+                      '• 09:35–11:05 — хичээлтэй: ЗА-1, 612 тоот', office)
         self.assertIn('Хуваарь өөрчлөгдөж болно.', office)
 
 

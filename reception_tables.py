@@ -357,8 +357,8 @@ _NATURAL = (
     (r' — бүртгэлд заасан (хариуцагч|ажилтан): ', r' — \1: '),
     (r' — бүртгэсэн (хуваарийн хичээлийн цаг|долоо хоногийн хуваарь|хуваарьт заадаг хичээл|уулзах цаг): ', r' — \1: '),
     (r'(?<![А-Яа-яӨөҮүЁё])бүртгэсэн (хуваарь|хичээл|амралтын)', r'\1'),
-    (r'\s*Уулзах цаг хүснэгтэд бүртгэгдээгүй тул өрөөндөө байгааг батлахгүй\.', ' Яг одоо өрөөндөө байгаа эсэхийг мэдэх боломжгүй.'),
-    (r'\s*Одоо тэнд байгааг батлахгүй\.', ' Яг одоо өрөөндөө байгаа эсэхийг мэдэх боломжгүй.'),
+    (r'[ \t]*Уулзах цаг хүснэгтэд бүртгэгдээгүй тул өрөөндөө байгааг батлахгүй\.', ' Яг одоо өрөөндөө байгаа эсэхийг мэдэх боломжгүй.'),
+    (r'[ \t]*Одоо тэнд байгааг батлахгүй\.', ' Яг одоо өрөөндөө байгаа эсэхийг мэдэх боломжгүй.'),
     # A teacher's lessons are the schedule, not where the teacher is now (CLAUDE.md, reception rule): the
     # caveat stays, in plain words (code review 11/23).
     (r'; өрөөндөө байгааг батлахгүй\.', '. Яг одоо хаана байгааг мэдэх боломжгүй.'),
@@ -383,7 +383,9 @@ def natural(answer):
         return answer
     for pattern, replacement in _NATURAL:
         answer = re.sub(pattern, replacement, answer)
-    return re.sub(r'\s{2,}', ' ', answer).strip()
+    # Spaces collapse; a line break (a day list, 11/30) stays, without spaces around it.
+    answer = re.sub(r'[ \t]*\n[ \t]*', '\n', re.sub(r'[ \t]{2,}', ' ', answer))
+    return re.sub(r'\n{3,}', '\n\n', answer).strip()
 
 
 _XML_NS = {'m': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
@@ -1522,7 +1524,49 @@ class ReceptionAnswerPath:
         plan = self._day_plan(person, day, start, window)
         if plan == 'хичээлгүй':
             return intro + 'Хуваариар ' + label + ' хичээлгүй.'
-        return intro + 'Хуваариар ' + label + ': ' + plan + '.'
+        # 11/30, the user: «not fully understandable, make it easier» — the day as one line per stretch of time, in
+        # time order, the stretch going on now marked, instead of one long «хичээлтэй — …; хичээлгүй — …» sentence.
+        label = re.sub(r', \d{2}:\d{2}-аас хойш$', '', label)
+        return intro + 'Хуваариар ' + label + ':\n' + self._day_lines(person, day, start, window,
+                                                                    minute if day == today else None)
+
+    def _day_lines(self, person, day, start, window, now_minute=None):
+        """«• 08:00–11:05 — хичээлтэй: КУ-3, 401 тоот (одоо)» / «• 12:40–17:00 — хичээлгүй (цайны цаг 12:40–13:20)»:
+        the lessons not over yet and the free stretches of 30 minutes or longer, one line each, in time order."""
+        busy = [(span, slot) for span, slot in self._day_slots(person, day) if span[1] > start]
+        rows, cursor = [], start
+        for (begin, end), slot in busy:
+            if min(begin, window[1]) - cursor >= 30:
+                rows.append((cursor, min(begin, window[1]), None))
+            rows.append((begin, end, slot))
+            cursor = max(cursor, end)
+        if window[1] - cursor >= 30:
+            rows.append((cursor, window[1], None))
+        lunch = _range_minutes(self.tables.lunch_break)
+        lines = []
+        for begin, end, slot in rows:
+            if slot is None:
+                text = 'хичээлгүй'
+                if lunch and begin < lunch[1] and lunch[0] < end:
+                    text += ' (цайны цаг ' + self.tables.lunch_break + ')'
+            else:
+                text = 'хичээлтэй: ' + ', '.join(slot['groups']) + (
+                    ', ' + ', '.join(slot['rooms']) + ' тоот' if slot['rooms'] else '')
+            if now_minute is not None and begin <= now_minute < end:
+                text += ' (одоо)'
+            lines.append('• ' + _clock(begin) + '–' + _clock(end) + ' — ' + text)
+        return '\n'.join(lines)
+
+    def _now_sentence(self, person, now):
+        """«Одоо (даваа 10:48) хуваариар хичээлтэй: 08:00–11:05 КУ-3 (401 тоот).» — what the timetable says about this
+        minute, said plainly first; None when the hour cannot be read (no clock, partial timetable, a day off)."""
+        window = self._school_window() if self.tables is not None and self.tables.timetable_complete else None
+        if window is None or not isinstance(now, datetime) or self._calendar_reason(now) is not None \
+                or now.weekday() >= 5:
+            return None
+        minute = now.hour * 60 + now.minute
+        status, _ = self._status_at(person, now.date(), minute, now.date(), minute, window)
+        return ('Одоо (' + _MN_DAYS[now.weekday()] + ' ' + _clock(minute) + ') хуваариар ' + status + '.')
 
     def _schedule_reply(self, query, person, schedule, prefix=''):
         """A teacher asked about outside the school day: the person, the office and the day a visitor can come."""
@@ -3296,19 +3340,30 @@ class ReceptionAnswerPath:
                 if result.get('reason_code') == 'reception_teacher_schedule':
                     return result
                 if result['answer']:
-                    # Avoid "Хуваариар бол Хуваарийн дагуу …" (same qualifier twice).
-                    result['answer'] = 'Хуваариар бол ' + re.sub(r'^Хуваарийн дагуу\s*', '', result['answer'])
+                    first, _, rest = result['answer'].partition('\n')
+                    plain = self._now_sentence(person, now) if first.startswith('Хуваарийн дагуу') else None
+                    if plain:
+                        # 11/30: «Хуваариар бол (даваа 10:48): хичээлтэй.» said neither which class nor where.
+                        result['answer'] = plain + ('\n' + rest if rest else '')
+                    else:
+                        # Avoid "Хуваариар бол Хуваарийн дагуу …" (same qualifier twice).
+                        result['answer'] = 'Хуваариар бол ' + re.sub(r'^Хуваарийн дагуу\s*', '', result['answer'])
                 return result
             if intent == 'teacher_meet':
                 text = person.name + ' — ' + (person.role or 'багш') + '.' + self._workplace(person)
                 schedule = self._teacher_schedule(person, now) if self.complete else None
+                if schedule and re.search(r'одоо|өрөөндөө|байгаа юу|байна уу', query, flags=re.I):
+                    plain = self._now_sentence(person, now)
+                    if plain:
+                        text = person.name + ' — ' + (person.role or 'багш') + '. ' + plain + self._workplace(person)
                 # Staff who teach no lesson: the timetable says nothing about them («хичээлгүй (чөлөөтэй)» read as
                 # available, 11/26).
                 teaches = any(_key(lesson.teacher) == _key(person.name) for lesson in self.tables.timetable)
                 status = (None if schedule or (self.complete and not teaches)
                           else self._answer_legacy(value + ' багш хаана вэ?', now=now))
                 if schedule:
-                    text += ' ' + schedule
+                    # A day list ends its own lines; the sentences after it start on a new line.
+                    text += ' ' + schedule + ('\n' if '\n' in schedule else '')
                 elif self.complete and not teaches:
                     # 11/26 (7): «захирал одоо өрөөндөө байгаа юу» — what the school's working hours say about now.
                     when = self._hours_at((None, 'now', False), now, self.tables.school_hours)
@@ -3326,6 +3381,7 @@ class ReceptionAnswerPath:
                     text += ' Уулзах цаг хүснэгтэд бүртгэгдээгүй тул өрөөндөө байгааг батлахгүй.'
                 if person.email:
                     text += ' Уулзах цагаа сургуулийн имэйлээр тохирно уу: ' + person.email + '.'
+                text = re.sub(r'\n +', '\n', text)
                 made = reply(text, 'staff', 'reception_teacher_meet')
                 if schedule and isinstance(made.get('reception'), dict):
                     made['reception']['schedule_shown'] = True     # no second line about today (_completed)
