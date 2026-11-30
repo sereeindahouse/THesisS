@@ -667,7 +667,7 @@ class QuestionPlanner:
         question, takes the meeting wording the desk's lookup reads."""
         group = self._known_group(text)
         if (not group or CONTACT.search(text) or PHONE.search(text)
-                or not re.search(r'ангийн\s+багш(?:тай|тэй)\s+(?:\w+\s+)?уулз\w*(?:маар|моор)', text, re.I)):
+                or not re.search(r'(?:ангийн\s+багш(?:тай|тэй)|(?<!\w)тэд(?:эн)?тэй|(?<!\w)түүнтэй)\s+(?:\w+\s+)?уулз\w*(?:маар|моор|ах\s+(?:вэ|гэсэн))', text, re.I)):
             return text, None
         canonical = group + ' ангийн багштай яаж уулзах вэ?'
         return canonical, dict(rule='closed_wording', text=text, value=canonical)
@@ -1059,7 +1059,10 @@ class QuestionPlanner:
         entity = self._named(previous)
         if entity is None:
             subject = self._subject(previous)
-            if not subject or len(subject.split()) > 4 or QUESTION_WORD.search(subject) or NOT_A_SUBJECT.search(subject):
+            # 11/30: «Цахилгаан электроникийн инженерийн тэнхимийн эрхлэгч» is five words; a department head or a
+            # department's people may be one word longer than other subjects.
+            longest = 6 if re.search(r'тэнхим', subject or '', re.I) else 4
+            if not subject or len(subject.split()) > longest or QUESTION_WORD.search(subject) or NOT_A_SUBJECT.search(subject):
                 return None
             entity = subject
             # «Механик тэнхимийн багш нар хэн бэ?» then «Эрхлэгч нь хэн бэ?»: the department is the thing (11/28 (3)).
@@ -1070,9 +1073,12 @@ class QuestionPlanner:
         # the school itself and starts a new question (review). So does a room number or the school by name
         # («604 тоот хаана байдаг вэ», «Сургуулийн хаяг хаана вэ» after a teacher, 11/28 (2) sweep).
         if (re.search(r'(?<!\w)энд(?!\w)', text, re.I) or re.search(r'(?<!\w)(?:сургуул|коллеж|шмтк)', text, re.I)
+                # 11/30: «тэгвэл хэнтэй уулзах вэ» after «энэ сургуулийн онцлог юу вэ» asks whom to see, not the school
+                or (re.search(r'хэнтэй\s+(?:\w+\s+)?уулз|хэнд\s+ханд|хэнээс\s+асуу', text, re.I)
+                    and re.search(r'(?<!\w)(?:сургуул|коллеж|шмтк)', entity, re.I))
                 or re.search(r'(?<![\w-])[0-9]{3,4}(?:\s*(?:тоот|тоотод|тоотын|-?р\s+өрөө))?(?!\w)', text, re.I)):
             return None
-        rest = re.sub(r'\s+(?=[?!.])', '', re.sub(r'(?<!\w)(?:нь|тэнд)(?!\w)\s*', '', text, flags=re.I)).strip()
+        rest = re.sub(r'\s+(?=[?!.])', '', re.sub(r'(?<!\w)(?:нь|тэнд|түүний|тэдний)(?!\w)\s*', '', text, flags=re.I)).strip()
         # «Түүнтэй уулзаж болох уу?» (round 20): «түүнтэй» (with them) is the thing just named, which then takes
         # «-тай» whatever follows («Одоо түүнтэй …», «Түүнтэй утсаар холбогдож болох уу?», review).
         with_them = bool(re.search(r'(?<!\w)(?:түүнтэй|тэд(?:эн)?тэй|тэр\s+хүнтэй)(?!\w)', rest, re.I))
@@ -1106,6 +1112,10 @@ class QuestionPlanner:
             head = head[:-1] + ['багшийн']   # -> «Б.Сэлмаа багшийн имэйл юу вэ»
         elif head[-1].casefold() == 'тэнхим' and re.match(r'(?:эрхлэгч|багш|и-?мэйл|имэйл|утас)', first):
             head = head[:-1] + ['тэнхимийн']   # round 12: -> «Механик тэнхимийн эрхлэгч хэн бэ»
+        elif re.search(r'(?:эрхлэгч|захирал|дарга)$', head[-1].casefold()) and re.match(r'(?:и-?мэйл|имэйл|мэйл|өрөө|утас)',
+                                                                                    first):
+            # 11/30: «… тэнхимийн эрхлэгч хэн бэ» then «Түүний имэйл юу вэ» -> «… тэнхимийн эрхлэгчийн имэйл юу вэ».
+            head = head[:-1] + [head[-1] + ('ын' if head[-1].casefold().endswith('л') else 'ийн')]
         elif ((with_them or re.match(r'(?:(?:яаж|хэрхэн|одоо|өнөөдөр|маргааш)\s+)?(?:уулз|холбогд)', rest.casefold())
                 and not re.search(r'утас|утсан|и-?мэйл|имэйл|мэйл|хаяг|дугаар', rest.casefold()))
                 and head[-1].casefold() != 'анги' and not re.search(r'(?:тай|тэй|той)$', head[-1].casefold())):
@@ -1249,6 +1259,12 @@ def context_for(result, plan=None):
     card = re.match(r'(?:\[[^\]]*\]\s*)?([^:\n]{2,60}):\s*\d+-р давхар', str(result.get('answer') or ''))
     if card and result.get('reason_code') == 'reception_service_lookup':
         return card.group(1).strip() + ' хаана байдаг вэ?'
+    # 11/30: «… тэнхимийн эрхлэгчийн имэйл юу вэ» → «Тэнхимийн эрхлэгч Д.Түвшин …»: the next «одоо өрөөндөө байгаа юу» is
+    # about that person, not about the e-mail question.
+    if result.get('reason_code') in ('reception_department_email', 'reception_department_contact', 'reception_role_holder'):
+        person = re.search(r'(?<![\w.])([А-ЯӨҮЁ]\.[А-ЯӨҮЁ][а-яөүё]+(?:-[А-ЯӨҮЁа-яөүё][а-яөүё]+)?)', str(result.get('answer') or ''))
+        if person:
+            return person.group(1) + ' багш гэж хэн бэ?'   # the wording the follow-up rules read for any staff member
     parts = (plan or {}).get('parts') or []
     if parts and plan.get('changed'):
         # Every part, so «хэнд хандах вэ» still sees the whole topic; the follow-up rules take the thing named first.

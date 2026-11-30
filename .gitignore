@@ -685,6 +685,7 @@ __pycache__/
 /web/*
 !/web/index.html
 !/tools/build_chat_clone.py
+!/tools/run_user_style_chats.py
 !/tests/test_chat_server.py
 !/tests/test_complete_answers.py
 !/papers/55-chat-copy-and-complete-answers-20261125.mn.md

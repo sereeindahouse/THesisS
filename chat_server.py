@@ -401,8 +401,12 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                 # Stored again under the visitor's own wording, which the page sends back to be spoken.
                 result = rag._remember(result, False)
             else:
-                result = compose_parts(conversation['resolved_query'], plan,
-                                       [answer_one(part['query'], part['query']) for part in plan['parts']])
+                # 11/30, the user: «so slow». The parts are answered at the same time (each may wait on the optional
+                # reader); the server already answers requests in parallel threads, so the route is thread-safe.
+                from concurrent.futures import ThreadPoolExecutor
+                with ThreadPoolExecutor(max_workers=min(4, len(plan['parts']))) as pool:
+                    answers = list(pool.map(lambda part: answer_one(part['query'], part['query']), plan['parts']))
+                result = compose_parts(conversation['resolved_query'], plan, answers)
                 if not result.get('answer') and not result.get('referral'):
                     result = attach_referral(result, rag.referral, rules=rag.topic_rules, locate=rag._office_place)
                 result = rag._remember(result, False)
