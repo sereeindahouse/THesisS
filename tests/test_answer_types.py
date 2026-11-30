@@ -1132,8 +1132,13 @@ class ReceptionWordingTests(unittest.TestCase):
         # The post's holder sits in the corrected room.
         self.assertIn('Ажлын өрөө: 1001 тоот, 10-р давхар', fixed.answer('Сэтгэл зүйчтэй уулзаж болох уу?')['answer'])
         # Anything malformed rejects the dataset: an unknown key, a free-text hour, an unrecorded room.
+        # 11/30, the user: one service's own hours by its exact name (the library 08:00–18:00).
+        own = ReceptionAnswerPath(_corrected(tables, {'service_hours': {'Сэтгэл зүйч': '08:00–18:00'}}), enabled=True)
+        self.assertEqual(own.answer('Сэтгэл зүйч хэдэн цагт ажилладаг вэ?')['answer'],
+                         'Сэтгэл зүйч 08:00–18:00 цагийн хооронд ажилладаг (10-р давхар, 1001 тоот).')
         for bad in ({'rooms': {}}, {'office_hours': {'name_contains': 'алба', 'hours': 'өглөөнөөс орой'}},
-                    {'staff_room_by_role': {'Сэтгэл зүйч': '9999'}}, ['алба']):
+                    {'staff_room_by_role': {'Сэтгэл зүйч': '9999'}}, ['алба'], {'service_hours': {'Номын сан': '08:00–18:00'}},
+                    {'service_hours': {'Сэтгэл зүйч': 'өглөө'}}):
             with self.subTest(bad=bad), self.assertRaises(ReceptionDataError):
                 _corrected(tables, bad)
 

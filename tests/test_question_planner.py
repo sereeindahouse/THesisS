@@ -544,6 +544,17 @@ class LongChatTests(unittest.TestCase):
     def parts(self, text, previous=None):
         return [part['query'] for part in self.plan().plan(text, previous=previous)['parts']]
 
+    def test_the_users_chat_contact_then_that_person(self):
+        # 11/30, the user's chat after «Компьютерын ухааны тэнхимийн эрхлэгч хэн бэ?»: the general phone, then «олдсонгүй».
+        head = 'механик тэнхимийн эрхлэгч хэн бэ?'
+        self.assertEqual(self.parts('яаж холбоо барих вэ, түүнтэй уулзмаар байна өнөөдөр', head),
+                         ['механик тэнхимийн эрхлэгчтэй яаж уулзах вэ?'])
+        self.assertEqual(self.parts('үгүйээ наа хүнтэй уулзмаар байна', head), ['механик тэнхимийн эрхлэгчтэй яаж уулзах вэ?'])
+        self.assertEqual(self.parts('нөгөө хүнтэй маргааш 10 цагт уулзмаар байна', head),
+                         ['механик тэнхимийн эрхлэгч маргааш 10 цагт завтай юу?'])
+        # a plain «Түүнтэй уулзаж болох уу?» keeps its own wording (round 20)
+        self.assertEqual(self.parts('Түүнтэй уулзаж болох уу?', 'Захирал хэн бэ?'), ['Захиралтай уулзаж болох уу?'])
+
     def test_who_to_go_to_takes_the_previous_topic_or_person(self):
         parts = self.parts('тэгвэл очиж уулзая гэвэл хэнтэй уулзах вэ', 'хэддүгээр ангиас ордог вэ энэ сургуулийн онцлог нь яг юу юм')
         self.assertEqual(len(parts), 1, parts)

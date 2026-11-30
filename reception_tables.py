@@ -1021,7 +1021,8 @@ def _corrected(tables, corrections):
     if corrections is None:
         return tables
     if (not isinstance(corrections, dict)
-            or set(corrections) - {'note_mn', 'office_hours', 'staff_room_by_role', 'school_hours', 'lunch_break'}):
+            or set(corrections) - {'note_mn', 'office_hours', 'service_hours', 'staff_room_by_role', 'school_hours',
+                                   'lunch_break'}):
         raise ReceptionDataError('Reception corrections have an unknown shape.')
     rooms, staff = tables.rooms, tables.staff
     school = corrections.get('school_hours', '')
@@ -1040,6 +1041,20 @@ def _corrected(tables, corrections):
         rooms = tuple(replace(room, services=tuple(
             replace(service, office_hours=hours['hours'])
             if word in _key(service.name) and not _recorded(service.office_hours) else service
+            for service in room.services)) for room in rooms)
+    # 11/30, the user: «номын сангийн цаг 8 цагаас орой 6 хүртэл» — one service's own hours, by its exact name.
+    own = corrections.get('service_hours')
+    if own is not None:
+        if (not isinstance(own, dict) or not own or not all(
+                isinstance(name, str) and name.strip() and isinstance(value, str) and _HOURS_RANGE.fullmatch(value)
+                for name, value in own.items())):
+            raise ReceptionDataError('Service hours must be a service name and HH:MM–HH:MM.')
+        by_name = {_key(name): value for name, value in own.items()}
+        known = {_key(service.name) for room in rooms for service in room.services}
+        if set(by_name) - known:
+            raise ReceptionDataError('Service hours name a service that is not recorded.')
+        rooms = tuple(replace(room, services=tuple(
+            replace(service, office_hours=by_name[_key(service.name)]) if _key(service.name) in by_name else service
             for service in room.services)) for room in rooms)
     moves = corrections.get('staff_room_by_role')
     if moves is not None:

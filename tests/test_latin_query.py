@@ -26,6 +26,17 @@ class LatinQueryTests(unittest.TestCase):
         # 3^8 readings: the candidates are pruned at each letter group, not cut off halfway (code review 11/23 (8)).
         self.assertEqual(len(to_cyrillic('tutututututututu bdag').split()[0]), 16)
 
+    def test_soft_sign_genitive_and_near_school_words(self):
+        # 11/30, the user: «kompyuteriin uhaanii tenhimiin erhlegch hen be» was read «компютэрийн ухааний …».
+        words = vocabulary_from(['Компьютерын ухааны тэнхимийн эрхлэгч', 'Компьютерын ухааны тэнхим', 'дотор'])
+        self.assertEqual(to_cyrillic('kompyuteriin uhaanii tenhimiin erhlegch hen be', words),
+                         'компьютерын ухааны тэнхимийн эрхлэгч хэн бэ')
+        # one or two letters off a long school word: the school's word
+        self.assertEqual(to_cyrillic('kompiuteriin uhaanii tenhim haana bdag ve', words),
+                         'компьютерын ухааны тэнхим хаана байдаг вэ')
+        # a short word is never pulled to a near school word («дотуур» is not «дотор»)
+        self.assertEqual(to_cyrillic('dotuur bair bga yu', words), 'дотуур байр байгаа юу')
+
     def test_names_written_in_latin_letters_stay(self):
         self.assertEqual(to_cyrillic('qpay-r tulj bolno uu', Counter({'төлж': 3})), 'qpay-р төлж болно уу')
 

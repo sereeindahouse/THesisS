@@ -25,9 +25,12 @@ SHORT = {
     'bolomj': 'боломж', 'bolno': 'болно', 'boloh': 'болох', 'hereg': 'хэрэг', 'tsag': 'цаг', 'davhar': 'давхар',
     'davhart': 'давхарт', 'oroo': 'өрөө', 'uruu': 'өрөө', 'too': 'тоо', 'toot': 'тоот',
 }
-UNITS = (('sh', ['ш']), ('ch', ['ч']), ('ts', ['ц']), ('kh', ['х']), ('zh', ['ж']), ('ya', ['я']), ('yu', ['ю']),
-         ('ye', ['е']), ('yo', ['ё']), ('ai', ['ай']), ('ei', ['эй']), ('oi', ['ой', 'өй']), ('ui', ['уй', 'үй']),
-         ('ii', ['ий']), ('aa', ['аа']), ('ee', ['ээ']), ('oo', ['оо', 'өө']), ('uu', ['уу', 'үү', 'өө']),
+# 11/30, the user: «kompyuteriin uhaanii tenhimiin erhlegch hen be» was read «компютэрийн ухааний …»: chat spelling
+# writes the soft sign before я, ю, е as nothing («pyu» = «пью») and «-ын» like «-ийн» («ii»), so those readings
+# must be among the candidates for the school's own words to pick «компьютерын», «ухааны».
+UNITS = (('sh', ['ш']), ('ch', ['ч']), ('ts', ['ц']), ('kh', ['х']), ('zh', ['ж']), ('ya', ['я', 'ья']),
+         ('yu', ['ю', 'ью']), ('ye', ['е', 'ье']), ('yo', ['ё']), ('ai', ['ай']), ('ei', ['эй']), ('oi', ['ой', 'өй']),
+         ('ui', ['уй', 'үй']), ('ii', ['ий', 'ы']), ('aa', ['аа']), ('ee', ['ээ']), ('oo', ['оо', 'өө']), ('uu', ['уу', 'үү', 'өө']),
          ('a', ['а']), ('b', ['б']), ('c', ['ц', 'с']), ('d', ['д']), ('e', ['э', 'е']), ('f', ['ф']), ('g', ['г']),
          ('h', ['х']), ('i', ['и', 'ь', 'ий']), ('j', ['ж']), ('k', ['к', 'х']), ('l', ['л']), ('m', ['м']), ('n', ['н']),
          ('o', ['о', 'ө']), ('p', ['п']), ('q', ['ө']), ('r', ['р']), ('s', ['с']), ('t', ['т']), ('u', ['у', 'ү', 'ө']),
@@ -91,8 +94,42 @@ def to_cyrillic(text, vocabulary=None):
             return latin
         spellings = _spellings(options)
         known = [spelling for spelling in spellings if counts.get(spelling)]
-        return max(known, key=lambda spelling: counts[spelling]) if known else spellings[0]
+        if known:
+            return max(known, key=lambda spelling: counts[spelling])
+        return _nearest(spellings, counts) or spellings[0]
     return re.sub(r'[A-Za-z]+', word, text)
+
+
+def _distance(a, b, limit):
+    """Edit distance of two words, or limit + 1 once it is clearly larger."""
+    if abs(len(a) - len(b)) > limit:
+        return limit + 1
+    previous = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        current = [i]
+        for j, y in enumerate(b, 1):
+            current.append(min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (x != y)))
+        if min(current) > limit:
+            return limit + 1
+        previous = current
+    return previous[-1]
+
+
+def _nearest(spellings, counts, limit=2):
+    """A word of the school's own texts one or two letters from a reading («kompiuteriin» → «компьютерын»), the
+    most frequent of the closest; None when no school word is that close or the word is short (a near short word is
+    often another word)."""
+    if not counts or len(spellings[0]) < 8:   # «дотуур» (dormitory, not in the texts) must not become «дотор»
+        return None
+    heads = {spelling[:2] for spelling in spellings}
+    best = None
+    for known, count in counts.items():
+        if known[:2] not in heads or abs(len(known) - len(spellings[0])) > limit:
+            continue
+        distance = min(_distance(spelling, known, limit) for spelling in spellings[:64])
+        if distance <= limit and (best is None or (distance, -count) < best[:2]):
+            best = (distance, -count, known)
+    return best[2] if best else None
 
 
 def vocabulary_from(texts):

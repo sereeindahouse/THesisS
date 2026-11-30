@@ -1044,15 +1044,21 @@ class QuestionPlanner:
         its short subject — never the whole history, which hurts retrieval (Lin et al. 2021;
         Voskarides et al. 2020). A question with a topic or a name of its own is a new question
         (a topic shift) and is left as asked; so is a greeting."""
-        text = query.strip()
+        # 11/30, the user's chat: «үгүйээ наа хүнтэй уулзмаар байна» — a «no» or «then» in front only answers the reply.
+        text = re.sub(r'^\s*(?:үгүй(?:ээ|гээ)?|үгүй\s+ээ|за|тийм|тэгвэл|тэгэхээр|тэгээд)(?:\s*[,.!]\s*|\s+)', '', query.strip(), flags=re.I) or query.strip()
         lowered = text.casefold()
+        # «яаж холбоо барих вэ, түүнтэй уулзмаар байна өнөөдөр» (eight words) still points at the person just named.
+        them = re.search(r'(?<!\w)(?:түүнтэй|тэд(?:эн)?тэй|(?:тэр|нөгөө|нөгөөх|наа|нав)\s+(?:хүн|багш)(?:тэй|тай))(?!\w)', lowered)
+        if them:
+            max_words = max(max_words, 12)
         if (not isinstance(previous, str) or not previous.strip() or len(_words(text)) > max_words
                 or not (QUESTION_WORD.search(text) or re.search(r'(?<!\w)нь\s*\?*$', lowered)
                         # 11/30: «тэдэнтэй уулзмаар байна» after «хүүхэд маань МИ-3 ангид сурдаг»
-                        or re.search(r'(?<!\w)(?:түүнтэй|тэд(?:эн)?тэй|тэр\s+хүнтэй)(?!\w)\s+(?:\w+\s+)?(?:уулз|холбогд)', lowered))
+                        or re.search(r'(?<!\w)(?:түүнтэй|тэд(?:эн)?тэй|(?:тэр|нөгөө|нөгөөх|наа|нав)\s+(?:хүн|багш)(?:тэй|тай))(?!\w)\s+(?:\S+\s+){0,4}?(?:уулз|холбогд)', lowered))
                 or GREETING.fullmatch(lowered.strip(' ?!.'))
                 or GROUP.search(self._class_code(text)[0]) or self._named(text) is not None
-                or (any(keyword in lowered for keyword in self.topic_keywords if keyword not in FOLLOWUP_ATTRIBUTES)
+                # a day or an hour said with «түүнтэй» («нөгөө хүнтэй маргааш 10 цагт …») is no topic of its own
+                or (not them and any(keyword in lowered for keyword in self.topic_keywords if keyword not in FOLLOWUP_ATTRIBUTES)
                     and not OWN_ATTRIBUTE.match(lowered))):
             return None
         previous = self._class_code(previous.strip())[0]
@@ -1081,8 +1087,8 @@ class QuestionPlanner:
         rest = re.sub(r'\s+(?=[?!.])', '', re.sub(r'(?<!\w)(?:нь|тэнд|түүний|тэдний)(?!\w)\s*', '', text, flags=re.I)).strip()
         # «Түүнтэй уулзаж болох уу?» (round 20): «түүнтэй» (with them) is the thing just named, which then takes
         # «-тай» whatever follows («Одоо түүнтэй …», «Түүнтэй утсаар холбогдож болох уу?», review).
-        with_them = bool(re.search(r'(?<!\w)(?:түүнтэй|тэд(?:эн)?тэй|тэр\s+хүнтэй)(?!\w)', rest, re.I))
-        rest = re.sub(r'\s*(?<!\w)(?:түүнтэй|тэд(?:эн)?тэй|тэр\s+хүнтэй)(?!\w)\s*', ' ', rest, flags=re.I).strip()
+        with_them = bool(re.search(r'(?<!\w)(?:түүнтэй|тэд(?:эн)?тэй|(?:тэр|нөгөө|нөгөөх|наа|нав)\s+(?:хүн|багш)(?:тэй|тай))(?!\w)', rest, re.I))
+        rest = re.sub(r'\s*(?<!\w)(?:түүнтэй|тэд(?:эн)?тэй|(?:тэр|нөгөө|нөгөөх|наа|нав)\s+(?:хүн|багш)(?:тэй|тай))(?!\w)\s*', ' ', rest, flags=re.I).strip()
         rest = rest[:1].lower() + rest[1:]
         group = GROUP.search(previous)
         if group and entity == group.group(1) + ' анги' and with_them:
@@ -1092,6 +1098,20 @@ class QuestionPlanner:
             # «КУ-2 ангийн багш хэн бэ?» then «Өрөө нь хаана вэ?» / «Имэйл нь?» (round 9): the class
             # teacher's room or e-mail, not the class's own room.
             entity = group.group(1) + ' ангийн багш'
+        if (with_them and not GROUP.search(previous)
+                and re.search(r'уулз|холбо(?:о\s+бар|гд)|и-?мэйл|имэйл', rest, re.I)
+                and (len(_words(text)) > 6 or re.search(r'маар|моор|мөөр|холбо|уулзъя|уулзая', rest, re.I))):
+            # 11/30: «яаж холбоо барих вэ, түүнтэй уулзмаар байна өнөөдөр», «үгүйээ наа хүнтэй уулзмаар байна» → the
+            # person's meeting card (room, e-mail, today's timetable) answers both the contact and the meeting; a day
+            # or an hour said («маргааш», «2 цагт») asks whether they are free then.
+            words = entity.split()
+            when = re.findall(r'(?<!\w)(?:маргааш|нөгөөдөр|(?:даваа|мягмар|лхагва|пүрэв|баасан)\s+гараг\w*|\d{1,2}\s*цаг\w*)', rest, re.I)
+            if when:
+                return dict(rule='followup_context', previous=previous, entity=entity,
+                            rewritten=' '.join(words + when) + ' завтай юу?')
+            words[-1] = _comitative(words[-1])
+            return dict(rule='followup_context', previous=previous, entity=entity,
+                        rewritten=' '.join(words) + ' яаж уулзах вэ?')
         head = entity.split()
         # «Өрөө нь?», «Давхар нь?» alone (round 8): the whole location question about the thing.
         bare = re.fullmatch(r'(өрөө|байршил|давхар)(?:\s+(?:хаана|хэд|хэдэн|хэддүгээр|юу)(?:\s+(?:вэ|бэ))?)?\s*\??',
