@@ -37,20 +37,20 @@
 \node[uc] (typed)  at (0,0)      {Бичгээр асуух};
 \node[uc] (voice)  at (0,-1.9)  {Дуугаар асуух};
 \node[uc] (answer) at (0,-3.8)   {Эх сурвалж, огноотой\\хариулт авах};
-\node[ucref] (refer)  at (0,-5.7)  {Хэнд, хаана хандахыг\\мэдэх};
+\node[ucref] (refer)  at (0,-5.7)  {Хандах алба,\\өрөөг олох};
 \node[uc] (listen) at (0,-7.6)   {Хариултыг дуугаар\\сонсох};
 \node[ucext] (stt)    at (6.2,-1.9) {Яриаг текст болгох};
 \node[ucstaff] (import)  at (6.2,-3.8)  {Сургуулийн хүснэгт\\оруулах};
 \node[ucstaff] (publish) at (6.2,-5.7) {Мэдээллийг\\шалгаж шинэчлэх};
 \node[ucext] (tts)    at (6.2,-7.6) {Текстийг дуу болгох};
 
-% --- оролцогчид: «actor» түлхүүр үгтэй тэгш өнцөгт
-\node[actor] (daily) at (-5.6,0)    {{\scriptsize «actor»}\\Өдөр тутмын зочин\\{\scriptsize оюутан, эцэг эх,}\\{\scriptsize ажил горилогч}};
-\node[actor] (guest) at (-5.6,-3.8) {{\scriptsize «actor»}\\Зочин};
-\node[actor] (open)  at (-5.6,-7.6) {{\scriptsize «actor»}\\Нээлттэй өдөрлөгийн зочин\\{\scriptsize элсэгч, эцэг эх}};
-\node[service] (gemini) at (11.35,-1.9)  {{\scriptsize «actor»}\\Яриа таних үйлчилгээ\\{\scriptsize Gemini 3.5 Transcribe}};
-\node[staff]   (worker) at (11.35,-4.75) {{\scriptsize «actor»}\\Сургуулийн ажилтан};
-\node[service] (edge)   at (11.35,-7.6)   {{\scriptsize «actor»}\\Дуу үүсгэх үйлчилгээ\\{\scriptsize Edge TTS}};
+% --- оролцогчид: тэгш өнцөгт. 2026.11.30 (багш): «actor» гэдэг үг үүрэггүй тул хасав.
+\node[actor] (daily) at (-5.6,0)    {Өдөр тутмын зочин\\{\scriptsize оюутан, эцэг эх,}\\{\scriptsize ажил горилогч}};
+\node[actor] (guest) at (-5.6,-3.8) {Зочин};
+\node[actor] (open)  at (-5.6,-7.6) {Нээлттэй өдөрлөгийн зочин\\{\scriptsize элсэгч, эцэг эх}};
+\node[service] (gemini) at (11.35,-1.9)  {Яриа таних үйлчилгээ\\{\scriptsize Gemini 3.5 Transcribe}};
+\node[staff]   (worker) at (11.35,-4.75) {Сургуулийн ажилтан};
+\node[service] (edge)   at (11.35,-7.6)   {Дуу үүсгэх үйлчилгээ\\{\scriptsize Edge TTS}};
 
 % --- холбоос
 \foreach \u in {typed, voice, answer, refer, listen} \draw[line] (guest.east) -- (\u.west);
@@ -68,13 +68,13 @@
 % Тод, бүдэг хоёр дөрвөлжин: оролцогчийн ба түүний үйлдлийн дүүргэлт хоёулаа тайлбарт байна.
 \node[key, draw=nmBlueD, fill=nmBlueS] (k1) at (-6.95,-9.4) {};
 \node[key, draw=nmBlueD, fill=nmBlue] (k2) at (-6.45,-9.4) {};
-\node[note, anchor=west] at (k2.east) {зочин, зочны үйлдэл};
+\node[note, anchor=west] at (k2.east) {зочин ба түүний үйлдэл};
 \node[key, draw=nmVioletD, fill=nmViolet] (k3) at (-1.7,-9.4) {};
-\node[note, anchor=west] at (k3.east) {хэнд, хаана хандахыг мэдэх};
+\node[note, anchor=west] at (k3.east) {хариулт олдоогүй үеийн чиглүүлэлт};
 \node[key, draw=nmOrangeD, fill=nmOrange] (k4) at (3.3,-9.4) {};
 \node[key, draw=nmOrangeD, fill=nmOrangeL] (k4b) at (3.8,-9.4) {};
-\node[note, anchor=west] at (k4b.east) {гадны үйлчилгээ, үйлдэл};
+\node[note, anchor=west] at (k4b.east) {гадны үйлчилгээ ба түүний үйлдэл};
 \node[key, draw=nmGreenD, fill=nmGreenS] (k5) at (8.3,-9.4) {};
 \node[key, draw=nmGreenD, fill=nmGreen] (k5b) at (8.8,-9.4) {};
-\node[note, anchor=west] at (k5b.east) {ажилтан, мэдээлэл шинэчлэх};
+\node[note, anchor=west] at (k5b.east) {сургуулийн ажилтан ба түүний үйлдэл};
 \end{tikzpicture}

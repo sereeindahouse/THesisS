@@ -1,66 +1,86 @@
-% Асуултад хариулах үйл явц — UML идэвхийн диаграмм (TikZ).
-% Эх: docs/diagrams/UML_идэвхийн_диаграмм.pdf (11/06)-ийг хялбарчилсан; ресепшний хүснэгт
-% ба «хэнд, хаана хандах» алхмыг нэмсэн. Байрлалыг (x,y) координатаар өгсөн.
-% 2026.11.15 (3): 5 хянагчийн шалгалтын D1–D4 — таньсан текстийг засах, тодруулж асуух,
-% хүснэгтийн мөр олдоогүй үед чиглүүлэх, дуугаар сонсох эсэхийг сонгох алхмыг нэмсэн.
+% Асуултад хариулах үйл явц — UML үйл ажиллагааны диаграмм, гурван зурвастай (TikZ).
+% 2026.11.30 (багш, Үзлэг №1-ийн өмнө: «3.4 граф хэт ойлгомжгүй»): өмнөх нэг баганат хувилбарт шийдвэрийн
+% асуулт ромбоос хол, «[тодорхойгүй]» гэх мэт нөхцөл сумнаас тусдаа хөвж, урт буцах сум олон байсан. Иймд
+% хэн гүйцэтгэхээр нь Зочин | Систем | Гадны үйлчилгээ гэсэн гурван зурваст хувааж, асуултыг ромбын дотор
+% бичиж, сумыг зөвхөн хэвтээ/босоо болгов. Алхмын агуулга өмнөхтэй ижил (хуучин хувилбар: git түүх).
 \begin{tikzpicture}[
     font=\footnotesize,
-    act/.style={draw=nmBlueD, fill=nmBlue, line width=0.7pt, rounded corners=6pt, align=center, text width=4.2cm,
-                minimum height=0.85cm, inner sep=2pt},
+    act/.style={draw=nmBlueD, fill=nmBlue, line width=0.7pt, rounded corners=6pt, align=center, text width=2.9cm,
+                minimum height=0.9cm, inner sep=2pt},
     ext/.style={act, draw=nmOrangeD, fill=nmOrange},
     ref/.style={act, draw=nmVioletD, fill=nmViolet},
-    dec/.style={draw, fill=white, diamond, aspect=2, minimum width=1.1cm, minimum height=0.55cm, inner sep=0pt},
+    dec/.style={draw, fill=white, diamond, aspect=2.5, align=center, text width=1.9cm, inner sep=0pt,
+                font=\scriptsize\itshape},
     arr/.style={-{Stealth[length=2mm]}, semithick},
-    q/.style={font=\scriptsize\itshape},
-    g/.style={font=\scriptsize, inner sep=1.5pt}]
+    g/.style={font=\scriptsize, inner sep=1.5pt},
+    lane/.style={font=\small\bfseries, align=center},
+    key/.style={minimum width=4mm, minimum height=3mm, inner sep=0pt, line width=0.7pt},
+    note/.style={font=\scriptsize, inner sep=1.5pt}]
 
-\node[circle, fill=black, minimum size=3.2mm, inner sep=0pt] (start) at (0,0) {};
-\node[act] (ask)   at (0,-1.0)  {Асуултаа ярих эсвэл бичих};
-\node[dec] (dvoice) at (0,-2.3) {};
-\node[q, anchor=east] at (-0.7,-2.3) {Дуугаар асуусан уу?};
-\node[ext] (stt)   at (5.2,-2.3) {Яриаг текст болгох\\{\scriptsize Gemini 3.5 Transcribe}};
-\node[act] (edit)  at (5.2,-3.7) {Таньсан текстийг засах};
-\node[act] (route) at (0,-3.7)  {Асуултыг ангилах};
-\node[act] (clar)  at (-5.2,-3.7) {Тодруулж асуух};
-\node[dec] (dtab)  at (0,-5.0)  {};
-\node[q, anchor=west] at (0.7,-5.0) {Өрөө, анги, багш, хуваарийн асуулт уу?};
-\node[act] (table) at (-5.2,-6.4) {Сургуулийн хүснэгтээс мөрийг хайх};
-\node[act] (search) at (0,-6.4) {BM25 ба E5-аар хайж,\\RRF-ээр нэгтгэх};
-\node[act] (select) at (0,-7.8) {Дүрмээр хэсэг сонгох};
-\node[act] (guard) at (0,-9.2)  {Сонгосон хэсгийг шалгах};
-\node[dec] (dpass) at (0,-10.5) {};
-\node[q, anchor=east] at (-0.5,-10.1) {Хариулт олдсон уу?};
-\node[ref] (refer) at (5.2,-10.5) {Хэнд, хаана хандахыг заах};
-\node[act] (answer) at (0,-11.9) {Эх сурвалжийн үгээр\\хариулт бүрдүүлэх};
-\node[act] (show)  at (0,-13.3) {Хариулт, эх сурвалжийг харуулах};
-\node[dec] (dlisten) at (0,-14.6) {};
-\node[q, anchor=east] at (-0.7,-14.6) {Дуугаар сонсох уу?};
-\node[ext] (tts)   at (0,-15.9) {Хариултыг дуугаар унших\\{\scriptsize Edge TTS}};
-\node[circle, draw, minimum size=4.4mm, inner sep=0pt] (end) at (0,-17.1) {};
+% --- зурвасууд
+\draw[gray!70, dashed] (-0.4,1.4) -- (-0.4,-16.3);
+\draw[gray!70, dashed] (11.2,1.4) -- (11.2,-16.3);
+\node[lane] at (-2.4,1.0)  {Зочин};
+\node[lane] at (5.0,1.0)   {Систем};
+\node[lane] at (13.0,1.0)  {Гадны үйлчилгээ};
+\draw[gray!70] (-4.3,0.6) -- (14.9,0.6);
+
+% --- Зочин
+\node[circle, fill=black, minimum size=3.2mm, inner sep=0pt] (start) at (-2.4,0.05) {};
+\node[act] (ask)  at (-2.4,-1.3) {Асуултаа ярих эсвэл бичих};
+\node[act] (clar) at (-2.4,-2.9) {Асуултаа тодруулах};
+
+% --- Систем
+\node[dec] (dvoice) at (5.0,-1.3) {Дуугаар асуусан уу?};
+\node[act] (route)  at (5.0,-2.9) {Асуултыг ангилах};
+\node[act] (edit)   at (9.5,-2.9) {Таньсан текстийг засах};
+\node[dec] (dtab)   at (5.0,-4.6) {Өрөө, анги, багш, хуваарь уу?};
+\node[act] (table)  at (9.5,-4.6) {Сургуулийн хүснэгтээс мөр хайх};
+\node[act] (search) at (5.0,-6.3) {BM25 ба E5-аар хайж, RRF-ээр нэгтгэх};
+\node[act] (select) at (5.0,-7.6) {Дүрмээр хэсэг сонгох};
+\node[act] (guard)  at (5.0,-8.9) {Сонгосон хэсгийг шалгах};
+\node[dec] (dpass)  at (5.0,-10.4) {Хариулт олдсон уу?};
+\node[ref] (refer)  at (1.3,-10.4) {Хандах алба, өрөөг заах};
+\node[act] (answer) at (5.0,-11.9) {Эх сурвалжийн үгээр хариулт бүрдүүлэх};
+\node[act] (show)   at (5.0,-13.2) {Хариулт, эх сурвалжийг харуулах};
+\node[dec] (dlisten) at (5.0,-14.6) {Дуугаар сонсох уу?};
+\node[circle, draw, minimum size=4.4mm, inner sep=0pt] (end) at (5.0,-15.9) {};
 \node[circle, fill=black, minimum size=2.6mm, inner sep=0pt] at (end) {};
 
+% --- Гадны үйлчилгээ
+\node[ext] (stt) at (13.0,-1.3)  {Яриаг текст болгох\\{\scriptsize Gemini 3.5 Transcribe}};
+\node[ext] (tts) at (13.0,-14.6) {Хариултыг дуугаар унших\\{\scriptsize Edge TTS}};
+
+% --- сумнууд
 \draw[arr] (start) -- (ask);
 \draw[arr] (ask) -- (dvoice);
 \draw[arr] (dvoice) -- node[g, above] {[тийм]} (stt);
-\draw[arr] (dvoice) -- node[g, left] {[үгүй]} (route);
-\draw[arr] (stt) -- (edit);
+\draw[arr] (dvoice) -- node[g, right] {[үгүй]} (route);
+\draw[arr] (stt) |- (edit);
 \draw[arr] (edit) -- (route);
-\draw[arr] (route) -- (clar);
-\node[g] at (-2.6,-3.1) {[тодорхойгүй]};
-\draw[arr] (clar.north) |- (ask.west);
+\draw[arr] (route) -- node[g, above] {[тодорхойгүй]} (clar);
+\draw[arr] (clar) -- (ask);
 \draw[arr] (route) -- (dtab);
-\draw[arr] (dtab.west) -| node[g, above, pos=0.25] {[тийм]} (table.north);
+\draw[arr] (dtab) -- node[g, above] {[тийм]} (table);
 \draw[arr] (dtab) -- node[g, right] {[үгүй]} (search);
 \draw[arr] (search) -- (select);
 \draw[arr] (select) -- (guard);
-\draw[arr] (table.south) |- (dpass.west);
 \draw[arr] (guard) -- (dpass);
+\draw[arr] (table) |- (dpass);
 \draw[arr] (dpass) -- node[g, above] {[үгүй]} (refer);
 \draw[arr] (dpass) -- node[g, right] {[тийм]} (answer);
 \draw[arr] (answer) -- (show);
-\draw[arr] (refer.south) |- (show.east);
+\draw[arr] (refer) |- (show);
 \draw[arr] (show) -- (dlisten);
-\draw[arr] (dlisten) -- node[g, right] {[тийм]} (tts);
-\draw[arr] (dlisten.east) -- ++(3.0,0) node[g, above, pos=0.5] {[үгүй]} |- (end.east);
-\draw[arr] (tts) -- (end);
+\draw[arr] (dlisten) -- node[g, above] {[тийм]} (tts);
+\draw[arr] (dlisten) -- node[g, right] {[үгүй]} (end);
+\draw[arr] (tts) |- (end);
+
+% --- өнгөний тайлбар
+\node[key, draw=nmBlueD, fill=nmBlue] (k1) at (-3.9,-16.9) {};
+\node[note, anchor=west] at (k1.east) {зочин ба системийн алхам};
+\node[key, draw=nmOrangeD, fill=nmOrange] (k2) at (1.6,-16.9) {};
+\node[note, anchor=west] at (k2.east) {гадны үйлчилгээ};
+\node[key, draw=nmVioletD, fill=nmViolet] (k3) at (6.2,-16.9) {};
+\node[note, anchor=west] at (k3.east) {хариулт олдоогүй үеийн чиглүүлэлт};
 \end{tikzpicture}
