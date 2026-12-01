@@ -1051,6 +1051,20 @@ class QuestionPlanner:
         them = re.search(r'(?<!\w)(?:түүнтэй|тэд(?:эн)?тэй|(?:тэр|нөгөө|нөгөөх|наа|нав)\s+(?:хүн|багш)(?:тэй|тай))(?!\w)', lowered)
         if them:
             max_words = max(max_words, 12)
+        # 12/01 long-chat check: «КУ-2 ангийн хуваарь маргааш ямар байна?» then «Тэр багш маргааш хичээлтэй юу?» said
+        # «багш олдсонгүй» — «хичээл» made it a new question and the class was dropped. «тэр/энэ/нөгөө багш» points at
+        # the previous class's teacher, or at the teacher named before; the rest of the question stays as asked.
+        pointer = re.search(r'(?<!\w)(?:тэр|энэ|нөгөө|нөгөөх|наа)\s+багш(?!\w)', text, re.I)
+        if (pointer and isinstance(previous, str) and previous.strip() and len(_words(text)) <= 12
+                and self._named(text) is None and not GROUP.search(self._class_code(text)[0])):
+            prior = self._class_code(previous.strip())[0]
+            group, named = GROUP.search(prior), self._named(prior)
+            who = (group.group(1) + ' ангийн багш' if group
+                   else named if named and named.split()[-1].casefold() == 'багш' else None)
+            if who:
+                rewritten = (text[:pointer.start()] + who + text[pointer.end():]).strip()
+                return dict(rule='followup_context', previous=previous.strip(), entity=who,
+                            rewritten=rewritten[:1].upper() + rewritten[1:])
         if (not isinstance(previous, str) or not previous.strip() or len(_words(text)) > max_words
                 or not (QUESTION_WORD.search(text) or re.search(r'(?<!\w)нь\s*\?*$', lowered)
                         # 11/30: «тэдэнтэй уулзмаар байна» after «хүүхэд маань МИ-3 ангид сурдаг»

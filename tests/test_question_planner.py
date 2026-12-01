@@ -191,6 +191,12 @@ class QuestionPlannerTests(unittest.TestCase):
         self.assertEqual(asked('Маргааш хэдэн цагт хичээлтэй вэ?', 'КУ-2 ангийн багш хэн бэ?'),
                          'КУ-2 анги маргааш хэдэн цагт хичээлтэй вэ?')
         self.assertEqual(asked('КУ-2 анги хаана байдаг вэ?'), 'КУ-2 анги хаана хичээллэдэг вэ?')
+        # 12/01 long chat: «тэр багш» after a class question is that class's teacher, even with «хичээл» in it.
+        self.assertEqual(asked('Тэр багш маргааш хичээлтэй юу?', 'КУ-2 анги маргааш хэдэн цагт хичээлтэй вэ?'),
+                         'КУ-2 ангийн багш маргааш хичээлтэй юу?')
+        self.assertEqual(asked('Энэ багш хаана суудаг вэ?', 'КУ-2 ангийн багш хэн бэ?'), 'КУ-2 ангийн багшийн өрөө хаана вэ?')
+        # With nothing before it, «тэр багш» stays as asked.
+        self.assertEqual(asked('Тэр багш маргааш хичээлтэй юу?'), 'Тэр багш маргааш хичээлтэй юу?')
 
     def test_elliptical_followup_borrows_only_the_previous_named_thing(self):
         # Round 4 (11/17): «Номын сан хаана вэ?» then «Хэдэн цагт ажилладаг вэ?» answered the school's

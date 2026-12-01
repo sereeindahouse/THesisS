@@ -36,6 +36,10 @@ def printed(tex):
         return (THESIS / f'{match.group(1)}.tex').read_text(encoding='utf-8')
 
     tex = re.sub(r'^[ \t]*\\fullinput\{([^}]*)\}[ \t]*$', full_only_file, tex, flags=re.M)
+    # 11/30: the STT experiment (3.7, 4.2) came back to the teacher draft as a plain \input of a Chapters/full file;
+    # both drafts print it, so it is read in place (its labels were «??» before 12/01).
+    tex = re.sub(r'^[ \t]*\\input\{(Chapters/[^}]*)\}[ \t]*$',
+                 lambda match: (THESIS / f'{match.group(1)}.tex').read_text(encoding='utf-8'), tex, flags=re.M)
     lines, stack = [], []          # stack entries: True = this level is printed
     for line in tex.splitlines():
         code = re.sub(r'(?<!\\)%.*$', '', line)
