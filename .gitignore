@@ -170,6 +170,7 @@ __pycache__/
 !/CORE/
 /CORE/*
 !/CORE/README.mn.md
+!/CORE/CLAUDE-RULES-DETAIL.mn.md
 !/CORE/CONCEPTS.mn.md
 !/CORE/ROADMAP-PROGRESS.mn.md
 !/CORE/CORE-FILES.mn.md
