@@ -66,7 +66,17 @@ class BriefTest(unittest.TestCase):
         self.assertIn('— · Whisper (STT01) · ✅ 11/02 хэрэглэгч уншсан', text)
         self.assertIn('PROJECT-NOTE.mn.md: 11.05 — III · Latest entry.', text)
         self.assertIn('PROJECT-NOTE.mn.md: 2026.11.01 — I · Older heading', text)
-        self.assertIn('PROJECT-NOTE-2026-11.mn.md: 11.03 (2) — III · Archived entry.', text)
+        # The archive is only counted in the default brief (12/02 token saving); --all lists it.
+        self.assertNotIn('Archived entry', text)
+        self.assertIn('CORE/archive/PROJECT-NOTE-2026-11.mn.md: өөр 1 бүртгэл', text)
+        full = claude_context.brief(self.root, today=date(2026, 11, 5), full=True)
+        self.assertIn('PROJECT-NOTE-2026-11.mn.md: 11.03 (2) — III · Archived entry.', full)
+
+    def test_reading_rows_keep_read_and_this_week_and_count_the_rest(self):
+        rows = ['— · A · ✅ read', 'W06 · B · now', 'W09 · C · later', 'W10 · D · later']
+        kept = claude_context.compact_reading(rows, 'W06')
+        self.assertEqual(kept[:2], rows[:2])
+        self.assertIn('бусад 2 мөр', kept[2])
 
     def test_week_crossing_new_year(self):
         week, _ = claude_context.week_section(PLAN, date(2027, 1, 2))

@@ -172,15 +172,31 @@ def reading_rows(plan: str):
     return rows
 
 
-def entry_index(root: Path):
+def entry_index(root: Path, archive_titles: bool = False):
+    """Entry titles of the current note; the archive only as a count (12/02: the full
+    list was ~28 KB of every session's context; `--brief --all` still prints it)."""
     found = []
     for name in NOTE_FILES:
+        titles = []
         for line in _text(root, name).splitlines():
             match = ENTRY_HEADING.match(line)
             if match:
                 title = (match.group(1) or match.group(2)).strip()
-                found.append(f"{Path(name).name}: {title[:110]}")
+                titles.append(f"{Path(name).name}: {title[:110]}")
+        if name == NOTE_FILES[0] or archive_titles:
+            found.extend(titles)
+        elif titles:
+            found.append(f"{name}: өөр {len(titles)} бүртгэл — `grep -n \"<түлхүүр>\" {name}`")
     return found
+
+
+def compact_reading(rows, week_label: str):
+    """✅ rows (what the user said they read) and this week's rows in full; the rest as a count."""
+    kept = [row for row in rows if "✅" in row or (week_label and row.startswith(week_label))]
+    rest = len(rows) - len(kept)
+    if rest:
+        kept.append(f"…бусад {rest} мөр — `grep -n \"Унших дараалал\" -A 80 CORE/WEEKLY-PLAN-2026-2027.mn.md`")
+    return kept
 
 
 def board_rows(root: Path, today: date):
@@ -195,11 +211,14 @@ def board_rows(root: Path, today: date):
         return [f"⚠ самбарыг уншиж чадсангүй: {type(error).__name__}"]
 
 
-def brief(root: Path, today: date | None = None):
+def brief(root: Path, today: date | None = None, full: bool = False):
     """One-screen digest so a new session knows everything recorded without reading every note."""
     today = today or date.today()
     plan = _text(root, "CORE/WEEKLY-PLAN-2026-2027.mn.md")
     week, following = week_section(plan, today)
+    reading = reading_rows(plan)
+    if not full:
+        reading = compact_reading(reading, week.split(" ", 2)[1] if week.startswith("### ") else "")
     status = git(root, "status", "--short")
     head = git(root, "log", "-1", "--format=%h %s")
     folder = root / "МИНИЙ-ДИПЛОМ"
@@ -209,11 +228,11 @@ def brief(root: Path, today: date | None = None):
         # 11/20: the user could not see whether the teacher's advice was done. The board is read first.
         "", "## Ажлын самбар — нээлттэй зүйлс (127.0.0.1:8765/work; бүртгэл CORE/workboard.json)", *board_rows(root, today),
         # Long tool output gets cut in the middle (11/07 desktop session lost the ✅ rows), so keep reading status on top.
-        "", "## Унших төлөв (✅ = хэрэглэгч өөрөө хэлсэн)", *reading_rows(plan),
+        "", "## Унших төлөв (✅ = хэрэглэгч өөрөө хэлсэн)", *reading,
         "", "## Одоогийн бүртгэл (PROJECT-NOTE)", current_block(_text(root, "CORE/PROJECT-NOTE.mn.md")),
         "", "## Энэ долоо хоног (WEEKLY-PLAN)", week or "(олдсонгүй)",
         f"Дараагийнх: {following}" if following else "",
-        "", "## Бүх бүртгэлийн гарчиг (дэлгэрэнгүйг grep-ээр хай)", *entry_index(root),
+        "", "## Бүртгэлийн гарчиг (дэлгэрэнгүйг grep-ээр хай)", *entry_index(root, archive_titles=full),
         "", "## Хэрэглэгчийн нэг хавтас",
         f"{folder.name}/00_ЭНДЭЭС_ЭХЭЛ.md" if (folder / "00_ЭНДЭЭС_ЭХЭЛ.md").is_file()
         else "алга — python tools/build_my_thesis_folder.py",
@@ -226,11 +245,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--brief", action="store_true", help="One-screen Mongolian digest for resuming.")
+    parser.add_argument("--all", action="store_true", help="With --brief: every reading row and archived entry title.")
     args = parser.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     if args.brief:
-        print(brief(args.root.resolve()))
+        print(brief(args.root.resolve(), full=args.all))
         return
     print(json.dumps(snapshot(args.root.resolve()), ensure_ascii=False, indent=2))
 
