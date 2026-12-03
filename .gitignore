@@ -641,6 +641,7 @@ __pycache__/
 !/papers/43-MON05-bichleg-shaardlaga-hotoch-20261120.mn.md
 !/papers/43-MON06-tsahim-tanhim-hotoch-20261120.mn.md
 !/tools/build_question_review_docx.py
+!/tools/build_system_answers_docx.py
 !/tools/nmct_slides/update_seminar_v103.py
 # 11/23: plain answer wording after the guards (presentation layer, natural reception replies, stored answers
 # v3), the wording lint, the 14 h/week reading schedule, the RAG explanation, Mongolian academic-style research

@@ -102,6 +102,8 @@ def planned_copies(root: Path):
     add('06_Систем', root / 'reports/Миний систем бүтнээрээ.md', '00_Миний_систем_бүтнээрээ.md')
     add('06_Систем', root / 'reports/K систем яаж ажилладаг.md', '00_K_систем_яаж_ажилладаг.md')
     add('06_Систем', root / 'reports/Техникийн шийдэл тайлбар.pdf', 'Техникийн_шийдэл_тайлбар.pdf')
+    # 12/03: what the chat copy still lacks, the order of further work, and the sheet for the training-office meeting.
+    add('06_Систем', root / 'reports/K системд юу дутуу ба цаашдын хөгжүүлэлт.md', '00_K_системд_юу_дутуу_ба_цаашдын_ажил.md')
     # 11/17 (round 4): хэрэглэгчийн «намайг яаж автоматжуулах вэ» асуулт ба дагалдах асуултын судалгаа.
     add('06_Систем', root / 'reports/Автомат гогцоо ба дагалдах асуулт.md', 'Автомат_гогцоо_ба_дагалдах_асуулт.md')
     add('06_Систем', _newest(root.glob('papers/*autofix-round*.mn.md')), 'Автомат_засварын_тойрог.mn.md')
