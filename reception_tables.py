@@ -3168,6 +3168,20 @@ class ReceptionAnswerPath:
             people = self._office_staff(value)
             if not people:
                 return self._answer_legacy(query, now=now)   # not claimed (recognizes)
+            # 12/03 check, fixed 12/04: «Сургалтын албанд хэн хэн ажилладаг вэ?» named only the head. A question about
+            # who works there (not who is responsible) lists everyone the table records for a unit of two to eight
+            # people, with post and school e-mail, the way the office's own answer does; a larger unit keeps the
+            # short answer below.
+            asked = query.casefold()
+            if (2 <= len(people) <= 8 and re.search(r'хэн\s+хэн|ажилладаг|ажилтан|ажилтнууд|ажилчид', asked)
+                    and not re.search(r'хариуц|дарга|эрхлэгч|удирд', asked)):
+                rooms = [room for room in dict.fromkeys(self._room_of(person) for person in people) if room is not None]
+                lines = [people[0].department + ' — бүртгэлд заасан ажилтнууд:']
+                lines += ['• ' + person.name + ' — ' + (re.sub(r'\s*\(хуваариас\)', '', person.role or '') or 'ажилтан')
+                          + (', ' + person.email if person.email else '') for person in people]
+                if rooms:
+                    lines.append('Ажлын өрөө: ' + ', '.join(room.name + ' (' + floor_text(room.floor) + ')' for room in rooms) + '.')
+                return reply('\n'.join(lines), 'staff', 'reception_office_staff')
             # The unit's head answers «who is responsible» for a department of twenty teachers (review).
             heads = [person for person in people if re.search(r'эрхлэгч|дарга|захирал|менежер', person.role or '', re.I)]
             shown = (heads or people)[:6]

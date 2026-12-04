@@ -30,6 +30,9 @@ from sqlite_retrieval import ReadOnlyContentStore
 from teacher_media import TeacherMedia, TeacherMediaError
 from voice_runtime import MAX_AUDIO_BYTES, VoiceRuntime, VoiceRuntimeError
 from website_retrieval import WebsiteRetriever
+import threading
+
+ROUTE_SLOTS = threading.BoundedSemaphore(1)
 
 ROOT = Path(__file__).resolve().parent
 PORT = 8780
@@ -355,7 +358,13 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                 if one is None:
                     stt_options = ({'stt_text': True} if input_lineage['kind'] in {'raw_stt', 'edited_stt'}
                                    and getattr(getattr(rag, 'normalizer', None), 'enabled', False) else {})
-                    one = rag.route(database, text, allow_draft=False, **stt_options)
+                    # 12/04, measured (tools/measure_chat_load.py): with 5–20 questions at once the threads fought
+                    # over the interpreter and every reply took longer than answering them in turn. The route's
+                    # own computing (search, selection) therefore runs for one question at a time (also the parts
+                    # of one compound question); waiting on outside services (speech, the optional reader) stays
+                    # outside this limit. Measured: 10 at once 7.0 -> 3.3 s median, 20 at once 14.9 -> 6.5 s.
+                    with ROUTE_SLOTS:
+                        one = rag.route(database, text, allow_draft=False, **stt_options)
                     cards = [] if one.get('answer_kind') == 'reception_table_lookup' else teachers.attach(text, one)
                     if cards:
                         one['teacher_cards'] = cards
@@ -414,6 +423,15 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                 result['question_plan'] = plan
             # What the next short question refers to (question_planner.context_for, 11/28 (3)).
             result['context_query'] = context_for(result, plan) or result.get('query')
+            # 12/04: a short follow-up answered as a fuller question («Тийм боломж байгаа юу» after a question about
+            # Japan) keeps that fuller question as the context, so the next short one («Яаж явдаг вэ») still has it.
+            # Only when the reply itself names no person or office to carry on with: context_for found nothing, or
+            # only the visitor's own short words again (review, 12/04).
+            carried = context_for(result, plan)
+            own_words = {(result.get('query') or '').strip(), conversation['resolved_query'].strip()}
+            if ((carried is None or carried.strip() in own_words) and result.get('answer')
+                    and isinstance(result.get('read_as'), str) and result['read_as'].strip()):
+                result['context_query'] = result['read_as'].strip()
             if latin:
                 result['latin_script'] = dict(original=raw_query, read_as=latin)   # «Ингэж ойлголоо: …»
             context_started = time.perf_counter()

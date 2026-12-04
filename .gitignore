@@ -688,6 +688,10 @@ __pycache__/
 !/web/index.html
 !/tools/build_chat_clone.py
 !/tools/run_user_style_chats.py
+!/tools/run_office_questions.py
+!/tools/measure_chat_load.py
+!/tools/rerun_gemini_stt.py
+!/tools/score_stt_runs.py
 !/tests/test_chat_server.py
 !/tests/test_complete_answers.py
 !/papers/55-chat-copy-and-complete-answers-20261125.mn.md

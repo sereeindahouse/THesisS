@@ -1030,6 +1030,33 @@ class ReceptionWordingTests(unittest.TestCase):
                          'Механик инженерийн тэнхим — хариуцагч: Б.Эрхлэгч (Механик инженерийн тэнхимийн эрхлэгч). '
                          'Ажлын өрөө: 605 (6-р давхар).')
 
+    def test_counted_programmes_answer_only_the_profession_question(self):
+        # 12/04: «Хэдэн мэргэжлээр сургадаг вэ» is answered by «5 хөтөлбөрт»; a specialist or a professional teacher is not.
+        from answer_types import value_supported
+        text = '2026 оны элсэлтээр 1-р курст 5 хөтөлбөрт элсүүлсэн: Механик инженер, Химийн инженер.'
+        for asked in ('Хэдэн мэргэжилээр сургадаг вэ', 'Хэдэн мэргэжлээр элсүүлдэг вэ?'):
+            self.assertTrue(value_supported(asked, text), asked)
+        for asked in ('Хэдэн мэргэжилтэн бэлтгэсэн бэ?', 'Хэдэн мэргэжлийн багштай вэ?', 'Хэдэн мэргэжлийн лабораторитой вэ?'):
+            self.assertFalse(value_supported(asked, text), asked)
+
+    def test_who_works_in_a_small_office_lists_everyone(self):
+        # 12/03 check, fixed 12/04: «… албанд хэн хэн ажилладаг вэ?» named only the head. INVENTED staff.
+        tables = ReceptionTables(
+            rooms=(Room(4, '406', services=(Service('Сургалтын алба', '', ''),)),),
+            staff=(Staff(name='А.Дарга', department='Сургалтын алба', room='406', role='Сургалтын менежер',
+                         email='darga@nmct.edu.mn'),
+                   Staff(name='Б.Мэргэжилтэн', department='Сургалтын алба', room='406', role='Мэргэжилтэн')),
+            classes=(), timetable=())
+        path = ReceptionAnswerPath(tables, enabled=True)
+        everyone = path.answer('Сургалтын албанд хэн ажилладаг вэ?')
+        self.assertEqual(everyone['reason_code'], 'reception_office_staff')
+        for name in ('А.Дарга — Сургалтын менежер, darga@nmct.edu.mn', 'Б.Мэргэжилтэн — Мэргэжилтэн'):
+            self.assertIn(name, everyone['answer'])
+        # «Who is responsible» still names the head only.
+        head = path.answer('Сургалтын алба хэн хариуцдаг вэ?')
+        self.assertIn('А.Дарга', head['answer'])
+        self.assertNotIn('Б.Мэргэжилтэн', head['answer'])
+
     def test_round20_indirect_questions_contacts_and_office_staff(self):
         from reception_tables import normalize_wording
         # An indirect question asks the plain one.

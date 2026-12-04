@@ -360,6 +360,11 @@ def value_supported(query, text, strict=False):
     if kind == 'person':
         return _person_supported(query, stems, text)
     if kind == 'count':
+        # 12/04: the school's pages count its professions as programmes («5 хөтөлбөрт элсүүлсэн»), so «Хэдэн
+        # мэргэжлээр сургадаг вэ» is answered by a counted «хөтөлбөр» as well (the training office's question 3).
+        # Only the profession itself: not «мэргэжилтэн» (a specialist) nor «мэргэжлийн багш» (review, 12/04).
+        if re.search(r'хэдэн\s+мэргэж(?:ил(?!тэн|тн)\w*|л(?:ээр|ээс|ийг|үүд\w*))(?!\w)', normalise_units(query).casefold()):
+            stems = tuple(stems) + ('хөтөлбөр',)
         return _count_supported(stems, shown, strict=strict, stative=_stative_count(query),
                                 per_year=_asks_per_year(query))
     return bool(re.search(r'\d', _LIST_NUMBER.sub(' ', shown)))

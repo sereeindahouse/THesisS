@@ -398,7 +398,8 @@ COMMON_QUESTION_ALIASES = (
     # («инженерийн 5 жилийн хөтөлбөрөөр дэд бакалаврын зэрэг олгодог»).
     (re.compile(r'(?:(?:төгсөхөд|төгсөөд|төгссөний\s+дараа)\s+)?ямар\s+(?:зэрэг|диплом)\s+'
                 r'(?:авах|авдаг|олгох|олгодог|өгөх|өгдөг|эзэмших)(?:\s+вэ)?'),
-     '2026 оны элсэлтийн хөтөлбөр хэдэн жил үргэлжлэх вэ?'),
+     # 12/04: the degree has had its own stored answer since content v5; the duration answer stood here before it.
+     'Сургуулиа төгсөхөд ямар зэрэг, диплом авах вэ?'),
     # Round 10: a programme's index code («071101 Химийн инженер») is in the stored programme list.
     (re.compile(r'(?:(?:[\w-]+\s+){0,3}?мэргэж\w*|(?:[\w-]+\s+){0,2}?(?:инженер|ухаан)\w*)\s+'
                 r'(?:индекс(?:\s+код)?|код)(?:\s+нь)?\s+(?:хэд|юу|ямар)(?:\s+вэ)?'),
@@ -1508,7 +1509,12 @@ class ChatRAG:
     # 11/23: router outcomes after which a visitor's own wording may still name one stored FAQ (faq_intent.py): no
     # stored question matched, several were close, or the wording was not exact. The router's named-entity, office-scope
     # and combined-constraint stops are kept (every bank checked on 11/23 needed only these three).
-    FAQ_INTENT_REASONS = {"no_supported_question_match", "select_supported_question", "constrained_wording_not_exact"}
+    FAQ_INTENT_REASONS = {"no_supported_question_match", "select_supported_question", "constrained_wording_not_exact",
+                          "missing_entity"}
+    # 12/04: «Танайх японы хэр олон сургуулиудтай хамтын ажиллагаатай вэ» (the training office's question 24) was asked
+    # back «Аль хамтын ажиллагааны тухай асууж байна вэ?». After that clarification only the stored list of partner
+    # schools may answer; any other question about «хамтын ажиллагаа» is still asked back (review, 12/04).
+    MISSING_ENTITY_FAQS = frozenset({"faq.career.japan_transfer"})
     # 11/25: outcomes that only say «nothing matching was found»; after them a page section that the question
     # names may answer (website_sections.py). A refusal with a reason of its own — a future admission round, a
     # personal record, a staff mobile, two companies in one question — is never replaced.
@@ -1864,7 +1870,8 @@ class ChatRAG:
         except (OSError, ValueError, KeyError):
             return None
         mapped = self.faq_intents.match(query, faqs)
-        if mapped is None:
+        if mapped is None or (result.get('reason_code') == 'missing_entity'
+                              and mapped['faq_id'] not in self.MISSING_ENTITY_FAQS):
             return None
         answered = self.policy.route(database, mapped['question'], allow_draft=allow_draft)
         if not answered.get('answer') or answered.get('answer_faq_id') != mapped['faq_id']:
@@ -1937,6 +1944,18 @@ class ChatRAG:
             return deepcopy(result)
 
     def route(self, database, query, *, allow_draft=False, stt_text=False):
+        result = self._route_question(database, query, allow_draft=allow_draft, stt_text=stt_text)
+        # 12/04: «Сургалтын онцлог нь юу вэ» has the training office's own stored answer (content v10). A package without
+        # it answered this wording with the school's introduction before, and still does (review, 12/04).
+        from question_planner import SCHOOL_OVERVIEW_QUESTION, TRAINING_FEATURE_QUESTION
+        if query == TRAINING_FEATURE_QUESTION and not result.get('answer'):
+            fallback = self._route_question(database, SCHOOL_OVERVIEW_QUESTION, allow_draft=allow_draft, stt_text=False)
+            if fallback.get('answer'):
+                fallback['query'] = query
+                return self._remember(fallback, allow_draft)
+        return result
+
+    def _route_question(self, database, query, *, allow_draft=False, stt_text=False):
         started = time.perf_counter()
         timings = {'policy': 0.0, 'retrieval': 0.0, 'generation': 0.0}
         # Only server-verified STT lineage opts in. Raw ASR/scoring is untouched;

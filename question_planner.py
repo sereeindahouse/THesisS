@@ -194,6 +194,9 @@ def _office_stem(word):
 # of 130 everyday questions showed the kinds below. Each maps the whole question (one sentence, casefolded, without
 # punctuation) to the stored or table question that answers it; every guard of the route still applies to that one.
 SCHOOL_OVERVIEW_QUESTION = 'Шинэ Монгол технологийн коллеж ямар сургууль вэ?'
+# 12/04: the training office's own answer to «Сургалтын онцлог нь юу вэ» (77 + 90 credits), followed by the school's
+# introduction (content v10, tools/build_content_v10.py). A package without that stored answer finds nothing here.
+TRAINING_FEATURE_QUESTION = 'Сургалтын онцлог нь юу вэ?'
 SCHOOL_HISTORY_QUESTION = 'Сургууль хэзээ байгуулагдсан бэ?'
 ADMISSION_QUESTION = 'Элсэхэд ямар шаардлагатай вэ?'
 _THIS = r'(?:(?:энэ|танай|танайх|манай|энд|ер\s+нь)\s+)?'
@@ -283,8 +286,12 @@ EVERYDAY_QUESTIONS = tuple((re.compile(pattern), question) for pattern, question
      SCHOOL_OVERVIEW_QUESTION),
     # 11/28 (5), the user: «хичээлийн онцлог нь юу вэ» found nothing — what the teaching is like is the school's own
     # introduction (Japanese kosen system, general and engineering education, five-year programme).
-    (r'(?:(?:энэ\s+|танай\s+)?(?:сургуулийн|коллежийн)\s+)?(?:хичээлийн|сургалтын|хичээл\s+заах|сургалт\s+явуулах)\s+'
+    (r'(?:(?:энэ\s+|танай\s+)?(?:сургуулийн|коллежийн)\s+)?(?:хичээлийн|хичээл\s+заах)\s+'
      r'(?:гол\s+)?онцлог\w*(?:\s+нь)?(?:\s+(?:яг|гол))?(?:\s+(?:юу|ямар))?' + _END, SCHOOL_OVERVIEW_QUESTION),
+    # 12/04: «Сургалтын онцлог нь юу вэ» is one of the training office's 30 questions and has the office's own answer
+    # (the credits of general and engineering courses), followed by the school's introduction.
+    (r'(?:(?:энэ\s+|танай\s+)?(?:сургуулийн|коллежийн)\s+)?(?:сургалтын|сургалт\s+явуулах)\s+'
+     r'(?:гол\s+)?онцлог\w*(?:\s+нь)?(?:\s+(?:яг|гол))?(?:\s+(?:юу|ямар))?' + _END, TRAINING_FEATURE_QUESTION),
     # 11/28 (5) sweep of school-general wordings: «энд сурах ямар ашигтай вэ», «шмткийн онцлог юу вэ», «сургалт нь ямар
     # байдаг вэ», «ямар хичээлүүд ордог вэ» found nothing or a fragment; the school's own introduction answers them.
     (r'(?:энд|танайд|энэ\s+сургуульд|танай\s+сургуульд)\s+(?:сурах|суралцах)\s+(?:нь\s+)?(?:ямар\s+){0,2}'

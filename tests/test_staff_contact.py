@@ -24,8 +24,9 @@ class StaffContactTests(unittest.TestCase):
                       'Сургууль хэдэн цагт ажилладаг вэ?'):
             self.assertEqual(common_question_alias(query), 'Сургуулийн ерөнхий ажлын цаг хэд вэ?')
         self.assertIsNone(common_question_alias('Номын сан хэдэн цагт ажилладаг вэ?'))
-        self.assertEqual(common_question_alias('Төгсөхөд ямар зэрэг авах вэ?'),
-                         '2026 оны элсэлтийн хөтөлбөр хэдэн жил үргэлжлэх вэ?')
+        # 12/04: the degree's own stored answer (content v5), not the duration answer that also names the degree.
+        for query in ('Төгсөхөд ямар зэрэг авах вэ?', 'Ямар диплом олгодог вэ'):
+            self.assertEqual(common_question_alias(query), 'Сургуулиа төгсөхөд ямар зэрэг, диплом авах вэ?')
         # Round 6: transfer into the 2nd year and «how many majors» -> the stored programme list.
         for query in ('2-р курст шилжиж орж болох уу?', 'Шилжилтийн хөтөлбөрт ямар мэргэжил байдаг вэ?',
                       'Хэдэн мэргэжлээр элсүүлдэг вэ?'):

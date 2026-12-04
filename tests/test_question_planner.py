@@ -621,6 +621,12 @@ class SchoolGeneralWordingTests(unittest.TestCase):
         for said in ('энд сурах ямар ашигтай вэ', 'шмткийн онцлог юу вэ', 'сургалт нь ямар байдаг вэ', 'ямар хичээлүүд ордог вэ'):
             self.assertEqual([part['query'] for part in planner().plan(said)['parts']], [SCHOOL_OVERVIEW_QUESTION], said)
 
+    def test_training_feature_has_the_training_office_answer(self):
+        # 12/04: one of the training office's 30 questions; its stored answer starts with the office's own sentence.
+        from question_planner import TRAINING_FEATURE_QUESTION
+        for said in ('Сургалтын онцлог нь юу вэ', 'танай сургуулийн сургалтын онцлог юу вэ'):
+            self.assertEqual([part['query'] for part in planner().plan(said)['parts']], [TRAINING_FEATURE_QUESTION], said)
+
 
 
 class BigBankWordingTests(unittest.TestCase):
