@@ -661,9 +661,11 @@ def ambiguity(query, sources):
     japan = bool(re.search(r'япон', q))
     pathway = bool(re.search(r'дадлаг|дэвшин|суралц|аялал|ажил(?:лах|д|длах)|танилцах', q))
     multiple = bool(re.search(r'харьцуул|хөтөлбөрүүд|бүх\s+тэтгэл|тэтгэлгүүд', q))
+    # 12/04: «Төгсөхдөө япон хэлний ямар түвшинтэй төгсдөг вэ» asks what the lessons give a graduate, not a way to Japan.
+    graduate = bool(re.search(r'түвшинтэй\s+төгс|төгсөхдөө|төгсөх\s+үе', q))
     if (japan and (re.search(r'хоног|хугацаа|үргэлжил|хэр удаан', q)
                    or ('хэл' in q and re.search(r'шаардлаг|түвшин', q)))
-            and not pathway and not multiple and not _literal_scope(query, sources)):
+            and not pathway and not multiple and not graduate and not _literal_scope(query, sources)):
         return ('Япон руу явах аль замыг асууж байна вэ: танилцах хөтөлбөр, дадлага, '
                 'дэвшин суралцах эсвэл ажиллах уу? Хугацаа, хэлний шаардлага нь замаасаа хамаарна.', [])
     if ('тэтгэл' in q and re.search(r'курс|хамрагд|хамрагдах|шаардлаг|нөхцөл|дүн|хэмжээ|хугацаа|эхлэх|хэзээ|хэд|зардал|зардлыг|даах|даадаг|санхүүж', q)

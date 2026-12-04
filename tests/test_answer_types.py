@@ -527,6 +527,9 @@ class AnchorBindingTests(unittest.TestCase):
         self.assertEqual(ambiguity('Төлбөрөө хэрхэн төлөх вэ?', [dict(text='QPay')])[1],
                          ['Бүртгэлийн хураамжаа хэрхэн төлөх вэ?', 'Сургалтын төлбөрөө хэрхэн төлөх вэ?'])
         self.assertIsNone(ambiguity('Бүртгэлийн хураамжаа хэрхэн төлөх вэ?', [dict(text='QPay')]))
+        # 12/04: the level a graduate has is a question about the lessons; «which way to Japan?» is not asked back.
+        self.assertIsNone(ambiguity('Төгсөхдөө япон хэлний ямар түвшинтэй төгсдөг вэ?', [dict(text='Япон хэл')]))
+        self.assertIsNotNone(ambiguity('Япон руу явахад хэлний ямар түвшин шаардлагатай вэ?', [dict(text='Япон хэл')]))
 
     def test_unanchored_question_takes_only_a_school_wide_page(self):
         query = 'Хэдэн оюутан суралцдаг вэ?'

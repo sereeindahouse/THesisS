@@ -58,6 +58,15 @@ class ReferralTest(unittest.TestCase):
         self.assertEqual(refer('Дадлагын гэрээг хаана бүртгүүлэх вэ?')['office'],
                          'Гадаад харилцаа, карьер хөгжлийн төв (1007 өрөө, 10-р давхар)')
         self.assertEqual(refer('2-р курст шилжиж орж болох уу?')['office'], 'Сургалтын алба (406 өрөө, 4-р давхар)')
+        # 12/04 (user): a language lesson's hours, year and level are the training office's, not the career centre's;
+        # going to Japan (work, transfer, exchange, scholarship) stays with the career centre.
+        for lesson in ('Япон хэл хэдэн цаг үздэг вэ', 'Япон хэл хэддүгээр курсээс үздэг вэ?',
+                       'Япон хэл төгсөхдөө ямар түвшинтэй төгсдөг вэ?', 'Англи хэл хэдэн цаг үздэг вэ?'):
+            self.assertEqual(refer(lesson)['office'], 'Сургалтын алба (406 өрөө, 4-р давхар)', lesson)
+        for abroad in ('Японд ажиллахад япон хэлний ямар түвшин хэрэгтэй вэ?', 'Япон хэлний тэтгэлэг байдаг уу',
+                       'Японы их сургуульд дэвшихэд япон хэлний ямар түвшин хэрэгтэй вэ?',
+                       'Япон руу солилцоогоор явах талаар хаанаас асуух вэ?'):
+            self.assertEqual(refer(abroad)['office'], 'Гадаад харилцаа, карьер хөгжлийн төв (1007 өрөө, 10-р давхар)', abroad)
         # Job applications and interviews: the training office (the user's decision of 2026-11-18; no office
         # was named before), and the related career page is not used.
         job = refer('Ажлын байрны анкетыг хаана өгөх вэ?')
@@ -74,7 +83,9 @@ class ReferralTest(unittest.TestCase):
         self.assertIsNone(refer('Сайн байна уу')['office'])
         # «төлөв» (state) and «англи» are not «төл…»/«анги» topics.
         self.assertIsNone(refer('Бүртгэлийн төлөв?', locate=lambda name: None)['office'])
-        self.assertIsNone(refer('Англи хэлний түвшин хэд вэ?')['office'])
+        self.assertIsNone(refer('Англи улсад хэн амьдардаг вэ?')['office'])
+        # 12/04: a language lesson is the training office's (before: no office for English, the career centre for Japanese).
+        self.assertEqual(refer('Англи хэлний түвшин хэд вэ?')['office'], 'Сургалтын алба (406 өрөө, 4-р давхар)')
 
     def test_a_named_office_is_its_own_referral(self):
         # «Сургалтын алба хэдэн цагт ажилладаг вэ?»: hours are not recorded; the office itself is the place.
