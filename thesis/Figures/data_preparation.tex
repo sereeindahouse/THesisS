@@ -1,0 +1,24 @@
+% Мэдээлэл бэлтгэх үе шат (TikZ): асуултаас өмнө тусдаа хийгдэнэ.
+% 2026.12.08: өмнө нь Figures/system_structure.tex-ийн доод хэсэг байсан; асуултад хариулах урсгалтай нэг зурагт
+% байхад ойлгомжгүй гэсэн шүүмжийн дараа тусдаа зураг болгов. Хайрцгийн агуулга өмнөхтэй ижил.
+% Мэдлэгийн мод хариулт сонгоход оролцдоггүй: мэдээллийг хүрээ, дэд сэдвээр ангилна (3.4-р хэсэг).
+\begin{tikzpicture}[
+    font=\small,
+    data/.style={draw=nmGreenD, fill=nmGreen, line width=0.7pt, rounded corners=2pt, align=center,
+                 text width=3.3cm, minimum height=1.15cm, inner sep=3pt},
+    arr/.style={-{Stealth[length=2mm]}, semithick}]
+
+\node[data] (web)    at (0,0)       {Сургуулийн\\вэб сайт};
+\node[data] (office) at (0,-1.9)    {Сургуулийн өгсөн жагсаалт, хуваарь};
+\node[data] (store)  at (4.7,-0.95) {Баримтын сан\\{\footnotesize огноотой хувилбар}};
+\node[data] (chunk)  at (9.4,0)     {Хайлтын хэсэг,\\хадгалсан хариулт};
+\node[data] (rtab)   at (9.4,-1.9)  {Сургуулийн хүснэгт};
+\node[data] (tree)   at (14.1,-0.95) {Мэдлэгийн мод\\{\footnotesize хүрээ, дэд сэдвээр ангилах}};
+
+\draw[arr] (web.east) -- ++(0.5,0) |- ([yshift=2mm]store.west);
+\draw[arr] (office.east) -- ++(0.5,0) |- ([yshift=-2mm]store.west);
+\draw[arr] (store.east) -- ++(0.5,0) |- (chunk.west);
+\draw[arr] (store.east) -- ++(0.5,0) |- (rtab.west);
+\draw[arr] (chunk.east) -- ++(0.5,0) |- ([yshift=2mm]tree.west);
+\draw[arr] (rtab.east) -- ++(0.5,0) |- ([yshift=-2mm]tree.west);
+\end{tikzpicture}

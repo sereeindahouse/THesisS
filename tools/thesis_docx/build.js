@@ -18,8 +18,9 @@ const FONT = 'Times New Roman';
 const SIZE = 24; // 12 pt
 const LINE = 360; // 1.5 lines
 const TEXT_W = 9638; // A4 21cm - 2x2cm? use 3cm left, 1.5cm right => 16.5cm = 9355; keep 17cm
-const FIGS = { '1.1': 'usecase_diagram', '3.1': 'data_model', '3.2': 'knowledge_tree', '3.3': 'system_structure',
-  '3.4': 'activity_diagram', '3.5': 'sequence_diagram' };
+// 2026.12.08: 3.2 data preparation and 3.4 architecture are new; the old 3.3 system_structure is no longer printed.
+const FIGS = { '1.1': 'usecase_diagram', '3.1': 'data_model', '3.2': 'data_preparation', '3.3': 'knowledge_tree',
+  '3.4': 'system_architecture', '3.5': 'activity_diagram', '3.6': 'sequence_diagram' };
 
 function latexToText(s) {
   return s.replace(/\\geq\s*/g, '≥ ').replace(/\\leq\s*/g, '≤ ').replace(/\\times/g, '×')

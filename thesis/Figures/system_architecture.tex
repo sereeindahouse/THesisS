@@ -1,0 +1,53 @@
+% Системийн архитектур (TikZ): юунаас бүрдэх, хаана ажиллах, юугаар холбогдох.
+% 2026.12.08 (Үзлэг №1-ийн шүүмж: «системийн архитектур ойлгомжгүй, бусад системийг судалж хий»): өмнөх
+% Figures/system_structure.tex нь асуултыг боловсруулах урсгалыг 22 хайрцгаар үзүүлдэг байсан бөгөөд архитектурын
+% зураг огт байгаагүй. Урсгалыг одоо үйл ажиллагааны диаграмм (activity_diagram.tex), мэдээлэл бэлтгэхийг
+% data_preparation.tex тусад нь үзүүлнэ. Хуучин файл: thesis/archive-20261208/ ба git түүх.
+% Кодтой тулгасан: chat_server.py (Python HTTP сервер), data/reception/ (дөрвөн CSV файл), content.db ба website.db
+% (SQLite), runtime/website-e5-*.npz (E5 вектор), Gemini 3.5 Transcribe, Edge TTS.
+% Байрлалыг (x,y) координатаар өгсөн: нэг хайрцгийг зөөхөд тоог нь л өөрчилнө. Зурагт тоо бичээгүй (багш 11/23).
+\begin{tikzpicture}[
+    font=\small,
+    box/.style={draw=nmBlueD, fill=nmBlue, line width=0.7pt, rounded corners=2pt, align=center,
+                text width=5.0cm, minimum height=1.25cm, inner sep=3pt},
+    user/.style={box, fill=nmBlueS, text width=3.4cm},
+    ext/.style={box, draw=nmOrangeD, fill=nmOrange, text width=3.7cm},
+    data/.style={box, draw=nmGreenD, fill=nmGreen, text width=4.3cm},
+    zone/.style={draw=black!45, dashed, rounded corners=4pt, inner sep=8pt},
+    zl/.style={font=\small\bfseries, anchor=south west, inner sep=1pt},
+    arr/.style={{Stealth[length=2mm]}-{Stealth[length=2mm]}, semithick},
+    lab/.style={font=\footnotesize, fill=white, inner sep=1.5pt}]
+
+% --- хэрэглэгчийн хэсэг
+\node[user] (web) at (0,-1.6) {Вэб хуудас\\{\footnotesize HTML, JavaScript}\\{\footnotesize ресепшний дэлгэц, гар утас}};
+
+% --- сервер
+\node[box] (und) at (6.1,0)    {Асуултыг ангилах\\{\footnotesize хүснэгтийн асуулт эсэх, тодруулж асуух}};
+\node[box] (sel) at (6.1,-1.6) {Хариулт сонгох\\{\footnotesize хүснэгт, хадгалсан хариулт, сайтын хайлт}};
+\node[box] (chk) at (6.1,-3.2) {Шалгаж харуулах\\{\footnotesize эх сурвалжийн шалгалт, хандах алба}};
+
+% --- гадны үйлчилгээ
+\node[ext] (stt) at (12.3,-0.6) {Яриа таних\\{\footnotesize Gemini 3.5 Transcribe}};
+\node[ext] (tts) at (12.3,-2.6) {Дуугаар унших\\{\footnotesize Edge TTS}};
+
+% --- мэдээлэл
+\node[data] (tab) at (0.9,-6.4)   {Сургуулийн хүснэгт\\{\footnotesize CSV файл: өрөө, ажилтан, анги, хуваарь}};
+\node[data] (faq) at (6.1,-6.4)   {Хадгалсан хариулт\\{\footnotesize SQLite өгөгдлийн сан}};
+\node[data] (site) at (11.3,-6.4) {Вэб сайтын хайлтын хэсэг\\{\footnotesize SQLite; E5 векторын файл}};
+
+% --- бүсүүд
+\node[zone, fit=(web)] (zu) {};
+\node[zl] at (zu.north west) {Хэрэглэгч};
+\node[zone, fit=(und)(sel)(chk)] (zs) {};
+\node[zl] at (zs.north west) {Сервер (Python)};
+\node[zone, fit=(stt)(tts)] (ze) {};
+\node[zl] at (ze.north west) {Гадны үйлчилгээ};
+\node[zone, fit=(tab)(faq)(site)] (zd) {};
+\node[zl] at (zd.north west) {Мэдээлэл};
+
+% --- холболт
+\draw[arr] (zu.east) -- node[lab, above] {HTTP} (zs.west |- zu.east);
+\draw[arr] (zs.east |- stt.west) -- node[lab, above] {API} (stt.west);
+\draw[arr] (zs.east |- tts.west) -- node[lab, above] {API} (tts.west);
+\draw[arr] (zs.south) -- node[lab, right] {хайх, унших} (zs.south |- zd.north);
+\end{tikzpicture}

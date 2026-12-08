@@ -2,11 +2,16 @@
 % 2026.11.30 (багш, Үзлэг №1-ийн өмнө: «3.4 граф хэт ойлгомжгүй»): өмнөх нэг баганат хувилбарт шийдвэрийн
 % асуулт ромбоос хол, «[тодорхойгүй]» гэх мэт нөхцөл сумнаас тусдаа хөвж, урт буцах сум олон байсан. Иймд
 % хэн гүйцэтгэхээр нь Зочин | Систем | Гадны үйлчилгээ гэсэн гурван зурваст хувааж, асуултыг ромбын дотор
-% бичиж, сумыг зөвхөн хэвтээ/босоо болгов. Алхмын агуулга өмнөхтэй ижил (хуучин хувилбар: git түүх).
+% бичиж, сумыг зөвхөн хэвтээ/босоо болгов.
+% 2026.12.08 (Үзлэг №1-ийн шүүмжийн шалгалт): хадгалсан хариултын алхам энэ диаграммд байгаагүй (Зураг 3.3-т байсан).
+% Код эх сурвалжийг нэг нэгээр шалгадаг (rag_runtime.py): сургуулийн хүснэгт -> хадгалсан хариулт -> вэб сайтын
+% хайлт -> хандах алба. «Хадгалсан хариулттай таарах уу?» шийдвэрийг нэмж, хүснэгт ба хадгалсан хариултын замыг
+% баруун талын нэг босоо шугамаар «Хариулт олдсон уу?» руу оруулав. Хуучин хувилбар: thesis/archive-20261208/.
 \begin{tikzpicture}[
     font=\footnotesize,
     act/.style={draw=nmBlueD, fill=nmBlue, line width=0.7pt, rounded corners=6pt, align=center, text width=2.9cm,
                 minimum height=0.9cm, inner sep=2pt},
+    side/.style={act, text width=2.5cm},
     ext/.style={act, draw=nmOrangeD, fill=nmOrange},
     ref/.style={act, draw=nmVioletD, fill=nmViolet},
     dec/.style={draw, fill=white, diamond, aspect=2.5, align=center, text width=1.9cm, inner sep=0pt,
@@ -18,8 +23,8 @@
     note/.style={font=\scriptsize, inner sep=1.5pt}]
 
 % --- зурвасууд
-\draw[gray!70, dashed] (-0.4,1.4) -- (-0.4,-16.3);
-\draw[gray!70, dashed] (11.2,1.4) -- (11.2,-16.3);
+\draw[gray!70, dashed] (-0.4,1.4) -- (-0.4,-18.0);
+\draw[gray!70, dashed] (11.2,1.4) -- (11.2,-18.0);
 \node[lane] at (-2.4,1.0)  {Зочин};
 \node[lane] at (5.0,1.0)   {Систем};
 \node[lane] at (13.0,1.0)  {Гадны үйлчилгээ};
@@ -33,23 +38,25 @@
 % --- Систем
 \node[dec] (dvoice) at (5.0,-1.3) {Дуугаар асуусан уу?};
 \node[act] (route)  at (5.0,-2.9) {Асуултыг ангилах};
-\node[act] (edit)   at (9.5,-2.9) {Таньсан текстийг засах};
+\node[side] (edit)  at (9.1,-2.9) {Таньсан текстийг засах};
 \node[dec] (dtab)   at (5.0,-4.6) {Өрөө, анги, багш, хуваарь уу?};
-\node[act] (table)  at (9.5,-4.6) {Сургуулийн хүснэгтээс мөр хайх};
-\node[act] (search) at (5.0,-6.3) {BM25 ба E5-аар хайж, RRF-ээр нэгтгэх};
-\node[act] (select) at (5.0,-7.6) {Дүрмээр хэсэг сонгох};
-\node[act] (guard)  at (5.0,-8.9) {Сонгосон хэсгийг шалгах};
-\node[dec] (dpass)  at (5.0,-10.4) {Хариулт олдсон уу?};
-\node[ref] (refer)  at (1.3,-10.4) {Хандах алба, өрөөг заах};
-\node[act] (answer) at (5.0,-11.9) {Эх сурвалжийн үгээр хариулт бүрдүүлэх};
-\node[act] (show)   at (5.0,-13.2) {Хариулт, эх сурвалжийг харуулах};
-\node[dec] (dlisten) at (5.0,-14.6) {Дуугаар сонсох уу?};
-\node[circle, draw, minimum size=4.4mm, inner sep=0pt] (end) at (5.0,-15.9) {};
+\node[side] (table) at (9.1,-4.6) {Сургуулийн хүснэгтээс мөр хайх};
+\node[dec] (dfaq)   at (5.0,-6.3) {Хадгалсан хариулттай таарах уу?};
+\node[side] (faq)   at (9.1,-6.3) {Хадгалсан хариултыг авах};
+\node[act] (search) at (5.0,-8.0) {BM25 ба E5-аар хайж, RRF-ээр нэгтгэх};
+\node[act] (select) at (5.0,-9.3) {Дүрмээр хэсэг сонгох};
+\node[act] (guard)  at (5.0,-10.6) {Сонгосон хэсгийг шалгах};
+\node[dec] (dpass)  at (5.0,-12.1) {Хариулт олдсон уу?};
+\node[ref] (refer)  at (1.3,-12.1) {Хандах алба, өрөөг заах};
+\node[act] (answer) at (5.0,-13.6) {Эх сурвалжийн үгээр хариулт бүрдүүлэх};
+\node[act] (show)   at (5.0,-14.9) {Хариулт, эх сурвалжийг харуулах};
+\node[dec] (dlisten) at (5.0,-16.3) {Дуугаар сонсох уу?};
+\node[circle, draw, minimum size=4.4mm, inner sep=0pt] (end) at (5.0,-17.6) {};
 \node[circle, fill=black, minimum size=2.6mm, inner sep=0pt] at (end) {};
 
 % --- Гадны үйлчилгээ
 \node[ext] (stt) at (13.0,-1.3)  {Яриаг текст болгох\\{\scriptsize Gemini 3.5 Transcribe}};
-\node[ext] (tts) at (13.0,-14.6) {Хариултыг дуугаар унших\\{\scriptsize Edge TTS}};
+\node[ext] (tts) at (13.0,-16.3) {Хариултыг дуугаар унших\\{\scriptsize Edge TTS}};
 
 % --- сумнууд
 \draw[arr] (start) -- (ask);
@@ -62,11 +69,15 @@
 \draw[arr] (clar) -- (ask);
 \draw[arr] (route) -- (dtab);
 \draw[arr] (dtab) -- node[g, above] {[тийм]} (table);
-\draw[arr] (dtab) -- node[g, right] {[үгүй]} (search);
+\draw[arr] (dtab) -- node[g, right] {[үгүй]} (dfaq);
+\draw[arr] (dfaq) -- node[g, above] {[тийм]} (faq);
+\draw[arr] (dfaq) -- node[g, right] {[үгүй]} (search);
 \draw[arr] (search) -- (select);
 \draw[arr] (select) -- (guard);
 \draw[arr] (guard) -- (dpass);
-\draw[arr] (table) |- (dpass);
+% хүснэгт ба хадгалсан хариултын зам: баруун талын нэг босоо шугам (x = 10.8)
+\draw[arr] (table.east) -- (10.8,-4.6) -- (10.8,-12.1) -- (dpass.east);
+\draw[semithick] (faq.east) -- (10.8,-6.3);
 \draw[arr] (dpass) -- node[g, above] {[үгүй]} (refer);
 \draw[arr] (dpass) -- node[g, right] {[тийм]} (answer);
 \draw[arr] (answer) -- (show);
@@ -77,10 +88,10 @@
 \draw[arr] (tts) |- (end);
 
 % --- өнгөний тайлбар
-\node[key, draw=nmBlueD, fill=nmBlue] (k1) at (-3.9,-16.9) {};
+\node[key, draw=nmBlueD, fill=nmBlue] (k1) at (-3.9,-18.6) {};
 \node[note, anchor=west] at (k1.east) {зочин ба системийн алхам};
-\node[key, draw=nmOrangeD, fill=nmOrange] (k2) at (1.6,-16.9) {};
+\node[key, draw=nmOrangeD, fill=nmOrange] (k2) at (1.6,-18.6) {};
 \node[note, anchor=west] at (k2.east) {гадны үйлчилгээ};
-\node[key, draw=nmVioletD, fill=nmViolet] (k3) at (6.2,-16.9) {};
+\node[key, draw=nmVioletD, fill=nmViolet] (k3) at (6.2,-18.6) {};
 \node[note, anchor=west] at (k3.east) {хариулт олдоогүй үеийн чиглүүлэлт};
 \end{tikzpicture}
