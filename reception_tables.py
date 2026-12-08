@@ -1022,7 +1022,7 @@ def _corrected(tables, corrections):
         return tables
     if (not isinstance(corrections, dict)
             or set(corrections) - {'note_mn', 'office_hours', 'service_hours', 'staff_room_by_role', 'school_hours',
-                                   'lunch_break'}):
+                                   'lunch_break', 'room_department'}):
         raise ReceptionDataError('Reception corrections have an unknown shape.')
     rooms, staff = tables.rooms, tables.staff
     school = corrections.get('school_hours', '')
@@ -1065,6 +1065,19 @@ def _corrected(tables, corrections):
         by_role = {_key(role): room for role, room in moves.items()}
         staff = tuple(replace(person, room=by_role[_key(person.role)]) if _key(person.role) in by_role else person
                       for person in staff)
+    # 12/08, the user: «Модны лаб» is the mechanical department's lab, «Гагнуур лаб» the electrical one's — a recorded
+    # room the table gave without a department gets the department the user named (one of the staff table's).
+    owners = corrections.get('room_department')
+    if owners is not None:
+        known = {_key(room.name) for room in rooms}
+        units = {_key(person.department) for person in staff if person.department}
+        if (not isinstance(owners, dict) or not owners or not all(
+                isinstance(name, str) and isinstance(unit, str) and _key(name) in known and _key(unit) in units
+                for name, unit in owners.items())):
+            raise ReceptionDataError('A room department must name a recorded room and a recorded department.')
+        by_room = {_key(name): unit.strip() for name, unit in owners.items()}
+        rooms = tuple(replace(room, department=by_room[_key(room.name)]) if _key(room.name) in by_room else room
+                      for room in rooms)
     return replace(tables, rooms=rooms, staff=staff, school_hours=school, lunch_break=lunch)
 
 

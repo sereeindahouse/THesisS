@@ -1166,9 +1166,13 @@ class ReceptionWordingTests(unittest.TestCase):
         own = ReceptionAnswerPath(_corrected(tables, {'service_hours': {'Сэтгэл зүйч': '08:00–18:00'}}), enabled=True)
         self.assertEqual(own.answer('Сэтгэл зүйч хэдэн цагт ажилладаг вэ?')['answer'],
                          'Сэтгэл зүйч 08:00–18:00 цагийн хооронд ажилладаг (10-р давхар, 1001 тоот).')
+        # 12/08, the user: a room the table gave without a department belongs to the department they named.
+        owned = _corrected(tables, {'room_department': {'1001': 'Оюутны алба'}})
+        self.assertEqual(next(room for room in owned.rooms if room.name == '1001').department, 'Оюутны алба')
         for bad in ({'rooms': {}}, {'office_hours': {'name_contains': 'алба', 'hours': 'өглөөнөөс орой'}},
                     {'staff_room_by_role': {'Сэтгэл зүйч': '9999'}}, ['алба'], {'service_hours': {'Номын сан': '08:00–18:00'}},
-                    {'service_hours': {'Сэтгэл зүйч': 'өглөө'}}):
+                    {'service_hours': {'Сэтгэл зүйч': 'өглөө'}}, {'room_department': {'9999': 'Оюутны алба'}},
+                    {'room_department': {'1001': 'Сансрын тэнхим'}}):
             with self.subTest(bad=bad), self.assertRaises(ReceptionDataError):
                 _corrected(tables, bad)
 
