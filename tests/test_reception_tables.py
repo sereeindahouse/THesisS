@@ -697,6 +697,37 @@ class DepartmentStaffTests(unittest.TestCase):
         self.assertFalse(path.recognizes('Захиралтай хэдэн цагт уулзаж болох вэ?'))
         self.assertIsNone(path.answer('Захиралтай хэдэн цагт уулзаж болох вэ?'))
 
+    def test_labs_from_the_rooms_table(self):
+        # 12/08, the user: the labs are named in the rooms table they gave; listed by department, one department's,
+        # and a department without one — without saying it has none (the table may be incomplete).
+        from reception_tables import ReceptionTables, Room, Staff
+        path = ReceptionAnswerPath(tables=ReceptionTables(
+            rooms=(Room(floor=5, name='501', purpose='Химийн лаборатори', department='Химийн инженерийн тэнхим'),
+                   Room(floor=4, name='410', purpose='Компьютерын лаборатори', department='Компьютерын ухааны тэнхим'),
+                   Room(floor=1, name='103Б', purpose='Туршилтын өрөө/Гагнуур лаб'),
+                   Room(floor=3, name='304', purpose='Багш нарын өрөө', department='Барилгын инженерийн тэнхим')),
+            timetable=(), classes=(),
+            staff=(Staff(name='Д.Хими', department='Химийн инженерийн тэнхим'),
+                   Staff(name='Н.Комп', department='Компьютерын ухааны тэнхим'),
+                   Staff(name='Б.Барилга', department='Барилгын инженерийн тэнхим'))),
+            enabled=True, complete=True)
+        listed = path.answer('Ямар ямар лаборатори байдаг вэ?')
+        self.assertEqual(listed['reason_code'], 'reception_lab_list')
+        for value in ('501', '410', '103Б', 'Химийн инженерийн тэнхим', 'Тэнхим заагаагүй'):
+            self.assertIn(value, listed['answer'])
+        self.assertNotIn('304', listed['answer'])
+        own = path.answer('Химийн тэнхим лабораторитой юу?')
+        self.assertTrue(own['answer'].startswith('Тийм.'))
+        self.assertIn('501', own['answer'])
+        self.assertNotIn('410', own['answer'])
+        none = path.answer('Барилгын тэнхим лабораторитой юу?')
+        self.assertIn('бүртгэгдээгүй', none['answer'])
+        self.assertNotIn('Тийм', none['answer'])
+        self.assertIn('103Б', none['answer'])
+        # A lab named by its own purpose keeps the purpose lookup.
+        self.assertEqual(path.answer('Химийн лаборатори хаана байдаг вэ?')['reason_code'], 'reception_purpose_lookup')
+        self.assertFalse(path.recognizes('Сансрын тэнхим ямар лабораторитой вэ?'))
+
     def test_office_staff_with_a_doubled_who(self):
         # 12/08: «Сургалтын алба хэн хэн ажилладаг вэ?» read «Сургалтын алба хэн» as the office.
         from reception_tables import ReceptionTables, Room, Service, Staff

@@ -1416,6 +1416,8 @@ class ReceptionAnswerPath:
             return True
         if self.complete and self._department_staff(query) is not None:
             return True
+        if self._labs(query) is not None:
+            return True
         if self._asks_lunch_break(query) or self._asks_school_hours(query) or self._asks_weekend_hours(query):
             return True
         if self.complete and (self._teacher_time_slots(query) is not None or self._unscheduled_staff(query) is not None
@@ -2619,6 +2621,66 @@ class ReceptionAnswerPath:
         r'тэнхим(?:д|ийнхэн)?\s+(?:нь\s+)?(?P<others>(?:өөр|бусад)\s+)?хэн(?:\s+хэн)?\s+(?:байдаг|байна|ажилладаг)'
         r'\s+(?:вэ|бэ)\s*[?？.!]*\s*', re.I)
 
+    # 12/08, the user: «лабораторийн мэдээлэл — би бүх өрөөг өгсөн, тэндээс нэрээр нь шалга». The rooms table names
+    # each lab and most labs' department: «Ямар ямар лаборатори байдаг вэ?», «Химийн инженерийн тэнхим ямар
+    # лабораторитой вэ?», «Механикийн лаборатори хаана байдаг вэ?» (no room's purpose says «механик») are answered
+    # from it. A lab named by its own purpose («Химийн лаборатори хаана вэ?») keeps the purpose lookup.
+    _LAB_LIST = re.compile(
+        r'\s*(?:(?:сургууль(?:д)?\s+|танайд?\s+|танай\s+сургууль(?:д)?\s+)?(?:ямар\s+ямар|ямар|хэдэн)\s+лаборатори(?:уд)?'
+        r'(?:\s+(?:байдаг|байна|бий|байгаа))?\s+(?:вэ|бэ|юу)'
+        r'|(?:мэргэжил|тэнхим)\s+бүрийн\s+лаборатори(?:уд)?(?:\s+[а-яөүё]+){0,3}'
+        r'|лабораториуд(?:ын)?\s+(?:жагсаалт|нэрс)(?:\s+[а-яөүё]+){0,3})\s*[?？.!]*\s*', re.I)
+    _LAB_OF = re.compile(
+        r'\s*(?P<dept>[А-ЯӨҮЁа-яөүё][А-ЯӨҮЁа-яөүё, ]*?)\s+(?:тэнхим(?:ийн|д)?\s+|мэргэжл(?:ийн|д)\s+)?'
+        r'(?:(?:ямар\s+(?:ямар\s+)?)?лаборатори(?:той|тай)\s+(?:вэ|бэ|юу|уу)'
+        r'|лаборатори(?:уд)?\s+(?:нь\s+)?(?:ямар(?:\s+ямар)?|хаана(?:\s+(?:байдаг|байна|байрладаг))?)\s+(?:вэ|бэ)'
+        r'|(?:ямар\s+(?:ямар\s+)?)?лаборатори(?:уд)?\s+(?:байдаг|бий|байгаа)\s+(?:вэ|бэ|уу|юу))\s*[?？.!]*\s*', re.I)
+
+    def _labs(self, query):
+        """(department or None for every lab, that department's lab rooms, the labs no department is recorded for), or
+        None when the question is not about the labs."""
+        if self.tables is None or not isinstance(query, str) or len(query) > 160:
+            return None
+        labs = sorted((room for room in self.tables.rooms if re.search(r'лаб', _key(room.purpose or ''))),
+                      key=lambda room: (room.floor, room.name))
+        if not labs:
+            return None
+        unassigned = [room for room in labs if not room.department]
+        if self._LAB_LIST.fullmatch(query):
+            return None, labs, unassigned
+        asked = self._LAB_OF.fullmatch(query)
+        if not asked or re.search(r'\d', asked['dept']):
+            return None
+        department = self._department_named(asked['dept'])
+        if department is None:
+            return None
+        if (re.search(r'хаана|байдаг\s+(?:уу|юу)|бий\s+юу|байгаа\s+юу', query, re.I)
+                and self._purpose_rooms(asked['dept'] + ' лаборатори')):
+            return None    # «Химийн лаборатори хаана вэ?», «Цахилгааны лаборатори байдаг уу?»: the purpose lookup answers
+        return department, [room for room in labs if _key(room.department or '') == _key(department)], unassigned
+
+    def _labs_reply(self, query, department, rooms, unassigned):
+        def line(room):
+            return '• ' + (room.purpose or 'Лаборатори') + ' — ' + room.name + ' тоот, ' + floor_text(room.floor)
+        prefix = '[FAKE / ЗОХИОМОЛ ЖИШЭЭ] ' if self.tables.is_fake else ''
+        if department is None:
+            lines = ['Өрөөний хүснэгтэд бүртгэлтэй лабораториуд (' + str(len(rooms)) + '):']
+            for unit in sorted({room.department for room in rooms if room.department}):
+                lines.append(unit + ':')
+                lines += ['  ' + line(room) for room in rooms if room.department == unit]
+            if unassigned:
+                lines.append('Тэнхим заагаагүй:')
+                lines += ['  ' + line(room) for room in unassigned]
+            return self._result(query, prefix + '\n'.join(lines), 'reception_lab_list', source_table='rooms')
+        if rooms:
+            yes = 'Тийм. ' if re.search(r'(?:уу|юу|үү)\s*[?？.!]*\s*$', query, re.I) else ''
+            text = yes + department + ' — өрөөний хүснэгтэд бүртгэлтэй лаборатори:\n' + '\n'.join(line(room) for room in rooms)
+        else:
+            text = department + 'д хамаарах лаборатори өрөөний хүснэгтэд бүртгэгдээгүй.'
+            if unassigned:
+                text += '\nТэнхим заагаагүй лабораториуд:\n' + '\n'.join(line(room) for room in unassigned)
+        return self._result(query, prefix + text, 'reception_lab_list', source_table='rooms')
+
     def _department_named(self, said):
         """The one department of the staff table a said name points at («компьютерийн ухааны», «механик», «хими»), or None."""
         def own(text):
@@ -3001,6 +3063,9 @@ class ReceptionAnswerPath:
         roster = self._department_staff(query) if self.complete else None
         if roster is not None:
             return self._department_staff_reply(query, *roster)
+        labs = self._labs(query)
+        if labs is not None:
+            return self._labs_reply(query, *labs)
         slots = self._teacher_time_slots(query) if self.complete else None
         if slots is not None:
             made = self._teacher_time_reply(query, slots, now)
