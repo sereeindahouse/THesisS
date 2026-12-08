@@ -1204,6 +1204,11 @@ class ReceptionAnswerPath:
             ('office_hours', r'(.{1,120}?)(?:гийн|ны|ийн|ын) ажлын цаг (?:хэд|хэдэн|ямар)(?: вэ)?'),
             # 11/26 (7): without the genitive too («Санхүүгийн алба ажлын цаг хэд вэ?»); only a recorded office answers.
             ('office_hours', r'(.{1,120}?(?:алба|төв|сан|эмч|зүйч)) ажлын цаг (?:хэд|хэдэн|ямар)(?: вэ)?'),
+            # 12/08 (12/03 weak answers): «Тэдэнтэй хэдэн цагт уулзаж болох вэ?» after an office, read as «Сургалтын
+            # албатай хэдэн цагт уулзаж болох вэ?», said «олдсонгүй» although the office's hours are recorded. Only a
+            # recorded office answers (a person's hours are not recorded: recognizes() leaves those to other paths).
+            ('office_hours', r'(.{1,120}?)(?:тай|тэй|той) (?:хэдэн цагт|хэдэн цагаас|хэзээ) (?:очиж )?'
+                             r'уулз(?:аж|ах) (?:болох|болно|боломжтой) (?:вэ|бэ)'),
             # A department's contact is its head (department_contact below), not an office's.
             ('office_contact', r'(?!.*тэнхим)(.{1,120}?)(?:тай|тэй|той) (?:яаж|хэрхэн) холбогдох (?:вэ|бэ)'),
             # 11/23 (check set Q38): «Химийн инженерийн тэнхимийн багш нар хаана суудаг вэ?» — the department's
@@ -1307,7 +1312,9 @@ class ReceptionAnswerPath:
                                       r'(?:вэ|бэ)'),
             # Round 19: «Карьер хөгжлийн төв хэн хариуцдаг вэ?» — the staff the table records for an office.
             # 11/28 sweep: «Номын сан дээр хэн ажилладаг вэ?» («дээр» is no part of the office's name).
-            ('office_staff', r'(.{2,80}?)(?:ыг|ийг|г| дээр)? (?:хэн|ямар ажилтан) (?:хариуцдаг|хариуцах|хариуцаж байна|ажилладаг) (?:вэ|бэ)'),
+            # 12/08: «Сургалтын алба хэн хэн ажилладаг вэ?» (a follow-up's rewrite) read «… алба хэн» as the office.
+            ('office_staff', r'(.{2,80}?)(?:ыг|ийг|г| дээр)? (?:хэн(?: хэн)?|ямар ажилтан) (?:хариуцдаг|хариуцах|хариуцаж байна|'
+                             r'ажилладаг) (?:вэ|бэ)'),
             # Round 20: «Номын сангийн ажилтан хэн бэ?» — the office's recorded staff.
             # 11/26 (7): «Ресепшний ажилтан хэн бэ?» asks the same. («… албаны дарга хэн бэ?» stays a post question:
             # role_holder below, which falls back to the office's recorded head — code review.)
@@ -2604,6 +2611,13 @@ class ReceptionAnswerPath:
         r'\s*[?？.!]*\s*'
         r'|\s*(?P<counted>[А-ЯӨҮЁа-яөүё][А-ЯӨҮЁа-яөүё, ]*?)\s+тэнхим(?:д)?\s+хэдэн\s+(?:багш|ажилтан|хүн)(?:тай)?'
         r'(?:\s+(?:байдаг|байна|ажилладаг))?\s+(?:вэ|бэ)\s*[?？.!]*\s*', re.I)
+    # 12/08 (12/03 weak answers): «Ерөнхий эрдмийн тэнхимд хэн хэн ажилладаг вэ?» and, after a teacher, «Тэнхимд нь өөр
+    # хэн хэн байдаг вэ?» (read as «Б.Сэлмаа багшийн тэнхимд өөр хэн хэн байдаг вэ?») found nobody: the department
+    # itself, not its teachers, is what is named.
+    _DEPARTMENT_WHO = re.compile(
+        r'\s*(?:(?P<name>[А-ЯӨҮЁ]\.\s*[А-ЯӨҮЁа-яөүё-]{2,})\s+багшийн\s+|(?P<dept>[А-ЯӨҮЁа-яөүё][А-ЯӨҮЁа-яөүё, ]*?)\s+)'
+        r'тэнхим(?:д|ийнхэн)?\s+(?:нь\s+)?(?P<others>(?:өөр|бусад)\s+)?хэн(?:\s+хэн)?\s+(?:байдаг|байна|ажилладаг)'
+        r'\s+(?:вэ|бэ)\s*[?？.!]*\s*', re.I)
 
     def _department_named(self, said):
         """The one department of the staff table a said name points at («компьютерийн ухааны», «механик», «хими»), or None."""
@@ -2623,16 +2637,21 @@ class ReceptionAnswerPath:
         if self.tables is None or not isinstance(query, str) or len(query) > 160:
             return None
         asked = self._DEPARTMENT_STAFF.fullmatch(query)
+        own_unit = False
+        if not asked:
+            asked = self._DEPARTMENT_WHO.fullmatch(query)
+            own_unit = True          # «<Нэр> багшийн тэнхимд …» names the department itself
         if not asked:
             return None
+        asked = asked.groupdict()
         if asked['name']:
             person = self._staff_named(asked['name'].replace(' ', ''))
-            if person is None or not person.department or not (asked['others'] or asked['unit']):
+            if person is None or not person.department or not (asked['others'] or asked.get('unit') or own_unit):
                 return None
             department = person.department
         else:
             person = None
-            department = self._department_named(asked['dept'] or asked['counted'])
+            department = self._department_named(asked['dept'] or asked.get('counted'))
             if department is None:
                 return None
         people = [one for one in self.tables.staff if _key(one.department or '') == _key(department) and one is not person]
@@ -3315,6 +3334,10 @@ class ReceptionAnswerPath:
                 text = self._office_text(service, room)
             elif intent == 'office_hours':
                 if not _recorded(service.office_hours):
+                    # «Захиралтай / Карьер хөгжлийн төвтэй хэдэн цагт уулзаж болох вэ?»: the other paths answer a
+                    # meeting question better (the holder's room and e-mail, the centre's counselling hours), 12/08.
+                    if 'уулз' in query.casefold():
+                        return None
                     return missing('reception_hours_unknown')
                 text = (service.name + ' ' + service.office_hours + ' цагийн хооронд ажилладаг ('
                         + floor_text(room.floor) + ', ' + room.name + ' тоот).')

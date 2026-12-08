@@ -660,6 +660,57 @@ class DepartmentStaffTests(unittest.TestCase):
         self.assertNotIn('• Н.Наран', others['answer'])
         self.assertFalse(path.recognizes('Мэдээллийн технологийн тэнхимийн багш нар хэн бэ?'))
 
+    def test_department_named_itself(self):
+        # 12/08 (12/03 weak answers): «<тэнхим> тэнхимд хэн хэн ажилладаг вэ?» and, after a teacher, «<Нэр> багшийн тэнхимд
+        # өөр хэн хэн байдаг вэ?» found nobody.
+        path = self.path()
+        for query in ('Зохиомол ухааны тэнхимд хэн хэн ажилладаг вэ?', 'Зохиомол ухааны тэнхимд хэн байдаг вэ?'):
+            with self.subTest(query=query):
+                self.assertTrue(path.recognizes(query))
+                result = path.answer(query)
+                self.assertEqual(result['reason_code'], 'reception_department_staff')
+                self.assertIn('Н.Наран', result['answer'])
+                self.assertIn('Б.Саран', result['answer'])
+                self.assertNotIn('Д.Дорж', result['answer'])
+        others = path.answer('Н.Наран багшийн тэнхимд өөр хэн хэн байдаг вэ?')
+        self.assertEqual(others['reason_code'], 'reception_department_staff')
+        self.assertIn('Б.Саран', others['answer'])
+        self.assertNotIn('• Н.Наран', others['answer'])
+        # A department the table does not know is not claimed.
+        self.assertFalse(path.recognizes('Мэдээллийн технологийн тэнхимд хэн хэн ажилладаг вэ?'))
+
+    def test_meeting_hours_of_an_office(self):
+        # 12/08: «Сургалтын албатай хэдэн цагт уулзаж болох вэ?» said «олдсонгүй» although the office's hours are recorded;
+        # an office or post without recorded hours is left to the other paths (the holder's card, a stored answer).
+        from reception_tables import ReceptionTables, Room, Service, Staff
+        path = ReceptionAnswerPath(tables=ReceptionTables(
+            rooms=(Room(floor=4, name='406', purpose='Сургалтын алба', services=(Service('Сургалтын алба', '08:00–17:00', ''),)),
+                   Room(floor=5, name='508', purpose='Захирал', services=(Service('Захирал', '', ''),))),
+            timetable=(), classes=(),
+            staff=(Staff(name='Т.Оюун', department='Захиргаа', room='508', role='Захирал'),)),
+            enabled=True, complete=True)
+        query = 'Сургалтын албатай хэдэн цагт уулзаж болох вэ?'
+        self.assertTrue(path.recognizes(query))
+        result = path.answer(query)
+        self.assertEqual(result['reason_code'], 'reception_service_lookup')
+        self.assertIn('08:00–17:00', result['answer'])
+        self.assertFalse(path.recognizes('Захиралтай хэдэн цагт уулзаж болох вэ?'))
+        self.assertIsNone(path.answer('Захиралтай хэдэн цагт уулзаж болох вэ?'))
+
+    def test_office_staff_with_a_doubled_who(self):
+        # 12/08: «Сургалтын алба хэн хэн ажилладаг вэ?» read «Сургалтын алба хэн» as the office.
+        from reception_tables import ReceptionTables, Room, Service, Staff
+        path = ReceptionAnswerPath(tables=ReceptionTables(
+            rooms=(Room(floor=4, name='406', purpose='Сургалтын алба', services=(Service('Сургалтын алба', '08:00–17:00', ''),)),),
+            timetable=(), classes=(),
+            staff=(Staff(name='Ш.Оюун', department='Сургалтын алба', room='406', role='Менежер'),
+                   Staff(name='Н.Бат', department='Сургалтын алба', room='406', role='Мэргэжилтэн'))),
+            enabled=True, complete=True)
+        result = path.answer('Сургалтын алба хэн хэн ажилладаг вэ?')
+        self.assertEqual(result['reason_code'], 'reception_office_staff')
+        self.assertIn('Ш.Оюун', result['answer'])
+        self.assertIn('Н.Бат', result['answer'])
+
     def test_who_works_at_a_post(self):
         # 11/28 sweep: «Захирал дээр хэн ажилладаг вэ?» showed a news sentence about the director's trip.
         from reception_tables import ReceptionTables, Room, Staff

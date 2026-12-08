@@ -498,6 +498,7 @@ __pycache__/
 !/tools/compare_retrieval_w07.py
 !/tests/test_compare_retrieval_w07.py
 !/papers/74-w07-retrieval-comparison-20261207.mn.md
+!/papers/75-weak-answers-fix-20261208.mn.md
 # 12/07: visitors' questions stored without who asked them (code, settings, FAKE tests; the stored log stays in runtime/).
 !/question_log.py
 !/tests/test_question_log.py

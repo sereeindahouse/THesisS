@@ -655,5 +655,36 @@ class BigBankWordingTests(unittest.TestCase):
         self.assertEqual(self.ask('би шинэ оюутан'), ['Надад тусална уу?'])
 
 
+class WeakAnswerFollowupTests(unittest.TestCase):
+    """12/08 (12/03 weak answers): a department after a teacher, an assistant after a post, and a place question after a
+    class said by department and course."""
+
+    def plan(self):
+        return QuestionPlanner(enabled=True, split_compound=True, class_groups=True, staff_names=True,
+                               given_names={'сэлмаа': 'Б.Сэлмаа'}, offices=['Сургалтын алба'],
+                               topic_keywords=['тэнхим', 'имэйл', 'өрөө', 'давхар', 'анги', 'багш'],
+                               staff=['Б.Сэлмаа', 'Т.Оюун', 'Б.Туслах', 'А.Оргил'],
+                               roles={'Б.Сэлмаа': 'Ерөнхий эрдмийн тэнхимийн эрхлэгч', 'Т.Оюун': 'Захирал',
+                                      'Б.Туслах': 'Захирлын туслах', 'А.Оргил': 'Барилгын тэнхимийн туслах багш'})
+
+    def parts(self, text, previous=None):
+        return [part['query'] for part in self.plan().plan(text, previous=previous)['parts']]
+
+    def test_department_after_a_teacher(self):
+        self.assertEqual(self.parts('Тэнхимд нь өөр хэн хэн байдаг вэ?', 'Б.Сэлмаа багшийн өрөө хаана вэ?'),
+                         ['Б.Сэлмаа багшийн тэнхимд өөр хэн хэн байдаг вэ?'])
+
+    def test_assistant_after_a_post(self):
+        for previous in ('Захирал хэн бэ?', 'Т.Оюун багш гэж хэн бэ?'):
+            with self.subTest(previous=previous):
+                self.assertEqual(self.parts('Туслах нь хэн бэ?', previous), ['Захирлын туслах хэн бэ?'])
+        # A teaching assistant post is not «туслах нь» of a person; nothing is made up for a teacher.
+        self.assertNotEqual(self.parts('Туслах нь хэн бэ?', 'Б.Сэлмаа багшийн өрөө хаана вэ?'), ['Захирлын туслах хэн бэ?'])
+
+    def test_place_after_a_class_said_by_department_and_course(self):
+        self.assertEqual(planner().plan('Компьютерын ухааны 2-р курсийн ангийн багш хэн бэ? Уулзах гэсэн юм, хаана суудаг вэ?')
+                         ['parts'][1]['query'], 'КУ-2 ангийн багшийн өрөө хаана вэ?')
+
+
 if __name__ == '__main__':
     unittest.main()

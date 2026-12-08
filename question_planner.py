@@ -397,8 +397,13 @@ def skeleton(word):
 class QuestionPlanner:
     def __init__(self, *, enabled=False, split_compound=False, class_groups=False, staff_names=False,
                  groups=None, given_names=None, topic_keywords=(), offices=(), staff=(), class_names=(), rooms=(),
-                 posts=None):
+                 posts=None, roles=None):
         self.enabled = enabled is True
+        # 12/08: «Захирал хэн бэ?» then «Туслах нь хэн бэ?» — each person's recorded post («б.сэлмаа» -> post), and the
+        # assistant posts that are not teaching posts («Захирлын туслах»).
+        self.roles = {re.sub(r'\s+', '', str(name).casefold()): str(role) for name, role in dict(roles or {}).items() if role}
+        self.assistants = sorted({role for role in self.roles.values()
+                                  if re.search(r'(?<!\w)туслах(?!\w)', role, re.I) and not re.search(r'багш', role, re.I)})
         # 11/26 (7): the tables' reader of a post said instead of a name («захирал маргааш 10 цагт завтай юу»).
         self.posts = posts if callable(posts) else None
         self.split_compound = self.enabled and split_compound is True
@@ -434,7 +439,7 @@ class QuestionPlanner:
         if config.get('schema_version') != 1 or config.get('enabled') is not True:
             return cls()
         tables = getattr(reception, 'tables', None) if getattr(reception, 'enabled', False) else None
-        groups, names, offices, staff, class_names, rooms = {}, {}, [], [], [], []
+        groups, names, offices, staff, class_names, rooms, roles = {}, {}, [], [], [], [], {}
         if tables is not None:
             seen = {}
             for group in tables.classes:
@@ -452,6 +457,7 @@ class QuestionPlanner:
             names = {given: next(iter(fulls)) for given, fulls in owners.items() if len(fulls) == 1}
             offices = [service.name for room in tables.rooms for service in room.services]
             staff = [person.name for person in tables.staff]
+            roles = {person.name: person.role for person in tables.staff if person.name and person.role}
             class_names = [group.group for group in tables.classes]
             rooms = [room.name for room in tables.rooms]
         keywords = []
@@ -463,7 +469,7 @@ class QuestionPlanner:
         return cls(enabled=True, split_compound=config.get('split_compound'), class_groups=config.get('class_groups'),
                    staff_names=config.get('staff_names'), groups=groups, given_names=names, topic_keywords=keywords,
                    offices=offices, staff=staff, class_names=class_names, rooms=rooms,
-                   posts=getattr(reception, 'post_question', None) if tables is not None else None)
+                   posts=getattr(reception, 'post_question', None) if tables is not None else None, roles=roles)
 
     # -- rules ---------------------------------------------------------------
     @staticmethod
@@ -572,7 +578,10 @@ class QuestionPlanner:
             # 11/25 (the user's example): «… соронзонболд багш чинь хэн бэ? Хэдэн давхарт байдаг вэ? Яаж уулзах
             # вэ?» — a sentence about a room, a meeting, an e-mail or lessons that names nobody is about the
             # person an earlier sentence named, also when two sentences stand between them.
-            person = next((found for found in map(self._person, reversed(result)) if found), None)
+            # 12/08 (12/03 weak answers): «Барилгын 2-р курсийн ангийн багш хэн бэ? Уулзах гэсэн юм, хаана суудаг вэ?» —
+            # the class is said by department and course, so its code (БИ-2) is read before looking for the person.
+            person = next((found for found in (self._person(self._class_group(self._class_code(earlier)[0])[0])
+                                               for earlier in reversed(result)) if found), None)
             bare = strip_context_clause(part).strip()
             if person and not person.endswith(' ангийн багш') and self._named(bare) is None and COLLEAGUES.match(bare):
                 result.append(person[:-len(' багш')] + ' багшийн тэнхимийн бусад багш нар хэн бэ?')
@@ -1072,6 +1081,28 @@ class QuestionPlanner:
                 rewritten = (text[:pointer.start()] + who + text[pointer.end():]).strip()
                 return dict(rule='followup_context', previous=previous.strip(), entity=who,
                             rewritten=rewritten[:1].upper() + rewritten[1:])
+        # 12/08 (12/03 weak answers): «Сэлмаа багш хаана суудаг вэ?» then «Тэнхимд нь өөр хэн хэн байдаг вэ?» was taken as
+        # a new question («тэнхим» is a topic word) and found nobody: it asks who else is in that teacher's department.
+        if (isinstance(previous, str) and previous.strip()
+                and re.fullmatch(r'\s*тэнхим(?:д|ийнхэн)?\s+(?:нь\s+)?(?:өөр\s+|бусад\s+)?хэн(?:\s+хэн)?\s+'
+                                 r'(?:байдаг|байна|ажилладаг)\s+(?:вэ|бэ)\s*[?？.!]*\s*', text, re.I)):
+            named = self._named(self._class_code(previous.strip())[0])
+            if named and named.endswith(' багш') and not named.endswith(' ангийн багш'):
+                return dict(rule='followup_context', previous=previous.strip(), entity=named,
+                            rewritten=named[:-len(' багш')] + ' багшийн тэнхимд өөр хэн хэн байдаг вэ?')
+        # «Захирал хэн бэ?» then «Туслах нь хэн бэ?» (read as «Т.Оюунжаргал багш туслах хэн бэ?», «олдсонгүй»): the
+        # recorded assistant post of the post just named («Захирлын туслах»), by the post's first four letters.
+        if (isinstance(previous, str) and previous.strip() and self.assistants
+                and re.fullmatch(r'\s*(?:түүний\s+)?туслах(?:\s+ажилтан)?\s+(?:нь\s+)?хэн\s+(?:бэ|вэ)\s*[?？.!]*\s*', text, re.I)):
+            named = self._named(previous.strip())
+            role = (self.roles.get(re.sub(r'\s+', '', named[:-len(' багш')].casefold()))
+                    if named and named.endswith(' багш') else None)
+            said = (role or previous).casefold()
+            posts = [post for post in self.assistants
+                     if re.search(r'(?<!дэд )(?<!\w)' + re.escape(post.casefold()[:4]), said)]
+            if len(posts) == 1:
+                return dict(rule='followup_context', previous=previous.strip(), entity=posts[0],
+                            rewritten=posts[0] + ' хэн бэ?')
         if (not isinstance(previous, str) or not previous.strip() or len(_words(text)) > max_words
                 or not (QUESTION_WORD.search(text) or re.search(r'(?<!\w)нь\s*\?*$', lowered)
                         # 11/30: «тэдэнтэй уулзмаар байна» after «хүүхэд маань МИ-3 ангид сурдаг»
