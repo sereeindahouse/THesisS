@@ -28,7 +28,7 @@ ENTRY = 'chat_server'
 # The chat reads the published databases directly, so the release tooling is not part of the copy.
 EXCLUDED_MODULES = frozenset({'content_release'})
 CONFIG = ('answer-selection.json', 'content-use.json', 'faq-intents.json', 'knowledge-domains.json',
-          'knowledge-topics.json', 'question-planner.json', 'reception-tables.json', 'referral.json',
+          'knowledge-topics.json', 'question-log.json', 'question-planner.json', 'reception-tables.json', 'referral.json',
           'retrieval-morphology.json', 'stt-audio-cleanup.json', 'stt-development.json',
           'stt-text-normalization.json', 'stt-vocabulary.json',
           'model-catalog/intfloat--multilingual-e5-small.json')

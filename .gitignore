@@ -494,6 +494,14 @@ __pycache__/
 !/data/rag-locked-questions-20261104b.json
 !/tools/evaluate_locked_questions.py
 !/tests/test_locked_questions.py
+# W07 search comparison: public code and FAKE tests; derived question sets and raw runs stay local.
+!/tools/compare_retrieval_w07.py
+!/tests/test_compare_retrieval_w07.py
+!/papers/74-w07-retrieval-comparison-20261207.mn.md
+# 12/07: visitors' questions stored without who asked them (code, settings, FAKE tests; the stored log stays in runtime/).
+!/question_log.py
+!/tests/test_question_log.py
+!/config/question-log.json
 !/CORE/W04-шалгах-асуулт-ноорог.mn.md
 !/CORE/system-uml-activity.svg
 

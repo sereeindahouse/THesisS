@@ -23,6 +23,7 @@ from knowledge_view import KnowledgeView
 from latin_query import to_cyrillic, vocabulary_from
 from privacy_filter import hide_mobiles
 from project_policy import ContentUsePolicy
+from question_log import QuestionLog
 from question_planner import QuestionPlanner, compose as compose_parts, context_for
 from rag_runtime import ChatRAG
 from referral import attach_referral
@@ -87,6 +88,11 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
         knowledge_payload = dict(tree=knowledge.tree(), datasets=knowledge.datasets())
     except Exception:
         knowledge, knowledge_payload = None, dict(tree=[], datasets=[])
+    # Visitors' questions without who asked them (question_log.py); off unless config/question-log.json enables it.
+    try:
+        question_log = QuestionLog.from_config(root)
+    except (OSError, ValueError):
+        question_log = QuestionLog(root / 'runtime/question-log/questions.sqlite3', enabled=False)
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = 'HTTP/1.1'
@@ -320,7 +326,7 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             query = body.get('query')
             if not isinstance(query, str) or not query.strip() or len(query) > 1000:
                 raise ValueError('Асуулт 1–1000 тэмдэгттэй байна.')
-            context_started = time.perf_counter()
+            asked_started = context_started = time.perf_counter()
             # The page's previous question, only for an elliptical follow-up («Имэйл нь?»).
             context_query = body.get('context_query')
             if context_query is not None and (not isinstance(context_query, str)
@@ -449,6 +455,9 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                     result['knowledge'] = knowledge.place(result, conversation['resolved_query'])
                 except Exception:
                     pass
+            question_log.record(raw_query, result, seconds=time.perf_counter() - asked_started,
+                                input_kind={'raw_stt': 'voice', 'edited_stt': 'edited_voice'}.get(input_lineage['kind'], 'typed'),
+                                follow_up=bool(context_query), release=result.get('package_id'))
             return result
 
         def speak(self, body):
