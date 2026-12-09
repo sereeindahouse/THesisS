@@ -11,6 +11,10 @@
 % HTTPS-ээр хандах нь цаашдын ажил — тасархай хүрээ, тасархай сумаар. Ингэхэд бүсийн хүрээг тасархайгаас
 % үргэлжилсэн болгов (тасархай = зөвхөн төлөвлөсөн). Нэр томьёо (2-р шат): «Хэрэглэгчийн тал», «Мэдээллийн
 % хадгалалт», «Текстийг яриа болгох», «SQLite өгөгдлийн сан; вектор дүрслэлийн файл».
+% 2026.12.09 (дахин шалгалт REV-43, NEW-7): мэдээллийн хадгалалтын гурван хайрцгийг 3.5-ын гурван нэрээр нэрлэв —
+% «Сургуулийн хүснэгт» (CSV), «Өгөгдлийн сан» (SQLite: content.db-ийн хадгалсан хариулт, website.db-ийн хайлтын
+% хэсэг), «Вектор дүрслэлийн файл» (runtime/website-e5-*.npz). Ганц «хүрээ» нь модны түвшинд л хэрэглэгддэг тул
+% тайлбарыг «тасархай хайрцаг, сум» болгов.
 \begin{tikzpicture}[
     font=\small,
     box/.style={draw=nmBlueD, fill=nmBlue, line width=0.7pt, rounded corners=2pt, align=center,
@@ -39,9 +43,9 @@
 \node[ext] (tts) at (12.3,-2.6) {Текстийг яриа болгох\\{\footnotesize Edge TTS}};
 
 % --- мэдээлэл
-\node[data] (tab) at (0.9,-6.4)   {Сургуулийн хүснэгт\\{\footnotesize CSV файл: өрөө, ажилтан, анги, хуваарь}};
-\node[data] (faq) at (6.1,-6.4)   {Хадгалсан хариулт\\{\footnotesize SQLite өгөгдлийн сан}};
-\node[data] (site) at (11.3,-6.4) {Вэб сайтын хайлтын хэсэг\\{\footnotesize SQLite өгөгдлийн сан; вектор дүрслэлийн файл}};
+\node[data] (tab) at (0.9,-6.4)   {Сургуулийн хүснэгт\\{\footnotesize CSV файл: өрөө, ажилтан, анги бүлэг, хуваарь}};
+\node[data] (db)  at (6.1,-6.4)   {Өгөгдлийн сан\\{\footnotesize SQLite: хадгалсан хариулт, вэб сайтын хайлтын хэсэг}};
+\node[data] (vec) at (11.3,-6.4)  {Вектор дүрслэлийн файл\\{\footnotesize хайлтын хэсэг бүрийн E5 вектор дүрслэл}};
 
 % --- бүсүүд
 \node[zone, fit=(web)(phone)] (zu) {};
@@ -50,7 +54,7 @@
 \node[zl] at (zs.north west) {Сервер (Python)};
 \node[zone, fit=(stt)(tts)] (ze) {};
 \node[zl] at (ze.north west) {Гадны үйлчилгээ};
-\node[zone, fit=(tab)(faq)(site)] (zd) {};
+\node[zone, fit=(tab)(db)(vec)] (zd) {};
 \node[zl] at (zd.north west) {Мэдээллийн хадгалалт};
 
 % --- холболт
@@ -60,8 +64,8 @@
 \draw[arr] (zs.east |- tts.west) -- node[lab, above] {API} (tts.west);
 \draw[arr] (zs.south) -- node[lab, right] {хайх, унших} (zs.south |- zd.north);
 
-% --- тайлбар: тасархай хүрээ, сум = цаашдын ажилд төлөвлөсөн (3.5-р хэсэг)
+% --- тайлбар: тасархай хайрцаг, сум = цаашдын ажилд төлөвлөсөн (3.5-р хэсэг)
 \node[draw=black!70, fill=white, plan, rounded corners=2pt, minimum width=7mm, minimum height=4mm, inner sep=0pt]
     (k1) at ([xshift=3.5mm, yshift=-6mm]zd.south west) {};
-\node[note, anchor=west] at ([xshift=1mm]k1.east) {тасархай хүрээ, сум: цаашдын ажилд төлөвлөсөн};
+\node[note, anchor=west] at ([xshift=1mm]k1.east) {тасархай хайрцаг, сум: цаашдын ажилд төлөвлөсөн};
 \end{tikzpicture}

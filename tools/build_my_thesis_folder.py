@@ -132,6 +132,12 @@ def planned_copies(root: Path):
     add('01_Диплом', _newest(root.glob('papers/*thesis-academic-review*/stage4/user-decisions.md')),
         'Шалгалт_5_таны_шийдвэр_хэрэгтэй_2026-12-09.md')
     add('06_Систем', _newest(root.glob('papers/78-code-fixes-*.md')), 'Кодын_15_алдааны_засвар_2026-12-09.md')
+    # 12/09 (3): the user asked for one PDF explaining all the day's work, and the re-review / final integrity reports.
+    add('01_Диплом', root / 'reports/2026-12-09 бүх ажлын тайлбар.pdf', '00_2026-12-09_бүх_ажлын_тайлбар.pdf')
+    add('01_Диплом', _newest(root.glob('papers/*thesis-academic-review*/stage3p/re-review-report.md')),
+        'Шалгалт_6_дахин_шалгалт_2026-12-09.md')
+    add('01_Диплом', _newest(root.glob('papers/*thesis-academic-review*/stage4p5/integrity-stage45.md')),
+        'Шалгалт_7_эцсийн_бүрэн_бүтэн_байдал_2026-12-09.md')
     # 12/09: the Max plan ends 12/15 — the day-by-day plan for the heavy work before then.
     add('00_Хуваарь', _newest(root.glob('reports/7 хоногийн хүнд ажлын хуваарь *.md')), '12-09_12-15_хүнд_ажлын_хуваарь.md')
     # 12/09: the user could not find the website, cost and question-saving plans («where is our website calculation and
