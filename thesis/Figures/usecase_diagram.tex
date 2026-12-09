@@ -11,6 +11,9 @@
 % шинэчлэх үйлдэл. Утгыг бичиг, доод талын тайлбар давхар илэрхийлнэ.
 % 2026.11.23 (багш: «зочин, хүснэгт оруулах … өнгө маш ижил байна»): зочны ногоон хөх өнгө ажилтны
 % ногоонтой бараг ижил харагдаж байсан тул зочныг өөрийн үйлдлүүдтэй нэг хөх бүлэгт оруулав.
+% 2026.12.09 (5 шалгагчийн шалгалт, REV-12; хэрэглэгч зөвшөөрсөн): 1.3-т «сургуулийн ажилтан одоогоор ашиглаж
+% эхлээгүй, цаашид идэвхжүүлэхээр төлөвлөсөн» гэсэн хоёр үйлдлийг тасархай хүрээгээр ялгаж, тайлбарт нэмэв.
+% Нэр томьёо (2-р шатны засвар): «Яриа таних», «Текстийг яриа болгох», «Текстийг яриа болгох үйлчилгээ».
 \begin{tikzpicture}[
     font=\footnotesize,
     uc/.style={draw=nmBlueD, fill=nmBlue, ellipse, align=center, text width=3.3cm,
@@ -18,6 +21,7 @@
     ucref/.style={uc, draw=nmVioletD, fill=nmViolet},
     ucext/.style={uc, draw=nmOrangeD, fill=nmOrangeL},
     ucstaff/.style={uc, draw=nmGreenD, fill=nmGreen},
+    plan/.style={dash pattern=on 4pt off 2.5pt, line width=1pt},
     actor/.style={draw=nmBlueD, fill=nmBlueS, align=center, text width=2.75cm,
                   minimum height=1.75cm, inner sep=2pt, line width=0.7pt},
     service/.style={actor, draw=nmOrangeD, fill=nmOrange},
@@ -39,10 +43,10 @@
 \node[uc] (answer) at (0,-3.8)   {Эх сурвалж, огноотой\\хариулт авах};
 \node[ucref] (refer)  at (0,-5.7)  {Хандах алба,\\өрөөг олох};
 \node[uc] (listen) at (0,-7.6)   {Хариултыг дуугаар\\сонсох};
-\node[ucext] (stt)    at (6.2,-1.9) {Яриаг текст болгох};
-\node[ucstaff] (import)  at (6.2,-3.8)  {Сургуулийн хүснэгт\\оруулах};
-\node[ucstaff] (publish) at (6.2,-5.7) {Мэдээллийг\\шалгаж шинэчлэх};
-\node[ucext] (tts)    at (6.2,-7.6) {Текстийг дуу болгох};
+\node[ucext] (stt)    at (6.2,-1.9) {Яриа таних};
+\node[ucstaff, plan] (import)  at (6.2,-3.8)  {Сургуулийн хүснэгт\\оруулах};
+\node[ucstaff, plan] (publish) at (6.2,-5.7) {Мэдээллийг\\шалгаж шинэчлэх};
+\node[ucext] (tts)    at (6.2,-7.6) {Текстийг яриа болгох};
 
 % --- оролцогчид: тэгш өнцөгт. 2026.11.30 (багш): «actor» гэдэг үг үүрэггүй тул хасав.
 \node[actor] (daily) at (-5.6,0)    {Өдөр тутмын зочин\\{\scriptsize оюутан, эцэг эх,}\\{\scriptsize ажил горилогч}};
@@ -50,7 +54,7 @@
 \node[actor] (open)  at (-5.6,-7.6) {Нээлттэй өдөрлөгийн зочин\\{\scriptsize элсэгч, эцэг эх}};
 \node[service] (gemini) at (11.35,-1.9)  {Яриа таних үйлчилгээ\\{\scriptsize Gemini 3.5 Transcribe}};
 \node[staff]   (worker) at (11.35,-4.75) {Сургуулийн ажилтан};
-\node[service] (edge)   at (11.35,-7.6)   {Дуу үүсгэх үйлчилгээ\\{\scriptsize Edge TTS}};
+\node[service] (edge)   at (11.35,-7.6)   {Текстийг яриа болгох үйлчилгээ\\{\scriptsize Edge TTS}};
 
 % --- холбоос
 \foreach \u in {typed, voice, answer, refer, listen} \draw[line] (guest.east) -- (\u.west);
@@ -74,7 +78,11 @@
 \node[key, draw=nmOrangeD, fill=nmOrange] (k4) at (3.3,-9.4) {};
 \node[key, draw=nmOrangeD, fill=nmOrangeL] (k4b) at (3.8,-9.4) {};
 \node[note, anchor=west] at (k4b.east) {гадны үйлчилгээ ба түүний үйлдэл};
-\node[key, draw=nmGreenD, fill=nmGreenS] (k5) at (8.3,-9.4) {};
-\node[key, draw=nmGreenD, fill=nmGreen] (k5b) at (8.8,-9.4) {};
+% 2026.12.09: нэг мөрөнд «гадны үйлчилгээ…» бичиг ногоон дөрвөлжинд давхцаж байсан тул тайлбарыг хоёр мөр болгов.
+% Хоёр дахь мөр: сургуулийн ажилтан; тасархай хүрээ — өнгөнөөс үл хамааран төлөвлөсөн үйлдлийг заана.
+\node[key, draw=nmGreenD, fill=nmGreenS] (k5) at (-6.95,-10.05) {};
+\node[key, draw=nmGreenD, fill=nmGreen] (k5b) at (-6.45,-10.05) {};
 \node[note, anchor=west] at (k5b.east) {сургуулийн ажилтан ба түүний үйлдэл};
+\node[key, plan, ellipse, draw=black!70, fill=white, minimum width=9mm, minimum height=4.5mm] (k6) at (3.55,-10.05) {};
+\node[note, anchor=west] at ([xshift=0.5mm]k6.east) {тасархай хүрээ: цаашид идэвхжүүлэхээр төлөвлөсөн үйлдэл};
 \end{tikzpicture}

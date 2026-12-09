@@ -161,6 +161,11 @@ def convert():
                 current = f'{chapter}.{equation}'
             for label in re.findall(r'\\label\{([^}]*)\}', line):
                 numbers[label] = current
+    # 12/09: the full draft's appendix (after \appendix in main.tex) is lettered; its labels read «A».
+    appendix = THESIS / 'Chapters' / 'full' / 'appendix_questions.tex'
+    if FULL_DRAFT and appendix.exists():
+        for label in re.findall(r'\\label\{([^}]*)\}', printed(appendix.read_text(encoding='utf-8'))):
+            numbers.setdefault(label, 'A')
 
     def refs(text):
         text = re.sub(r'\\tref\{([^}]*)\}', lambda m: f'Хүснэгт {numbers.get(m.group(1), "??")}', text)

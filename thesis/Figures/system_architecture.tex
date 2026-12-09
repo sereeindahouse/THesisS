@@ -6,6 +6,11 @@
 % Кодтой тулгасан: chat_server.py (Python HTTP сервер), data/reception/ (дөрвөн CSV файл), content.db ба website.db
 % (SQLite), runtime/website-e5-*.npz (E5 вектор), Gemini 3.5 Transcribe, Edge TTS.
 % Байрлалыг (x,y) координатаар өгсөн: нэг хайрцгийг зөөхөд тоог нь л өөрчилнө. Зурагт тоо бичээгүй (багш 11/23).
+% 2026.12.09 (5 шалгагчийн шалгалт, REV-06; хэрэглэгч зөвшөөрсөн): 3.5-ын өгүүлбэрт нийцүүлж «ресепшний дэлгэц,
+% гар утас»-ыг хоёр хайрцаг болгов: вэб хуудас ресепшний дэлгэцэд зориулсан (ажиллаж байгаа), гар утасны хөтчөөс
+% HTTPS-ээр хандах нь цаашдын ажил — тасархай хүрээ, тасархай сумаар. Ингэхэд бүсийн хүрээг тасархайгаас
+% үргэлжилсэн болгов (тасархай = зөвхөн төлөвлөсөн). Нэр томьёо (2-р шат): «Хэрэглэгчийн тал», «Мэдээллийн
+% хадгалалт», «Текстийг яриа болгох», «SQLite өгөгдлийн сан; вектор дүрслэлийн файл».
 \begin{tikzpicture}[
     font=\small,
     box/.style={draw=nmBlueD, fill=nmBlue, line width=0.7pt, rounded corners=2pt, align=center,
@@ -13,13 +18,16 @@
     user/.style={box, fill=nmBlueS, text width=3.4cm},
     ext/.style={box, draw=nmOrangeD, fill=nmOrange, text width=3.7cm},
     data/.style={box, draw=nmGreenD, fill=nmGreen, text width=4.3cm},
-    zone/.style={draw=black!45, dashed, rounded corners=4pt, inner sep=8pt},
+    zone/.style={draw=black!40, rounded corners=4pt, inner sep=8pt},
     zl/.style={font=\small\bfseries, anchor=south west, inner sep=1pt},
+    plan/.style={dash pattern=on 4pt off 2.5pt, line width=1pt},
     arr/.style={{Stealth[length=2mm]}-{Stealth[length=2mm]}, semithick},
-    lab/.style={font=\footnotesize, fill=white, inner sep=1.5pt}]
+    lab/.style={font=\footnotesize, fill=white, inner sep=1.5pt},
+    note/.style={font=\footnotesize, inner sep=1.5pt}]
 
-% --- хэрэглэгчийн хэсэг
-\node[user] (web) at (0,-1.6) {Вэб хуудас\\{\footnotesize HTML, JavaScript}\\{\footnotesize ресепшний дэлгэц, гар утас}};
+% --- хэрэглэгчийн тал
+\node[user] (web) at (0,-0.75) {Вэб хуудас\\{\footnotesize HTML, JavaScript}\\{\footnotesize ресепшний дэлгэцэд зориулсан}};
+\node[user, plan] (phone) at (0,-2.65) {Гар утасны хөтөч\\{\footnotesize ижил вэб хуудас}};
 
 % --- сервер
 \node[box] (und) at (6.1,0)    {Асуултыг ангилах\\{\footnotesize хүснэгтийн асуулт эсэх, тодруулж асуух}};
@@ -28,26 +36,32 @@
 
 % --- гадны үйлчилгээ
 \node[ext] (stt) at (12.3,-0.6) {Яриа таних\\{\footnotesize Gemini 3.5 Transcribe}};
-\node[ext] (tts) at (12.3,-2.6) {Дуугаар унших\\{\footnotesize Edge TTS}};
+\node[ext] (tts) at (12.3,-2.6) {Текстийг яриа болгох\\{\footnotesize Edge TTS}};
 
 % --- мэдээлэл
 \node[data] (tab) at (0.9,-6.4)   {Сургуулийн хүснэгт\\{\footnotesize CSV файл: өрөө, ажилтан, анги, хуваарь}};
 \node[data] (faq) at (6.1,-6.4)   {Хадгалсан хариулт\\{\footnotesize SQLite өгөгдлийн сан}};
-\node[data] (site) at (11.3,-6.4) {Вэб сайтын хайлтын хэсэг\\{\footnotesize SQLite; E5 векторын файл}};
+\node[data] (site) at (11.3,-6.4) {Вэб сайтын хайлтын хэсэг\\{\footnotesize SQLite өгөгдлийн сан; вектор дүрслэлийн файл}};
 
 % --- бүсүүд
-\node[zone, fit=(web)] (zu) {};
-\node[zl] at (zu.north west) {Хэрэглэгч};
+\node[zone, fit=(web)(phone)] (zu) {};
+\node[zl] at (zu.north west) {Хэрэглэгчийн тал};
 \node[zone, fit=(und)(sel)(chk)] (zs) {};
 \node[zl] at (zs.north west) {Сервер (Python)};
 \node[zone, fit=(stt)(tts)] (ze) {};
 \node[zl] at (ze.north west) {Гадны үйлчилгээ};
 \node[zone, fit=(tab)(faq)(site)] (zd) {};
-\node[zl] at (zd.north west) {Мэдээлэл};
+\node[zl] at (zd.north west) {Мэдээллийн хадгалалт};
 
 % --- холболт
-\draw[arr] (zu.east) -- node[lab, above] {HTTP} (zs.west |- zu.east);
+\draw[arr] (web.east) -- node[lab, above, pos=0.62] {HTTP} (zs.west |- web.east);
+\draw[arr, plan] (phone.east) -- node[lab, above, pos=0.62] {HTTPS} (zs.west |- phone.east);
 \draw[arr] (zs.east |- stt.west) -- node[lab, above] {API} (stt.west);
 \draw[arr] (zs.east |- tts.west) -- node[lab, above] {API} (tts.west);
 \draw[arr] (zs.south) -- node[lab, right] {хайх, унших} (zs.south |- zd.north);
+
+% --- тайлбар: тасархай хүрээ, сум = цаашдын ажилд төлөвлөсөн (3.5-р хэсэг)
+\node[draw=black!70, fill=white, plan, rounded corners=2pt, minimum width=7mm, minimum height=4mm, inner sep=0pt]
+    (k1) at ([xshift=3.5mm, yshift=-6mm]zd.south west) {};
+\node[note, anchor=west] at ([xshift=1mm]k1.east) {тасархай хүрээ, сум: цаашдын ажилд төлөвлөсөн};
 \end{tikzpicture}

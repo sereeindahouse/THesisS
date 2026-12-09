@@ -29,6 +29,22 @@
 \input{Figures/palette}   % зургийн өнгөний нэг палитр (2026.11.20)
 \usepackage{colortbl}
 \usepackage{enumitem}
+% \FloatBarrier: хүлээгдэж буй хүснэгт, зургийг энэ цэгээс өмнө гаргаж, дараагийн дэд хэсэг рүү хөвөхөөс сэргийлнэ
+% (2026.12.09). placeins сан энэ компьютерын MiKTeX-д суулгаагүй (суулгах гэж зогсож байсан) тул ижил санааг энд тодорхойлов.
+\makeatletter
+\providecommand\FloatBarrier{\par\begingroup\let\@elt\relax
+  \edef\@tempa{\@botlist\@deferlist\@dbldeferlist}%
+  \ifx\@tempa\@empty\else\clearpage\fi\endgroup}
+\makeatother
+
+% ---------------------------------------------------------------------
+%  Дэд хэсгийн дугаар (2026.12.09, 3-р шатны шалгалтын дараа): бичвэрт «3.6.1-р хэсэг», «4.3.2-р хэсэг»
+%  гэж заадаг боловч Thesis.cls дэд хэсэг (subsection, subsubsection)-ийн гарчигт дугаар хэвлэдэггүй байсан тул
+%  уншигч тэдгээрийг олох боломжгүй байв. Thesis.cls-ийг өөрчлөхгүйгээр энд дугаарыг нэмэв; гарчгийн
+%  жагсаалт (tocdepth 1) хэвээр. Буцаах бол доорх хоёр мөрийг устга.
+% ---------------------------------------------------------------------
+\titleformat{\subsection}[block]{\bfseries}{\thesubsection.}{0.5em}{}
+\titleformat{\subsubsection}[block]{\bfseries}{\thesubsubsection.}{0.5em}{}
 % Загвартай (Asura-lab/diplom) ижил tikz/pgfplots сангууд: диаграмм, график зурахад.
 \usetikzlibrary{positioning}
 \usetikzlibrary{arrows.meta}
@@ -150,6 +166,12 @@
 \input{Chapters/Bibliography}
 % \input{Chapters/Talarhal}   % ажлын төгсгөлд
 % \input{Chapters/appendix}   % хавсралт хэрэгтэй үед
+%---------  Хавсралт: зөвхөн бүтэн ноорогт (REV-30, хэрэглэгчийн 2026.12.09-ний шийдвэр)
+\iffull
+  \appendix
+  \titleformat{\chapter}[block]{\bfseries}{Хавсралт~\thechapter.}{0.5em}{}
+\fi
+\fullinput{Chapters/full/appendix_questions}   % Хавсралт A. Хөгжүүлэлтийн шалгалтын асуултууд
 
 %---------  Товчлол (A4, 2–4 хуудас; Монгол, англи) — урьдчилсан хамгаалалтын
 %           дараа бичнэ (гарын авлага х.9). Загварын файлуудыг тэр үед нэмнэ.
