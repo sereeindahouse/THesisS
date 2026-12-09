@@ -1,0 +1,12 @@
+{
+ "enabled": false,
+ "hosts": [],
+ "origins": [],
+ "voice": false,
+ "listen": false,
+ "teacher_media": false,
+ "dataset_tab": false,
+ "knowledge_panel": true,
+ "notice_version": "2026-12-09-draft",
+ "note_mn": "Чатыг нийтийн вэб сайт болгох профайл (chat_server.py, 2026-12-09; reports/Вэбсайт болгох судалгаа 2026-12-08.md 3.4). Анхдагчаар унтраалттай: enabled false үед 127.0.0.1 дээрх чат яг өмнөх шигээ ажиллана. Асаавал: hosts — nginx-ийн дамжуулах Host нэрс (жишээ нь сургуулийн дэд домэйн), origins — хуудасны https:// хаяг; POST хүсэлт Origin эсвэл Referer-ээр эдгээрийн нэгээс ирсэн байх ёстой. Түлхүүр солих хэсэг, /api/voice/gemini/configure, /clear, /api/dataset/*, /api/teacher-media/* нийтэд хэзээ ч нээгдэхгүй (404). voice — микрофон (2-р шат, 0-р хэсгийн 10–13-р шалгуурын дараа), listen — «Сонсох», teacher_media — багшийн зураг, dataset_tab — «Мэдээллийн сан» таб (сургуулийн зөвшөөрлийн дараа), knowledge_panel — мэдлэгийн мод. notice_version — хуудсан дээрх асуултын бүртгэлийн мэдэгдлийн хувилбар; бүртгэлийн мөр бүрт хадгалагдана. Сервер 127.0.0.1-д л холбогдоно, 0.0.0.0 болгохгүй."
+}

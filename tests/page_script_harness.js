@@ -1,0 +1,129 @@
+// web/app.js with a stub page (2026-12-09 review): no browser, server, network or model.
+// Usage: node tests/page_script_harness.js web/app.js <scenario>; prints «ok» or fails with an assertion.
+'use strict';
+const fs = require('node:fs');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+
+const source = fs.readFileSync(process.argv[2], 'utf8');
+const scenario = process.argv[3];
+// Hidden in web/index.html before the script runs.
+const HIDDEN = new Set(['logLine', 'piiWarn', 'updated', 'followupBar', 'micStop', 'capture', 'dataView', 'kData']);
+const elements = new Map(), handlers = new Map(), requests = [];
+
+function node(id) {
+  const item = {
+    id, value: '', textContent: '', innerHTML: '', className: '', placeholder: '', title: '', type: '',
+    hidden: HIDDEN.has(id), disabled: false, checked: false, open: false, children: [], dataset: {}, style: {},
+    scrollHeight: 0, playbackRate: 1,
+    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+    setAttribute() {}, removeAttribute() {}, focus() {}, scrollTo() {}, scrollIntoView() {}, showModal() {}, close() {},
+    pause() {}, load() {}, play() { return Promise.resolve(); }, remove() {},
+    append(...items) { item.children.push(...items); }, replaceChildren(...items) { item.children = items; },
+    closest() { return node(id + ':parent'); },
+    addEventListener(kind, handler) { handlers.set(id + ':' + kind, handler); },
+    requestSubmit() { handlers.get(id + ':submit')({ preventDefault() {} }); },
+  };
+  if (id && !elements.has(id)) elements.set(id, item);
+  return id ? elements.get(id) : item;
+}
+const $ = id => node(id);
+
+function reply(status, value) {
+  return { ok: status >= 200 && status < 300, status, json: async () => value };
+}
+const status = { voice: { tts_ready: true, gemini: { ready: true } }, content_updated: '2026-11-20',
+                 public: { enabled: false }, question_log: { enabled: false } };
+if (scenario === 'public') status.public = { enabled: true, key_box: false, voice: false, listen: false,
+                                             teacher_media: false, dataset_tab: false, knowledge_panel: true };
+if (scenario === 'log') status.question_log = { enabled: true, review_queue: false, delete_by: '2027-03-31' };
+
+const context = vm.createContext({
+  console, URL, URLSearchParams, Set, Map, Number, String, Error, Promise, Date, JSON, AbortController, Blob,
+  setTimeout: () => 0, clearTimeout() {},
+  document: { getElementById: $, createElement: () => node(null), querySelectorAll: () => [], querySelector: () => null,
+              addEventListener(kind, handler) { handlers.set('document:' + kind, handler); } },
+  window: { addEventListener() {}, matchMedia: () => ({ matches: true }), MediaRecorder: function () {} },
+  navigator: { mediaDevices: { getUserMedia() {} } },
+  location: { search: '' },
+  sessionStorage: { store: {}, getItem(key) { return this.store[key] ?? null; }, setItem(key, value) { this.store[key] = String(value); } },
+  CSS: { escape: value => value },
+  async fetch(path, options = {}) {
+    requests.push({ path, body: options.body ? JSON.parse(options.body) : null });
+    if (path === '/api/status') return reply(200, status);
+    if (path === '/api/knowledge') return reply(200, { tree: [], datasets: [{ kind: 'staff', title: 'Ажилтан', lines: [] }] });
+    if (path === '/api/voice/gemini/session') return reply(200, { ready: true, retry_after_seconds: 0, csrf_token: 't' });
+    if (path === '/api/route') return reply(200, { query: options.body && JSON.parse(options.body).query, answer: 'Хариулт.' });
+    return reply(404, { error: 'Ийм хуудас алга.' });
+  },
+});
+context.globalThis = context;
+vm.runInContext(source, context, { filename: 'web/app.js' });
+const run = code => vm.runInContext(code, context);
+const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve)); };
+const routeBodies = () => requests.filter(request => request.path === '/api/route').map(request => request.body);
+async function send(text) {
+  run('asking = false');
+  $('query').value = text;
+  handlers.get('form:submit')({ preventDefault() {} });
+  await settle();
+}
+
+(async () => {
+  await settle();
+  if (scenario === 'local') {
+    // Profile and log off: the page as before — no notice, no warning, no no_log, the key box and microphone there.
+    assert.equal($('logLine').hidden, true);
+    assert.equal($('piiWarn').hidden, true);
+    assert.equal($('keyBox').hidden, false);
+    assert.equal($('micStart').hidden, false);
+    await send('Утас 99112233 хэнийх вэ?');
+    assert.equal($('piiWarn').hidden, true);
+    assert.deepEqual(routeBodies().at(-1), { query: 'Утас 99112233 хэнийх вэ?' });
+    // The full data-set view is offered on the local page.
+    assert.ok($('kData').children.some(card => (card.children || []).some(child => child.textContent === 'Бүгдийг харах')));
+  } else if (scenario === 'public') {
+    assert.equal($('keyBox').hidden, true);
+    assert.equal($('micStart').hidden, true);
+    assert.equal($('updated').textContent, 'Мэдээллийг шинэчилсэн: 2026-11-20');
+    // /api/dataset/* is never public: no full-view button.
+    assert.ok(!$('kData').children.some(card => (card.children || []).some(child => child.textContent === 'Бүгдийг харах')));
+  } else if (scenario === 'log') {
+    assert.equal($('logLine').hidden, false);
+    for (const text of ['Сургалтын төлбөр 1 200 000 төгрөг үү?', '2400000₮ төлөх үү', '2025 2026 оны хичээлийн жил хэзээ эхлэх вэ',
+                        'төлбөр 350000 үү', '2026-12-09-нд нээлттэй юу', '2025-2026 оны элсэлт']) {
+      assert.equal(run('personalKinds')(text).join(), '', text);
+    }
+    for (const [text, kind] of [['Утас 9911 - 2233 руу', 'утасны дугаар'], ['Утас 99.11.22.33', 'утасны дугаар'],
+                                ['99112233 саяхан солигдсон', 'утасны дугаар'], ['bat@gmail руу бич', 'имэйл'],
+                                ['УБ99112233 регистр', 'регистрийн дугаар']]) {
+      assert.ok(run('personalKinds')(text).includes(kind), text);
+    }
+    // A warned question goes as typed when the visitor sends it again unchanged.
+    const before = routeBodies().length;
+    await send('Ресепшний утас 7011 1234 мөн үү');
+    assert.equal($('piiWarn').hidden, false);
+    assert.equal(routeBodies().length, before);
+    await send('Ресепшний утас 7011 1234 мөн үү');
+    assert.equal(routeBodies().at(-1).query, 'Ресепшний утас 7011 1234 мөн үү');
+    await send('Сургалтын төлбөр 1 200 000 төгрөг үү?');
+    assert.equal(routeBodies().at(-1).query, 'Сургалтын төлбөр 1 200 000 төгрөг үү?');
+    // «Хадгалуулахгүй» sends no_log: true.
+    handlers.get('noLog:click')();
+    await send('Номын сан хаана вэ?');
+    assert.equal(routeBodies().at(-1).no_log, true);
+  } else if (scenario === 'errors') {
+    const plainError = run('plainError');
+    assert.equal(plainError(429, { code: 'gemini_http_429', error: 'Дуу таних үйлчилгээ түр ачаалалтай байна.' }),
+                 'Дуу таних үйлчилгээ түр ачаалалтай байна.');
+    assert.equal(plainError(429, null), run('BUSY_MESSAGE'));
+    assert.equal(plainError(429, { code: 'daily_limit_reached', error: 'Өнөөдрийн хязгаар.' }), 'Өнөөдрийн хязгаар.');
+    assert.match(plainError(413, null), /30 секундээс/);
+    assert.match(plainError(502, null), /түр ажиллахгүй/);
+    await assert.rejects(run('readReply')(reply(429, { code: 'daily_limit_reached', error: 'Өнөөдрийн хязгаар.' })),
+                         error => error.code === 'daily_limit_reached' && error.message === 'Өнөөдрийн хязгаар.');
+  } else {
+    throw new Error('unknown scenario ' + scenario);
+  }
+  console.log('ok');
+})().catch(error => { console.error(error); process.exit(1); });

@@ -9,9 +9,17 @@ this one no longer needs are removed.
     .venv/Scripts/python.exe tools/build_chat_clone.py                 # -> ../../shmtk-assistant
     .venv/Scripts/python.exe tools/build_chat_clone.py --target D:/x   # another folder
     .venv/Scripts/python.exe tools/build_chat_clone.py --dry-run       # list, copy nothing
+    .venv/Scripts/python.exe tools/build_chat_clone.py --public        # -> ../../shmtk-assistant-public
 
 Nothing is sent anywhere. The speech-service key stays an encrypted file readable only by this Windows
 user; it is copied only when the copy has none (--no-key leaves it out).
+
+--public (2026-12-09, reports/Вэбсайт болгох судалгаа 2026-12-08.md 3.4-1, criterion 0.4): the copy for the
+school's web server, stage 1 (text only). Only an explicit list of files is copied; no key file, no teacher
+pictures, no development-only extra file. config/public-site.json is written switched on with voice, listening,
+teacher pictures and the data tab off and the host/origin lists empty for the school to fill. Every module that
+can call outside the server is listed in outbound-modules.json. If a forbidden file is planned or already sits
+in the target folder, the build stops with an error and a non-zero exit.
 """
 import argparse
 import ast
@@ -40,6 +48,36 @@ TREES = ('models/multilingual-e5-small', 'runtime/quality-media-20261021/teacher
 KEY_FILE = 'runtime/gemini-credentials.dpapi'
 KEY_PATTERN = '*-credentials.dpapi'     # every saved service key (Windows-protected), never a .previous one
 MANIFEST = '.build-files.json'
+# 2026-12-09 (website report 3.4-1, 3.4-8): the page script moved out of index.html, the public-site switch and
+# the daily voice limits. New files, so a source without them still builds; copied when present.
+# tools/question_log_report.py (2026-12-09, question log report 3.6, 3.7): the counts and the daily --purge job
+# must run where the log lives.
+NEW_FILES = ('web/app.js', 'tools/question_log_report.py')
+NEW_CONFIG = ('public-site.json', 'voice-limits.json')
+
+# 2026-12-09, public profile (website report 3.4-1, criterion 0.4). The optional files a public copy may hold;
+# every other optional file is development-only and is forbidden there, with its module.
+PUBLIC_OPTIONAL_FILES = ('data/stt-model-choice.json', 'requirements.txt', 'requirements-modeltools.txt',
+                         'runtime/website-sections.json')
+PRIVATE_FILES = tuple(name for name in OPTIONAL_FILES if name not in PUBLIC_OPTIONAL_FILES)
+PRIVATE_MODULES = frozenset(name[:-3] for name in PRIVATE_FILES if name.endswith('.py') and '/' not in name)
+TEACHER_MEDIA_TREE = 'runtime/quality-media-20261021/teacher-media'
+# Teacher pictures (3.4-7) and the development machine's question log (question report 3.6) never go public.
+PRIVATE_PREFIXES = (TEACHER_MEDIA_TREE + '/', 'runtime/question-log/')
+KEY_MARK = '-credentials.dpapi'          # also catches «.previous» copies of a key
+PUBLIC_TARGET_NAME = 'shmtk-assistant-public'
+PUBLIC_SITE_DEFAULTS = {'enabled': False, 'hosts': [], 'origins': [], 'voice': False, 'listen': False,
+                        'teacher_media': False, 'dataset_tab': False, 'knowledge_panel': True,
+                        'notice_version': '2026-12-09-draft'}
+# Stage 1 is text only: these stay off whatever the development settings say; the school fills hosts/origins.
+PUBLIC_SITE_FORCED = {'enabled': True, 'hosts': [], 'origins': [], 'voice': False, 'listen': False,
+                      'teacher_media': False, 'dataset_tab': False}
+VOICE_LIMITS_DEFAULTS = {'enabled': False, 'stt_per_day': 0, 'tts_per_day': 0}
+QUESTION_LOG_FORCED = {'enabled': False, 'review_queue': False, 'count_opt_outs': False, 'delete_by': None}
+# Libraries that open a connection to another computer (website report 3.4-1: «grep urllib.request ...»).
+OUTBOUND_MODULES = ('urllib.request', 'http.client', 'websockets', 'edge_tts', 'requests', 'socket', 'httpx',
+                    'aiohttp', 'urllib3', 'smtplib')
+OUTBOUND_FILE = 'outbound-modules.json'
 # Development notes kept beside the settings; no code reads them (a referral rule's own `note_mn` is
 # shown to the visitor and stays).
 NOTE_KEYS = frozenset({'note', 'purpose_mn', 'latin_note_mn', 'reviewed_note_mn', 'note_mn_rule'})
@@ -95,6 +133,38 @@ README = '''# ШМТК-ийн ухаалаг туслах — чат
 Ажилтны гар утасны дугаарыг систем харуулдаггүй (`privacy_filter.py`); сургуулийн имэйлийг л өгнө.
 '''
 
+# 2026-12-09 (website report 3.4-1, 3.3): what the school reads first in the public copy.
+README_PUBLIC = '''# ШМТК-ийн ухаалаг туслах — вэб сайтад тавих хуулбар (1-р шат: зөвхөн бичгээр)
+
+Энэ хавтас бол сургуулийн вэб серверт тавих хуулбар. 1-р шатанд зочин зөвхөн бичгээр асууна.
+Микрофон, «Сонсох», багшийн зураг, «Мэдээллийн сан» хэсэг унтраалттай.
+
+## Нийтлэхээс өмнө сургууль бөглөнө
+
+- `config/public-site.json` — `hosts`: сайтын нэр (жишээ нь `assistant.nmct.edu.mn`); `origins`: сайтын
+  бүтэн хаяг (`https://…`). Одоо хоёулаа хоосон.
+- Сервер зөвхөн энэ компьютерийн дотор (127.0.0.1) ажиллана. Гаднаас хандахдаа HTTPS-тэй урд талын
+  сервер (nginx) дамжуулна.
+
+## Асаах
+
+`python -X utf8 chat_server.py --port {port}`
+
+## Энэ хавтсанд юу байхгүй вэ
+
+- Ямар ч түлхүүрийн файл (`*-credentials.dpapi`).
+- Багшийн зураг, хөгжүүлэлтийн нэмэлт файл, хөгжүүлэгчийн компьютер дээрх асуултын бүртгэл.
+
+Эдгээрийн аль нэг нь хавтсанд байвал хуулбар хийх үед алдаа өгч зогсоно.
+
+## Гадагш холбогдож чадах код
+
+Интернэт рүү холбогдож чадах сан ашигладаг файл бүрийг `outbound-modules.json`-д мөрийн дугаартай нь
+жагсаасан. 1-р шатанд дуу унтраалттай. Аль нь бодитоор ажилладгийг сургууль шалгаж, мэдэгдэлд бичнэ.
+
+{outbound}
+'''
+
 
 def local_modules(entry=ENTRY, root=ROOT, excluded=EXCLUDED_MODULES):
     """{module name: path} for the project modules ``entry`` imports, directly or through others."""
@@ -131,6 +201,62 @@ def without_notes(value, parent=None):
     return value
 
 
+def settings_bytes(value):
+    return (json.dumps(without_notes(value), ensure_ascii=False, indent=2) + '\n').encode('utf-8')
+
+
+def read_settings(path, defaults):
+    return json.loads(path.read_text(encoding='utf-8-sig')) if path.is_file() else dict(defaults)
+
+
+def private_paths(paths):
+    """The paths (relative, /-separated) a public copy must not hold (website report 3.4-1, 2026-12-09)."""
+    found = []
+    for relative in paths:
+        name = relative.rsplit('/', 1)[-1]
+        # A compiled copy (__pycache__/<module>.cpython-311.pyc) is the same module.
+        if (relative in PRIVATE_FILES or relative.startswith(PRIVATE_PREFIXES) or KEY_MARK in name
+                or (name.split('.', 1)[0] in PRIVATE_MODULES and name.endswith(('.py', '.pyc')))):
+            found.append(relative)
+    return sorted(found)
+
+
+def files_in(folder):
+    folder = Path(folder)
+    return [path.relative_to(folder).as_posix() for path in folder.rglob('*') if path.is_file()] if folder.is_dir() else []
+
+
+def outbound_calls(items):
+    """{file: [{line, module}]} for every copied module that imports a library able to reach another computer.
+
+    2026-12-09 (website report 3.4-1): listed so the school sees every outbound flow; read from the import
+    statements (and «urllib.request.…» / «http.client.…» after a bare «import urllib»), not from comments."""
+    def outbound(name):
+        return next((module for module in OUTBOUND_MODULES if name == module or name.startswith(module + '.')), None)
+    flows = {}
+    for relative, source in sorted(items.items()):
+        if not relative.endswith('.py'):
+            continue
+        text = source.decode('utf-8') if isinstance(source, bytes) else Path(source).read_text(encoding='utf-8-sig')
+        hits = set()
+        for node in ast.walk(ast.parse(text)):
+            names = []
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+                names = [node.module] + [node.module + '.' + alias.name for alias in node.names]
+            elif (isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
+                    and node.value.id in ('urllib', 'http')):
+                names = [node.value.id + '.' + node.attr]
+            for name in names:
+                module = outbound(name)
+                if module:
+                    hits.add((node.lineno, module))
+        if hits:
+            flows[relative] = [dict(line=line, module=module) for line, module in sorted(hits)]
+    return flows
+
+
 def sha256(path):
     digest = hashlib.sha256()
     with open(path, 'rb') as handle:
@@ -148,12 +274,37 @@ def same_file(source, target):
     return sha256(source) == sha256(target)
 
 
-def plan(root=ROOT, *, with_model=True):
-    """[(path in the copy, source path or bytes)] — everything the copy holds."""
+def e5_cache_file(root):
+    """runtime/website-e5-<key>.npz for the website copy being built, when this machine has it; otherwise None.
+
+    The key is website_retrieval.WebsiteRetriever._dense's: sha256(corpus_id + E5 revision). The corpus is read
+    without the model. A different day's validity dates can change the corpus, and with it the key."""
+    try:
+        from chat_server import content_databases
+        from website_retrieval import WebsiteRetriever
+        _, website, _ = content_databases(root)
+        retriever = WebsiteRetriever(root=root, database=website, use_dense=False)
+        corpus = retriever.status().get('corpus_id')
+        catalog = json.loads((Path(root) / 'config/model-catalog/intfloat--multilingual-e5-small.json')
+                             .read_text(encoding='utf-8-sig'))
+        if not corpus:
+            return None
+        key = hashlib.sha256((corpus + str(catalog['revision'])).encode()).hexdigest()
+    except Exception:
+        return None
+    relative = 'runtime/website-e5-' + key + '.npz'
+    return relative if (Path(root) / relative).is_file() else None
+
+
+def plan(root=ROOT, *, with_model=True, public=False):
+    """[(path in the copy, source path or bytes)] — everything the copy holds.
+
+    public: the explicit list for the school's web server (website report 3.4-1, 2026-12-09)."""
     from chat_server import content_databases
     from reception_tables import CONFIG_PATH as RECEPTION_CONFIG
     items = {}
-    for name, path in sorted(local_modules(root=root).items()):
+    excluded = EXCLUDED_MODULES | PRIVATE_MODULES if public else EXCLUDED_MODULES
+    for name, path in sorted(local_modules(root=root, excluded=excluded).items()):
         relative = path.relative_to(root).as_posix()
         items[relative] = path
         package = path.parent
@@ -163,11 +314,34 @@ def plan(root=ROOT, *, with_model=True):
                 items[init.relative_to(root).as_posix()] = init
             package = package.parent
     items['web/index.html'] = root / 'web/index.html'
+    for name in NEW_FILES:
+        if (root / name).is_file():
+            items[name] = root / name
     for name in CONFIG:
         path = root / 'config' / name
-        text = json.dumps(without_notes(json.loads(path.read_text(encoding='utf-8-sig'))), ensure_ascii=False, indent=2)
-        items['config/' + name] = (text + '\n').encode('utf-8')
-    for name in OPTIONAL_FILES:
+        items['config/' + name] = settings_bytes(json.loads(path.read_text(encoding='utf-8-sig')))
+    if public:
+        # Always written, even without a source file: the public server must start in the public profile.
+        site = read_settings(root / 'config/public-site.json', PUBLIC_SITE_DEFAULTS)
+        items['config/public-site.json'] = settings_bytes({**PUBLIC_SITE_DEFAULTS, **site, **PUBLIC_SITE_FORCED})
+        items['config/voice-limits.json'] = settings_bytes(read_settings(root / 'config/voice-limits.json',
+                                                                         VOICE_LIMITS_DEFAULTS))
+        # 2026-12-09 (question log report 3.6, 3.11): the school's copy stores nothing until the school itself
+        # switches the log on — a developer's local test settings (log, B2 queue, opt-out counts, delete_by) never
+        # travel with it.
+        log = read_settings(root / 'config/question-log.json', {})
+        items['config/question-log.json'] = settings_bytes({**log, **QUESTION_LOG_FORCED})
+        # 2026-12-09 (website report 3.3 H): the web server's release folder is read-only, so the semantic search
+        # cannot write its cache there; the current one goes with the copy.
+        cache = e5_cache_file(root)
+        if cache is not None:
+            items[cache] = root / cache
+    else:
+        for name in NEW_CONFIG:
+            path = root / 'config' / name
+            if path.is_file():
+                items['config/' + name] = settings_bytes(json.loads(path.read_text(encoding='utf-8-sig')))
+    for name in PUBLIC_OPTIONAL_FILES if public else OPTIONAL_FILES:
         if (root / name).is_file():
             items[name] = root / name
     # School-supplied documents that stored answers cite (school_documents.py): the register, pointed at the copy's
@@ -190,7 +364,7 @@ def plan(root=ROOT, *, with_model=True):
             if path.is_file():
                 items[path.relative_to(root).as_posix()] = path
     for tree in TREES:
-        if tree.startswith('models/') and not with_model:
+        if (tree.startswith('models/') and not with_model) or (public and tree == TEACHER_MEDIA_TREE):
             continue
         for path in sorted((root / tree).rglob('*')):
             if path.is_file():
@@ -198,16 +372,53 @@ def plan(root=ROOT, *, with_model=True):
     return items
 
 
-def build(target, *, root=ROOT, with_model=True, with_key=True, port=8780, dry_run=False, python=None):
+def stop_if_private(paths, where):
+    bad = private_paths(paths)
+    if bad:
+        shown = '\n  '.join(bad[:20]) + (f'\n  … {len(bad) - 20} more' if len(bad) > 20 else '')
+        raise SystemExit(f'Public build stopped: {where} holds files a public copy must not have '
+                         f'(keys, teacher pictures, development-only files, question log):\n  {shown}\n'
+                         'Remove them, or build into a new empty folder.')
+
+
+def build(target, *, root=ROOT, with_model=True, with_key=True, port=8780, dry_run=False, python=None,
+          public=False):
     target = Path(target).resolve()
+    root = Path(root).resolve()
     if target == root or root.is_relative_to(target) or target.is_relative_to(root):
         raise SystemExit('The copy must live outside the project folder.')
-    items = plan(root, with_model=with_model)
+    items = plan(root, with_model=with_model, public=public)
+    outbound = {}
+    if public:
+        # 2026-12-09 (website report 3.4-1): no key ever, and no path of this computer in the launcher.
+        with_key = False
+        python = python or 'python'
+        outbound = outbound_calls(items)
+        items[OUTBOUND_FILE] = (json.dumps(dict(
+            note_mn='Интернэт рүү холбогдож чадах сан ашигладаг файл ба мөр. Аль нь бодитоор ажилладгийг '
+                    'сургууль шалгаж, мэдэгдэлд бичнэ (1-р шатанд дуу унтраалттай).',
+            modules=outbound), ensure_ascii=False, indent=2) + '\n').encode('utf-8')
     python = python or next((str(path) for path in (root / '.venv-modeltools/Scripts/python.exe',
                                                     root / '.venv/Scripts/python.exe') if path.is_file()), 'python')
     # CRLF so cmd.exe reads the launcher; UTF-8 text is shown through «chcp 65001».
     items['start.cmd'] = START_CMD.format(python=python.replace('/', '\\'), port=port).replace('\n', '\r\n').encode('utf-8')
-    items['README.md'] = README.format(port=port).encode('utf-8')
+    if public:
+        listed = '\n'.join(f'- `{name}`: ' + ', '.join(sorted({hit["module"] for hit in hits}))
+                           for name, hits in outbound.items()) or '- (байхгүй)'
+        items['README.md'] = README_PUBLIC.format(port=port, outbound=listed).encode('utf-8')
+    else:
+        items['README.md'] = README.format(port=port).encode('utf-8')
+    manifest = target / MANIFEST
+    try:
+        previous = json.loads(manifest.read_text(encoding='utf-8')) if manifest.is_file() else []
+    except ValueError:
+        previous = []
+    if public:
+        # Checked before anything is written: the plan itself, then what would stay in the folder (an earlier
+        # build's leftovers this one removes do not count; a key or a compiled module left there does).
+        stop_if_private(items, 'the build plan')
+        leaving = set(previous) - set(items)
+        stop_if_private([name for name in files_in(target) if name not in leaving], str(target))
     copied, kept = [], 0
     for relative, source in items.items():
         destination = target / relative
@@ -242,11 +453,6 @@ def build(target, *, root=ROOT, with_model=True, with_key=True, port=8780, dry_r
     # it» (code review 11/25).
     removed, kept_files = [], []
     protected = () if with_model else tuple(tree + '/' for tree in TREES if tree.startswith('models/'))
-    manifest = target / MANIFEST
-    try:
-        previous = json.loads(manifest.read_text(encoding='utf-8')) if manifest.is_file() else []
-    except ValueError:
-        previous = []
     for relative in previous:
         if protected and relative.startswith(protected):
             kept_files.append(relative)
@@ -259,20 +465,27 @@ def build(target, *, root=ROOT, with_model=True, with_key=True, port=8780, dry_r
     if not dry_run:
         target.mkdir(parents=True, exist_ok=True)
         manifest.write_text(json.dumps(sorted(set(items) | set(kept_files)), ensure_ascii=False, indent=0), encoding='utf-8')
+        if public:
+            stop_if_private(files_in(target), str(target))      # the folder as it is now, after the copy
     return dict(target=str(target), files=len(items), copied=copied, kept=kept, removed=removed,
-                key_copied=key_copied, python=python,
+                key_copied=key_copied, python=python, public=public, outbound=sorted(outbound),
                 megabytes=round(sum(len(source) if isinstance(source, bytes) else source.stat().st_size
                                     for source in items.values()) / 1e6, 1))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('--target', type=Path, default=ROOT.parent.parent / 'shmtk-assistant')
+    parser.add_argument('--target', type=Path, default=None,
+                        help=f'default ../../shmtk-assistant (with --public ../../{PUBLIC_TARGET_NAME})')
     parser.add_argument('--port', type=int, default=8780)
     parser.add_argument('--skip-model', action='store_true', help='leave the retrieval model out (keyword search only)')
     parser.add_argument('--no-key', action='store_true', help='do not copy the encrypted speech-service key')
     parser.add_argument('--dry-run', action='store_true')
+    parser.add_argument('--public', action='store_true',
+                        help='the web-server copy, stage 1 text only: explicit file list, no keys, fails on private files')
     args = parser.parse_args()
+    if args.target is None:
+        args.target = ROOT.parent.parent / (PUBLIC_TARGET_NAME if args.public else 'shmtk-assistant')
     sys.stdout.reconfigure(encoding='utf-8')
     if not args.dry_run:
         # The page sections belong to one website release: cut them from the release that is copied now.
@@ -283,8 +496,9 @@ def main():
         except Exception as error:      # the copy still answers, only without whole-section answers
             print('page sections were not cut:', type(error).__name__, error)
     report = build(args.target, with_model=not args.skip_model, with_key=not args.no_key, port=args.port,
-                   dry_run=args.dry_run)
-    print(('Would build' if args.dry_run else 'Built') + f" {report['target']}: {report['files']} files, "
+                   dry_run=args.dry_run, public=args.public)
+    print(('Would build' if args.dry_run else 'Built') + (' public copy' if args.public else '')
+          + f" {report['target']}: {report['files']} files, "
           f"{report['megabytes']} MB; copied {len(report['copied'])}, unchanged {report['kept']}, "
           f"removed {len(report['removed'])}; key copied: {report['key_copied']}")
     for name in report['copied'][:60]:
@@ -293,6 +507,10 @@ def main():
         print('  …', len(report['copied']) - 60, 'more')
     for name in report['removed']:
         print('  -', name)
+    if args.public:
+        print(f"modules that can call outside the server ({OUTBOUND_FILE}): {len(report['outbound'])}")
+        for name in report['outbound']:
+            print('  ->', name)
 
 
 if __name__ == '__main__':

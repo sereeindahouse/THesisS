@@ -11,7 +11,9 @@ import json
 import re
 import secrets
 import sqlite3
+import sys
 import time
+import traceback
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -39,6 +41,8 @@ ROOT = Path(__file__).resolve().parent
 PORT = 8780
 MAX_BODY = 8192
 PAGE = 'web/index.html'
+# 2026-12-09 (website report 3.4-8): the page script lives in its own file so the CSP can drop 'unsafe-inline'.
+SCRIPT = 'web/app.js'
 POST_PATHS = frozenset({'/api/route', '/api/conversation/reset', '/api/voice/transcribe', '/api/voice/speak',
                         '/api/voice/reset', '/api/voice/gemini/configure', '/api/voice/gemini/clear'})
 
@@ -49,6 +53,105 @@ def _content_length(headers):
     if len(lengths) != 1 or not re.fullmatch(r'[0-9]{1,10}', lengths[0]):
         return None
     return int(lengths[0])
+
+
+# 2026-12-09 (website report 3.4-2, 3.4-5, 3.4-6, 3.4-7): the public profile, off unless config/public-site.json
+# enables it. Off: the local chat exactly as before. On: named hosts and origins only, and only the routes a visitor needs.
+PUBLIC_CONFIG = 'config/public-site.json'
+PUBLIC_FLAGS = ('voice', 'listen', 'teacher_media', 'dataset_tab', 'knowledge_panel')
+PUBLIC_DEFAULTS = dict(enabled=False, hosts=[], origins=[], voice=False, listen=False, teacher_media=False,
+                       dataset_tab=False, knowledge_panel=True, notice_version=None)
+HOST_NAME = re.compile(r'[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::[0-9]{1,5})?')
+ORIGIN_NAME = re.compile(r'https?://[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::[0-9]{1,5})?')
+
+
+def load_public_site(root, override=None):
+    """The public profile's settings; a damaged file stops the server instead of opening it wider (fail closed)."""
+    settings = dict(PUBLIC_DEFAULTS)
+    if override is not None:
+        settings.update(override)
+    else:
+        file = Path(root) / PUBLIC_CONFIG
+        if file.is_file():
+            settings.update(json.loads(file.read_text(encoding='utf-8-sig')))
+    if not all(isinstance(settings.get(key), bool) for key in ('enabled',) + PUBLIC_FLAGS):
+        raise ValueError('public-site.json: enabled, voice, listen, teacher_media, dataset_tab, knowledge_panel are true/false.')
+    hosts, origins = settings.get('hosts'), settings.get('origins')
+    if not isinstance(hosts, list) or not all(isinstance(host, str) and HOST_NAME.fullmatch(host.lower()) for host in hosts):
+        raise ValueError('public-site.json: hosts is a list of host names (optionally with :port).')
+    if not isinstance(origins, list) or not all(isinstance(origin, str) and ORIGIN_NAME.fullmatch(origin.lower().rstrip('/'))
+                                                for origin in origins):
+        raise ValueError('public-site.json: origins is a list like "https://name.example".')
+    notice = settings.get('notice_version')
+    if notice is not None and (not isinstance(notice, str) or not 0 < len(notice) <= 64):
+        raise ValueError('public-site.json: notice_version is a short text or null.')
+    return dict(enabled=settings['enabled'], hosts=frozenset(host.lower() for host in hosts),
+                origins=frozenset(origin.lower().rstrip('/') for origin in origins), notice_version=notice,
+                **{key: settings[key] for key in PUBLIC_FLAGS})
+
+
+def public_allows(method, path, public):
+    """The public route policy (shared contract, 2026-12-09): key setup, data sets and teacher pictures never;
+    the microphone, «Сонсох» and the knowledge panel only when the profile switches them on."""
+    if method == 'GET':
+        if path in {'/', '/app.js', '/api/status'}:
+            return True
+        if path == '/api/knowledge':
+            return public['knowledge_panel']
+        if path == '/api/voice/gemini/session':
+            return public['voice']
+        if re.fullmatch(r'/api/voice/audio/[A-Za-z0-9_-]{1,64}', path):
+            return public['listen']             # the spoken reply «Сонсох» plays
+        return False
+    if path in {'/api/route', '/api/conversation/reset'}:
+        return True
+    if path == '/api/voice/transcribe':
+        return public['voice']
+    if path == '/api/voice/speak':
+        return public['listen']
+    if path == '/api/voice/reset':
+        return public['voice'] or public['listen']   # the page drops its own recordings and spoken replies
+    return False
+
+
+def outbound_text_on(root):
+    """2026-12-09 (question log report 3.7 «Гадагш урсгал»): whether the optional local module the route imports below
+    is present and switched on; 3.7 keeps the question log off while it is. Read from its own config, not by building
+    it, so no key is loaded; when it cannot be told, it counts as on and the log stays off (fail closed)."""
+    try:
+        import question_understanding
+    except ImportError:
+        return False                    # not in this copy (the public build never has it)
+    except Exception:
+        return True
+    try:
+        config = json.loads((Path(root) / question_understanding.CONFIG_PATH).read_text(encoding='utf-8-sig'))
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError, AttributeError, TypeError):
+        return True
+    return not isinstance(config, dict) or config.get('enabled') is not False
+
+
+def _date_only(value):
+    """«2026-11-20T…» -> «2026-11-20»; anything else -> None."""
+    match = re.match(r'(\d{4}-\d{2}-\d{2})', value) if isinstance(value, str) else None
+    return match.group(1) if match else None
+
+
+class ChatHTTPServer(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        """2026-12-09 (question log report 3.11 step 3, website report 3.5): the standard handler prints the
+        visitor's IP address and port with the traceback; «IP хадгалахгүй» must hold for this log too. One short
+        line: the error's kind and where it happened, without the address and without the error text (it may quote
+        the visitor's words)."""
+        kind, _, trace = sys.exc_info()
+        frames = traceback.extract_tb(trace) if trace is not None else []
+        where = f' at {Path(frames[-1].filename).name}:{frames[-1].lineno}' if frames else ''
+        try:
+            sys.stderr.write(f'chat_server: a request failed ({kind.__name__ if kind else "error"}{where})\n')
+        except (OSError, ValueError):
+            pass
 
 
 def content_databases(root):
@@ -67,9 +170,12 @@ def content_databases(root):
     return root / 'runtime/content.db', root / 'CORE/database/website.db', None
 
 
-def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service=None, teacher_service=None):
-    """Bind loopback only; the content databases are opened read-only for each request."""
+def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service=None, teacher_service=None,
+                public_site=None, question_log_service=None):
+    """Bind loopback only, also with the public profile (website report 3.4-14: a proxy in front, never 0.0.0.0);
+    the content databases are opened read-only for each request."""
     root = Path(project_root or ROOT).resolve()
+    public = load_public_site(root, public_site)
     database, website_database, release_token = content_databases(root)
     voice = voice_service if voice_service is not None else VoiceRuntime(root)
     content_policy = ContentUsePolicy(root)
@@ -89,10 +195,33 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
     except Exception:
         knowledge, knowledge_payload = None, dict(tree=[], datasets=[])
     # Visitors' questions without who asked them (question_log.py); off unless config/question-log.json enables it.
-    try:
-        question_log = QuestionLog.from_config(root)
-    except (OSError, ValueError):
-        question_log = QuestionLog(root / 'runtime/question-log/questions.sqlite3', enabled=False)
+    if question_log_service is not None:
+        question_log = question_log_service
+    else:
+        try:
+            # 3.7: from_config refuses (ValueError) to switch the log on while that module is on.
+            question_log = QuestionLog.from_config(root, outbound_text=outbound_text_on(root))
+        except (OSError, ValueError):
+            question_log = QuestionLog(root / 'runtime/question-log/questions.sqlite3', enabled=False)
+
+    def question_log_state():
+        """What the page needs for its notice line (question log report 3.5 (a)); nothing when the log is off."""
+        # 2026-12-09: after delete_by the log stays enabled (so purge runs) but records nothing; the page must not
+        # go on saying questions are counted.
+        if not getattr(question_log, 'recording', getattr(question_log, 'enabled', False)):
+            return {'enabled': False}
+        delete_by = getattr(question_log, 'delete_by', None)
+        review = getattr(question_log, 'review_queue', False) is True
+        return {'enabled': True, 'review_queue': review,
+                'review_days': getattr(question_log, 'review_days', None) if review else None,
+                'delete_by': delete_by.isoformat() if hasattr(delete_by, 'isoformat') else None,
+                'notice_version': public['notice_version']}
+
+    def public_state():
+        """The small block the page reads to hide what the public profile does not offer."""
+        if not public['enabled']:
+            return {'enabled': False}
+        return dict(enabled=True, key_box=False, **{key: public[key] for key in PUBLIC_FLAGS})
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = 'HTTP/1.1'
@@ -108,10 +237,13 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             self.send_header('Content-Length', str(len(body)))
             self.send_header('Cache-Control', 'no-store')
             self.send_header('X-Content-Type-Options', 'nosniff')
-            self.send_header('Referrer-Policy', 'no-referrer')
+            # Public profile (website report 3.4-6): the page's own requests carry a Referer, the check's fallback when
+            # a request has no Origin; links to other sites still get none.
+            self.send_header('Referrer-Policy', 'same-origin' if public['enabled'] else 'no-referrer')
             self.send_header('Cross-Origin-Resource-Policy', 'same-origin')
+            # 2026-12-09 (website report 3.4-8): no inline script any more (web/app.js), so script-src is 'self' only.
             self.send_header('Content-Security-Policy',
-                             "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+                             "default-src 'self'; script-src 'self'; "
                              "style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; "
                              "media-src 'self' blob:; object-src 'none'; frame-ancestors 'none'")
             self.end_headers()
@@ -142,15 +274,31 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             self.send_json(code, {'error': message})
 
         def local_request(self, *, navigation=False):
-            """Only this machine's own page may call the server."""
+            """Only this machine's own page may call the server (public profile: also the named site's page)."""
             port_number = self.server.server_address[1]
             origins = {f'http://127.0.0.1:{port_number}', f'http://localhost:{port_number}'}
-            if self.headers.get('Host') not in {origin[len('http://'):] for origin in origins}:
+            hosts = {origin[len('http://'):] for origin in origins}
+            if not public['enabled']:
+                if self.headers.get('Host') not in hosts:
+                    return False
+                if self.headers.get('Sec-Fetch-Site') == 'cross-site' and not navigation:
+                    return False
+                origin = self.headers.get('Origin')
+                return not origin or origin in origins
+            # 2026-12-09, public profile (website report 3.4-5, 3.4-6): the Host allow-list keeps DNS rebinding out;
+            # a POST must show where it came from: its Origin, or its Referer when a browser sent no Origin.
+            if (self.headers.get('Host') or '').lower() not in hosts | public['hosts']:
                 return False
             if self.headers.get('Sec-Fetch-Site') == 'cross-site' and not navigation:
                 return False
+            allowed = origins | public['origins']
             origin = self.headers.get('Origin')
-            return not origin or origin in origins
+            if origin is not None:
+                return origin.lower().rstrip('/') in allowed
+            if self.command != 'POST':
+                return True
+            referer = urlsplit(self.headers.get('Referer') or '')
+            return bool(referer.scheme and referer.netloc) and f'{referer.scheme}://{referer.netloc}'.lower() in allowed
 
         def latin_reading(self, query):
             """The Cyrillic reading of a question typed in Latin letters, or None (switch: planner config
@@ -237,6 +385,13 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                           and self.headers.get('Sec-Fetch-Dest') == 'document')
             if not self.local_request(navigation=navigation):
                 return self.error(403, 'Зөвхөн энэ компьютерын хуудаснаас нээнэ.')
+            if public['enabled'] and not public_allows('GET', path, public):
+                return self.error(404, 'Ийм хуудас алга.')
+            if path == '/app.js':
+                file = (root / SCRIPT).resolve()
+                if not file.is_relative_to(root) or not file.is_file():
+                    return self.error(404, 'Хуудасны скрипт олдсонгүй.')
+                return self.send_data(200, file.read_bytes(), 'application/javascript; charset=utf-8')
             if page:
                 file = (root / PAGE).resolve()
                 if not file.is_relative_to(root) or not file.is_file():
@@ -253,11 +408,23 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                         counts = store.counts()
                 except (OSError, sqlite3.Error, ValueError, KeyError):
                     pass
+                if public['enabled']:
+                    # The public page learns only whether speech works, never the key setup (website report 3.4-2).
+                    voice_state = dict(active_stt_provider='gemini', model='gemini-3.5-transcribe',
+                                       stt_ready=bool(public['voice'] and cloud.get('ready')),
+                                       tts_ready=bool(public['listen'] and voice_state.get('tts_ready')),
+                                       gemini=dict(ready=bool(public['voice'] and cloud.get('ready')),
+                                                   retry_after_seconds=cloud.get('retry_after_seconds', 0)
+                                                   if public['voice'] else 0))
                 reception = getattr(rag, 'reception', None)
+                retrieval = rag.status().get('retrieval', {})
                 return self.send_json(200, {
                     'service': 'nmct-assistant-chat', 'voice': voice_state, 'content': {'counts': counts},
                     'reception_tables': bool(getattr(reception, 'enabled', False) and getattr(reception, 'tables', None)),
-                    'retrieval': rag.status().get('retrieval', {}), 'generated': False, 'llm_calls': 0})
+                    'retrieval': retrieval, 'generated': False, 'llm_calls': 0,
+                    # 2026-12-09 (website report 3.4-12): «Мэдээллийг шинэчилсэн: <огноо>» — when the website copy was taken.
+                    'content_updated': _date_only(retrieval.get('retrieved_at') if isinstance(retrieval, dict) else None),
+                    'public': public_state(), 'question_log': question_log_state()})
             if path == '/api/knowledge':
                 return self.send_json(200, knowledge_payload)
             if path.startswith('/api/dataset/'):
@@ -267,6 +434,12 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                     return self.error(404, 'Ийм мэдээллийн сан алга.')
                 return self.send_json(200, made)
             if path == '/api/voice/gemini/session':
+                if public['enabled']:
+                    # Website report 3.4-3: readiness and the token only, no key configuration.
+                    cloud = voice.gemini.status()
+                    return self.send_json(200, dict(ready=bool(cloud.get('ready')),
+                                                    retry_after_seconds=cloud.get('retry_after_seconds', 0),
+                                                    csrf_token=gemini_token))
                 return self.send_json(200, dict(**voice.gemini.status(), csrf_token=gemini_token))
             if path.startswith('/api/teacher-media/'):
                 try:
@@ -321,8 +494,12 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
 
         def answer_question(self, body):
             """One visitor question -> one reply: every part goes through the guarded route on its own."""
-            if set(body) - {'query', 'clarification_id', 'transcription_id', 'context_query'}:
+            if set(body) - {'query', 'clarification_id', 'transcription_id', 'context_query', 'no_log'}:
                 raise ValueError('Зөвшөөрөөгүй талбар байна.')
+            # 2026-12-09 (question log report 3.5 (a), 3.11): «Хадгалуулахгүй» — this question is not logged at all.
+            no_log = body.get('no_log', False)
+            if not isinstance(no_log, bool):
+                raise ValueError('no_log нь true эсвэл false байна.')
             query = body.get('query')
             if not isinstance(query, str) or not query.strip() or len(query) > 1000:
                 raise ValueError('Асуулт 1–1000 тэмдэгттэй байна.')
@@ -455,9 +632,13 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                     result['knowledge'] = knowledge.place(result, conversation['resolved_query'])
                 except Exception:
                     pass
-            question_log.record(raw_query, result, seconds=time.perf_counter() - asked_started,
-                                input_kind={'raw_stt': 'voice', 'edited_stt': 'edited_voice'}.get(input_lineage['kind'], 'typed'),
-                                follow_up=bool(context_query), release=result.get('package_id'))
+            try:
+                question_log.record(raw_query, result, seconds=time.perf_counter() - asked_started,
+                                    input_kind={'raw_stt': 'voice', 'edited_stt': 'edited_voice'}.get(input_lineage['kind'], 'typed'),
+                                    follow_up=bool(context_query), release=result.get('package_id'),
+                                    no_log=no_log, notice_version=public['notice_version'])
+            except TypeError:
+                pass    # a log without the no_log switch records nothing rather than ignore a visitor's «Хадгалуулахгүй»
             return result
 
         def speak(self, body):
@@ -496,7 +677,7 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             if not self.local_request():
                 return self.error(403, 'Зөвхөн энэ компьютерын хуудаснаас дуудна.')
             path = unquote(urlsplit(self.path).path)
-            if path not in POST_PATHS:
+            if path not in POST_PATHS or (public['enabled'] and not public_allows('POST', path, public)):
                 return self.error(404, 'Ийм үйлдэл алга.')
             try:
                 if path == '/api/voice/transcribe':
@@ -548,7 +729,7 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
         def do_DELETE(self):
             self.error(405, 'Энэ сервер DELETE дэмжихгүй.')
 
-    return ThreadingHTTPServer(('127.0.0.1', port), Handler)
+    return ChatHTTPServer(('127.0.0.1', port), Handler)
 
 
 def already_running(port):
@@ -573,8 +754,9 @@ def warm_up(url):
 
     def ask_all():
         for query in WARM_UP_QUESTIONS:
-            request = urllib.request.Request(url + '/api/route', data=json.dumps({'query': query}).encode('utf-8'),
-                                             headers={'Content-Type': 'application/json'}, method='POST')
+            # 2026-12-09: own Origin (the public profile needs one on a POST) and no_log (not a visitor's question).
+            request = urllib.request.Request(url + '/api/route', data=json.dumps({'query': query, 'no_log': True}).encode('utf-8'),
+                                             headers={'Content-Type': 'application/json', 'Origin': url}, method='POST')
             try:
                 with urllib.request.urlopen(request, timeout=180) as response:
                     response.read()

@@ -1,0 +1,39 @@
+# /etc/systemd/system/assistant.service
+# 2026-12-09: «Вэбсайт болгох судалгаа» 3.3 H-ийн засварласан хувилбар.
+# Тайлбарыг зөвхөн тусдаа мөрөнд бичнэ: systemd мөрийн төгсгөлийн тайлбарыг
+# утгын хэсэг гэж уншдаг тул хамгаалалт чимээгүй унтарч эсвэл сервис асахгүй болно.
+# Суулгасны дараа заавал:
+#   systemd-analyze verify /etc/systemd/system/assistant.service
+#   systemd-analyze security assistant
+#   systemctl show assistant -p ProtectSystem -p StateDirectory -p LoadCredential -p MemoryMax
+
+[Unit]
+Description=Reception assistant chat
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+# Хувилбар бүр /opt/assistant/releases/<огноо>-д, current нь symlink (3.8).
+WorkingDirectory=/opt/assistant/current
+# Сервер өөрөө зөвхөн 127.0.0.1:8780-д холбогддог (chat_server.py); гаднаас зөвхөн nginx-ээр.
+ExecStart=/opt/assistant/venv/bin/python -X utf8 chat_server.py --port 8780
+# Асуултын бүртгэл ба runtime: /var/lib/assistant (DynamicUser-ийн өөрийн бичих хавтас).
+StateDirectory=assistant
+# Түлхүүрийг env-ээр биш, файлаар өгөх зориулалттай. 2026-12-09: апп одоогоор
+# $CREDENTIALS_DIRECTORY-оос уншдаггүй (README «Кодонд хараахан байхгүй»); 2-р шатаас өмнө кодонд нэмнэ.
+# 1-р шатад (дуу унтраалттай) энэ файл хоосон байж болно; файл байхгүй бол сервис асахгүй.
+LoadCredential=stt-key:/etc/assistant/stt-key
+NoNewPrivileges=yes
+PrivateTmp=yes
+# Бүх файлын систем зөвхөн уншигдана (StateDirectory-оос бусад).
+# Тиймээс утгын хайлтын (E5) кэшийг release-д хамт хуулна: `build_chat_clone.py --public`
+# одоогийн runtime/website-e5-<түлхүүр>.npz-ийг багтаадаг (2026-12-09). Сайтын хуулбар өөрчлөгдвөл
+# кэш таарахгүй, бичих боломжгүй тул хайлт зөвхөн түлхүүр үгээр явна — release-ийг дахин угсар.
+ProtectSystem=strict
+# Түр утга: 3.3 B-ийн хэмжилтээр (санах ойн оргил + нөөц) солино. Хэмжээгүй.
+MemoryMax=3G
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

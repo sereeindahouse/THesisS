@@ -120,6 +120,20 @@ def planned_copies(root: Path):
     add('06_Систем', _newest(root.glob('papers/*page-sections*.mn.md')), 'Хуудасны_хэсгээр_хариулах.mn.md')
     # 11/25 (3): «эхлээд сургуулийн үндсэн асуулт, багшийн мэдээлэл, өрөөг бүгдийг хий» — бүх багш, өрөө, албаар шалгасан нь.
     add('06_Систем', _newest(root.glob('papers/*basic-questions*.mn.md')), 'Үндсэн_асуултын_шалгалт.mn.md')
+    # 12/09: the Max plan ends 12/15 — the day-by-day plan for the heavy work before then.
+    add('00_Хуваарь', _newest(root.glob('reports/7 хоногийн хүнд ажлын хуваарь *.md')), '12-09_12-15_хүнд_ажлын_хуваарь.md')
+    # 12/09: the user could not find the website, cost and question-saving plans («where is our website calculation and
+    # user history saved plan») — they were only under reports/. Short plan first, then the full research reports.
+    add('06_Систем', _newest(root.glob('reports/Вэбсайт ба асуулт хадгалах — товч төлөвлөгөө *.md')),
+        '00_Вэбсайт_ба_асуулт_хадгалах_товч_төлөвлөгөө.md')
+    add('06_Систем', _newest(root.glob('reports/Вэбсайт болгох судалгаа *.md')), 'Вэбсайт_болгох_судалгаа_бүтэн.md')
+    add('06_Систем', _newest(root.glob('reports/Асуулт хадгалах судалгаа *.md')), 'Асуулт_хадгалах_судалгаа_бүтэн.md')
+    add('06_Систем', _newest(root.glob('reports/Cloud сервер хэмжээ *.md')), 'Cloud_серверийн_хэмжээ_тооцоо.md')
+    add('06_Систем', _newest(root.glob('reports/Чатын дизайны судалгаа *.md')), 'Чатын_дизайны_судалгаа.md')
+    # 12/09: deep-research on how other systems draw their architecture and use a knowledge tree (Үзлэг №1 criticism).
+    add('04_Унших', _newest(root.glob('reports/Бусад системийн архитектур ба мэдлэгийн мод*.md')),
+        'Бусад_системийн_архитектур_ба_мэдлэгийн_мод.md')
+    add('04_Унших', root / 'reports/Заавал унших өгүүллийн жагсаалт.pdf', '00_Заавал_унших_жагсаалт.pdf')
     add('05_Дэвтэр', root / 'runtime/school-handbook-20261028/ТСА гарын авлага.pdf')
     return plan
 

@@ -14,13 +14,14 @@ import importlib.metadata
 import io
 import json
 import math
+import os
 import re
 import threading
 import sys
 import time
 import uuid
 import wave
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import MappingProxyType
 
@@ -73,7 +74,29 @@ _LOADED_ARTIFACT_SHA256 = MappingProxyType({
     "voice_runtime.py": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
     "stt_mn.py": _imported_stt_sha256(),
 })
-ONLINE_NOTICE = "Сонгосон текстийг онлайн Edge TTS үйлчилгээнд илгээнэ; дууны файл STT-д локал боловсруулагдана."
+# 2026-12-09, «Вэбсайт болгох судалгаа» 3.4-11 / 3.6: the old notice said speech
+# was processed locally, but the page's recordings go to Google's cloud STT and
+# «Сонсох» text goes to the online Edge service. State the real flow.
+ONLINE_NOTICE = ("Микрофоноор бичсэн дууг текст болгохын тулд Google-ийн Gemini үүлэн үйлчилгээ рүү илгээнэ. "
+                 "«Сонсох» товч дарахад хариултын текстийг дуу болгохын тулд Microsoft-ын онлайн Edge үйлчилгээ рүү илгээнэ. "
+                 "Бичлэг болон гарсан дууг энэ серверт түр хадгална.")
+# 2026-12-09, 3.4-10: stable codes with plain visitor messages (the page shows
+# the message as-is; the code lets nginx/page tests match without parsing text).
+AUDIO_TOO_LONG_MESSAGE = ("Бичлэг " + str(MAX_AUDIO_SECONDS) + " секундээс урт байна. "
+                          "Асуултаа богиносгоод дахин бичнэ үү.")
+GEMINI_RATE_LIMIT_MESSAGE = ("Дуу таних үйлчилгээ түр ачаалалтай байна. "
+                             "Нэг минутын дараа дахин оролдох эсвэл асуултаа бичиж илгээнэ үү.")
+# 2026-12-09, 3.4-9: in-app daily totals for the paid/limited cloud calls.
+VOICE_LIMITS_CONFIG = Path("config") / "voice-limits.json"
+# GeminiSTT refuses these before any request leaves the machine (2026-12-09): they use none of the day's calls.
+LOCAL_STT_REFUSALS = frozenset({"gemini_busy", "gemini_not_ready", "gemini_consent"})
+VOICE_USAGE_FILE = Path("runtime") / "voice-usage" / "daily-counts.json"
+DAILY_LIMIT_CODE = "daily_limit_reached"
+DAILY_LIMIT_MESSAGES = MappingProxyType({
+    "stt": "Өнөөдрийн дуугаар асуух боломж дууслаа. Асуултаа бичиж илгээнэ үү, эсвэл маргааш дахин оролдоно уу.",
+    "tts": "Өнөөдрийн хариулт сонсох боломж дууслаа. Хариултыг уншиж болно, эсвэл маргааш дахин оролдоно уу.",
+})
+_LIMIT_KEYS = MappingProxyType({"stt": "stt_per_day", "tts": "tts_per_day"})
 _ID = re.compile(r"[0-9a-f]{32}\Z")
 _FORMATS = {
     "wav": ("wav", "audio/wav", {"audio/wav", "audio/x-wav", "audio/wave"}),
@@ -157,13 +180,13 @@ def _decode_pcm(payload, demuxer):
                 raise VoiceRuntimeError("audio_parameters", "8–192 kHz, нэг эсвэл хоёр сувгийн дуу шаардлагатай.")
             if stream.duration is not None and stream.time_base is not None:
                 if float(stream.duration * stream.time_base) > MAX_AUDIO_SECONDS:
-                    raise VoiceRuntimeError("audio_too_long", "Бичлэг 30 секундээс урт байна.")
+                    raise VoiceRuntimeError("audio_too_long", AUDIO_TOO_LONG_MESSAGE)
             resampler = av.audio.resampler.AudioResampler(format="s16", layout="mono", rate=SAMPLE_RATE)
 
             def append(frame):
                 pcm.extend(frame.to_ndarray().tobytes())
                 if len(pcm) > MAX_AUDIO_SECONDS * SAMPLE_RATE * 2:
-                    raise VoiceRuntimeError("audio_too_long", "Бичлэг 30 секундээс урт байна.")
+                    raise VoiceRuntimeError("audio_too_long", AUDIO_TOO_LONG_MESSAGE)
 
             for count, frame in enumerate(container.decode(audio=0), 1):
                 if time.perf_counter() - started > DECODE_TIMEOUT_SECONDS or count > 15000:
@@ -174,7 +197,7 @@ def _decode_pcm(payload, demuxer):
                     raise VoiceRuntimeError("audio_parameters", "8–192 kHz, нэг эсвэл хоёр сувгийн дуу шаардлагатай.")
                 input_seconds += frame.samples / rate
                 if input_seconds > MAX_AUDIO_SECONDS + 1e-7:
-                    raise VoiceRuntimeError("audio_too_long", "Бичлэг 30 секундээс урт байна.")
+                    raise VoiceRuntimeError("audio_too_long", AUDIO_TOO_LONG_MESSAGE)
                 frame.pts = None
                 for output in resampler.resample(frame):
                     append(output)
@@ -271,6 +294,117 @@ async def _edge_audio(text, voice):
     return bytes(audio)
 
 
+def _ulaanbaatar_zone():
+    # 2026-12-09, 3.4-9: the day turns over at local midnight for visitors.
+    # Mongolia has kept UTC+8 without daylight saving since 2017, so the fixed
+    # offset is a safe fallback where the tz database is missing.
+    try:
+        from zoneinfo import ZoneInfo
+        return ZoneInfo("Asia/Ulaanbaatar")
+    except Exception:
+        return timezone(timedelta(hours=8), "Asia/Ulaanbaatar")
+
+
+_UB_ZONE = _ulaanbaatar_zone()
+
+
+def ulaanbaatar_day(moment=None):
+    moment = moment or datetime.now(timezone.utc)
+    if moment.tzinfo is None:
+        raise ValueError("timezone-aware time required")
+    return moment.astimezone(_UB_ZONE).date().isoformat()
+
+
+class DailyVoiceLimits:
+    """Per-day totals of cloud STT and TTS calls (2026-12-09, 3.4-9, 3.6).
+
+    OFF unless config/voice-limits.json says {"enabled": true}; a limit of 0
+    means no limit. A missing file keeps today's local behaviour; a broken
+    file refuses cloud calls, because a public site must not lose its cap
+    silently. Counts are kept in memory and, only while enabled, in
+    runtime/voice-usage so a restart does not reset the day's total.
+    """
+
+    def __init__(self, root, clock=None):
+        self.root = Path(root)
+        self._clock = clock or (lambda: datetime.now(timezone.utc))
+        self._lock = threading.Lock()
+        self._day = None
+        self._counts = {kind: 0 for kind in _LIMIT_KEYS}
+
+    def settings(self):
+        path = self.root / VOICE_LIMITS_CONFIG
+        try:
+            # 2026-12-09: «UTF-8 with BOM» (Windows editors, PowerShell 5) must not switch voice off.
+            raw = path.read_text(encoding="utf-8-sig")
+        except FileNotFoundError:
+            return None
+        except OSError:
+            raw = None
+        try:
+            data = json.loads(raw) if raw is not None else None
+        except ValueError:
+            data = None
+        valid = (isinstance(data, dict) and isinstance(data.get("enabled"), bool) and all(
+            type(data.get(key)) is int and data[key] >= 0 for key in _LIMIT_KEYS.values()))
+        if not valid:
+            raise VoiceRuntimeError("voice_limits_config",
+                                    "Дууны үйлчилгээ түр ажиллахгүй байна. Асуултаа бичиж илгээнэ үү.", 503)
+        if not data["enabled"]:
+            return None
+        return {kind: data[key] for kind, key in _LIMIT_KEYS.items()}
+
+    def _roll_day(self, day):
+        if self._day == day:
+            return
+        counts = {kind: 0 for kind in _LIMIT_KEYS}
+        try:
+            saved = json.loads((self.root / VOICE_USAGE_FILE).read_text(encoding="utf-8"))
+            if isinstance(saved, dict) and saved.get("day") == day:
+                for kind in counts:
+                    value = saved.get(kind)
+                    if type(value) is int and value >= 0:
+                        counts[kind] = value
+        except (OSError, ValueError):
+            pass
+        self._day, self._counts = day, counts
+
+    def _persist(self):
+        path = self.root / VOICE_USAGE_FILE
+        temporary = path.with_name(path.name + ".tmp")
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            temporary.write_text(json.dumps(dict(day=self._day, **self._counts)), encoding="utf-8")
+            os.replace(temporary, path)
+        except OSError:
+            # A full or read-only disk must not stop voice; the in-memory
+            # total still enforces the cap until the process restarts.
+            pass
+
+    def reserve(self, kind):
+        """Count one provider call, or refuse it once today's total is used up."""
+        limits = self.settings()
+        if limits is None:
+            return None
+        with self._lock:
+            self._roll_day(ulaanbaatar_day(self._clock()))
+            limit = limits[kind]
+            if limit and self._counts[kind] >= limit:
+                raise VoiceRuntimeError(DAILY_LIMIT_CODE, DAILY_LIMIT_MESSAGES[kind], 429)
+            self._counts[kind] += 1
+            self._persist()
+            return dict(day=self._day, kind=kind, used=self._counts[kind], limit=limit or None)
+
+    def give_back(self, reserved):
+        """Return a reserved call that never reached the provider (2026-12-09, 3.4-9: only real calls count)."""
+        if not reserved:
+            return
+        with self._lock:
+            if self._day == reserved["day"] and self._counts[reserved["kind"]] > 0:
+                self._counts[reserved["kind"]] -= 1
+                self._persist()
+
+
 class VoiceRuntime:
     def __init__(self, root):
         from gemini_stt_runtime import GeminiSTT, load_vocabulary
@@ -292,6 +426,7 @@ class VoiceRuntime:
         self._last_tts_attempt = None
         self._tts_lock = threading.Lock()
         self._tts_cache = OrderedDict()
+        self.limits = DailyVoiceLimits(self.root)
 
     def _stt_provenance(self):
         loaded = self._model is not None
@@ -527,10 +662,21 @@ class VoiceRuntime:
             if audio_preprocess.enabled(self.root):
                 # Optional, OFF by default: trim silence and raise quiet speech only.
                 wav, cleanup = audio_preprocess.clean_wav(wav)
+        # 2026-12-09, 3.4-9: count only calls that really reach the cloud service. A local refusal (an earlier
+        # request still running, the cooldown after 429/401/403) and a cached result give the call back.
+        reserved = self.limits.reserve('stt')
         try:
             result = self.gemini.transcribe(wav, consent=True, live=live)
         except GeminiSTTError as error:
-            raise VoiceRuntimeError('gemini_' + error.code, str(error), 429 if error.code == 'http_429' else 503) from None
+            if error.code in LOCAL_STT_REFUSALS:
+                self.limits.give_back(reserved)
+            if error.code == 'http_429':
+                # 2026-12-09, 3.4-10: keep the stable code, show a plain message
+                # instead of the developer note about quotas and paid modes.
+                raise VoiceRuntimeError('gemini_http_429', GEMINI_RATE_LIMIT_MESSAGE, 429) from None
+            raise VoiceRuntimeError('gemini_' + error.code, str(error), 503) from None
+        if result.get('provider_call_performed') is False:
+            self.limits.give_back(reserved)
         languages=result.get('detected_language_codes', [])
         from stt_measurement import check_spans, year_tokens
         detected_years = year_tokens(result['text'])
@@ -615,6 +761,8 @@ class VoiceRuntime:
         text = normalize_spoken_currency(text.strip())
         if len(text) > MAX_TEXT_CHARACTERS:
             raise VoiceRuntimeError("tts_text_limit", "Уншуулах текст 2000 тэмдэгтээс урт байна.")
+        # 2026-12-09, 3.4-9: cache hits above never reach here, so they are free.
+        self.limits.reserve("tts")
         started = time.perf_counter()
 
         async def limited():

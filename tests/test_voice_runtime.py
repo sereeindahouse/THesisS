@@ -673,5 +673,236 @@ class VoiceRuntimeTests(unittest.TestCase):
         self.runtime.audio(ids[-1])
 
 
+_ORIGINAL_DECODE = voice._decode_pcm
+
+
+class FakeGemini:
+    """Invented cloud STT stand-in; counts calls, never touches the network."""
+
+    def __init__(self, error=None):
+        self.calls = 0
+        self.error = error
+
+    def transcribe(self, wav, *, consent, live):
+        self.calls += 1
+        if self.error is not None:
+            raise self.error
+        return {"text": "Сургалтын алба хаана байдаг вэ", "model": "fixture",
+                "detected_language_codes": ["mn-MN"]}
+
+    def status(self):
+        return {"configured": False}
+
+
+class VoiceNoticeAndLimitTests(unittest.TestCase):
+    """2026-12-09, «Вэбсайт болгох судалгаа» 3.4-9, 10, 11 and 3.6."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.runtime = voice.VoiceRuntime(self.root)
+        self.runtime.gemini = FakeGemini()
+        self.pcm = b"\x01\x00" * 320
+        decode = patch.object(voice, "_decode_pcm", return_value=self.pcm)
+        decode.start()
+        self.addCleanup(decode.stop)
+
+    def write_limits(self, **values):
+        settings = dict(enabled=True, stt_per_day=0, tts_per_day=0)
+        settings.update(values)
+        path = self.root / "config" / "voice-limits.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(settings), encoding="utf-8")
+
+    def stt(self):
+        return self.runtime.transcribe_gemini(wav_bytes(), "audio/wav", consent=True)
+
+    def test_notice_tells_the_real_cloud_flow_and_status_shape_is_kept(self):
+        self.assertNotIn("локал", voice.ONLINE_NOTICE)
+        for word in ("Google", "Gemini", "Edge", "онлайн", "түр хадгална"):
+            self.assertIn(word, voice.ONLINE_NOTICE)
+        status = self.runtime.status()
+        self.assertEqual(status["online_notice"], voice.ONLINE_NOTICE)
+        self.assertNotIn("voice_limits", status)
+
+    def test_shipped_config_is_off_with_no_limits(self):
+        repository = Path(__file__).resolve().parents[1]
+        settings = json.loads((repository / "config" / "voice-limits.json").read_text(encoding="utf-8"))
+        self.assertIs(settings["enabled"], False)
+        self.assertEqual((settings["stt_per_day"], settings["tts_per_day"]), (0, 0))
+        self.assertIsNone(voice.DailyVoiceLimits(repository).settings())
+
+    def test_without_config_nothing_is_counted_or_written(self):
+        async def edge(text, selected): return b"ID3" + text.encode("utf-8")
+        with patch.object(voice, "_edge_audio", side_effect=edge):
+            for index in range(5):
+                self.runtime.synthesize("Текст " + str(index), voice.ALLOWED_VOICES[0])
+        for _ in range(3):
+            self.stt()
+        self.assertEqual(self.runtime.gemini.calls, 3)
+        self.assertFalse((self.root / voice.VOICE_USAGE_FILE).exists())
+
+    def test_disabled_config_ignores_limits(self):
+        self.write_limits(enabled=False, stt_per_day=1)
+        self.stt()
+        self.stt()
+        self.assertEqual(self.runtime.gemini.calls, 2)
+        self.assertFalse((self.root / voice.VOICE_USAGE_FILE).exists())
+
+    def test_tts_daily_limit_refuses_new_speech_but_cache_hits_stay_free(self):
+        self.write_limits(tts_per_day=2)
+        async def edge(text, selected): return b"ID3" + text.encode("utf-8")
+        with patch.object(voice, "_edge_audio", side_effect=edge) as network:
+            self.runtime.synthesize("Нэг.", voice.ALLOWED_VOICES[0])
+            self.runtime.synthesize("Хоёр.", voice.ALLOWED_VOICES[0])
+            with self.assertRaises(voice.VoiceRuntimeError) as caught:
+                self.runtime.synthesize("Гурав.", voice.ALLOWED_VOICES[0])
+            cached = self.runtime.synthesize("Нэг.", voice.ALLOWED_VOICES[0])
+        self.assertEqual(network.call_count, 2)
+        self.assertTrue(cached["cache_hit"])
+        self.assertEqual(caught.exception.code, voice.DAILY_LIMIT_CODE)
+        self.assertEqual(caught.exception.status, 429)
+        self.assertEqual(str(caught.exception), voice.DAILY_LIMIT_MESSAGES["tts"])
+        # STT keeps its own, separate total.
+        self.stt()
+        self.assertEqual(self.runtime.gemini.calls, 1)
+
+    def test_stt_daily_limit_counts_only_calls_sent_to_the_cloud(self):
+        self.write_limits(stt_per_day=1)
+        with self.assertRaises(voice.VoiceRuntimeError) as refused:
+            self.runtime.transcribe_gemini(wav_bytes(), "audio/wav", consent=False)
+        self.assertEqual(refused.exception.code, "gemini_consent")
+        self.stt()
+        with self.assertRaises(voice.VoiceRuntimeError) as caught:
+            self.stt()
+        self.assertEqual(self.runtime.gemini.calls, 1)
+        self.assertEqual(caught.exception.code, "daily_limit_reached")
+        self.assertEqual(str(caught.exception), voice.DAILY_LIMIT_MESSAGES["stt"])
+        self.assertNotRegex(str(caught.exception), "[A-Za-z]")
+
+    def test_local_refusals_and_cached_results_use_none_of_the_day(self):
+        # 2026-12-09: busy or cooling down after a 429 — refused before any request leaves the machine.
+        from gemini_stt_runtime import GeminiSTTError
+        self.write_limits(stt_per_day=1)
+        for code in ("gemini_busy", "gemini_not_ready"):
+            self.runtime.gemini = FakeGemini(GeminiSTTError(code, "Түр хүлээнэ үү."))
+            with self.assertRaises(voice.VoiceRuntimeError) as refused:
+                self.stt()
+            self.assertNotEqual(refused.exception.code, "daily_limit_reached")
+        self.runtime.gemini = FakeGemini()
+        self.runtime.gemini.transcribe = lambda wav, consent, live: {
+            "text": "Номын сан хаана вэ", "model": "fixture", "detected_language_codes": ["mn-MN"],
+            "provider_call_performed": False}
+        self.stt()
+        self.runtime.gemini = FakeGemini()
+        self.stt()                                       # the one real call of the day
+        with self.assertRaises(voice.VoiceRuntimeError) as caught:
+            self.stt()
+        self.assertEqual(caught.exception.code, "daily_limit_reached")
+
+    def test_a_config_saved_with_a_bom_still_reads(self):
+        path = self.root / "config" / "voice-limits.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(dict(enabled=False, stt_per_day=0, tts_per_day=0)), encoding="utf-8-sig")
+        self.assertIsNone(voice.DailyVoiceLimits(self.root).settings())
+        self.stt()
+        self.assertEqual(self.runtime.gemini.calls, 1)
+
+    def test_day_turns_over_at_ulaanbaatar_midnight(self):
+        self.write_limits(stt_per_day=1)
+        moments = [voice.datetime(2026, 12, 9, 15, 59, 59, tzinfo=voice.timezone.utc)]
+        limits = voice.DailyVoiceLimits(self.root, clock=lambda: moments[0])
+        self.assertEqual(limits.reserve("stt")["day"], "2026-12-09")
+        with self.assertRaises(voice.VoiceRuntimeError):
+            limits.reserve("stt")
+        moments[0] = voice.datetime(2026, 12, 9, 16, 0, 0, tzinfo=voice.timezone.utc)
+        self.assertEqual(limits.reserve("stt")["day"], "2026-12-10")
+        self.assertEqual(voice.ulaanbaatar_day(moments[0]), "2026-12-10")
+
+    def test_saved_total_survives_a_restart_on_the_same_day_only(self):
+        self.write_limits(tts_per_day=2)
+        moment = [voice.datetime(2026, 12, 9, 3, 0, tzinfo=voice.timezone.utc)]
+        clock = lambda: moment[0]
+        voice.DailyVoiceLimits(self.root, clock=clock).reserve("tts")
+        voice.DailyVoiceLimits(self.root, clock=clock).reserve("tts")
+        with self.assertRaises(voice.VoiceRuntimeError):
+            voice.DailyVoiceLimits(self.root, clock=clock).reserve("tts")
+        saved = json.loads((self.root / voice.VOICE_USAGE_FILE).read_text(encoding="utf-8"))
+        self.assertEqual(saved, {"day": "2026-12-09", "stt": 0, "tts": 2})
+        moment[0] = voice.datetime(2026, 12, 10, 3, 0, tzinfo=voice.timezone.utc)
+        self.assertEqual(voice.DailyVoiceLimits(self.root, clock=clock).reserve("tts")["used"], 1)
+
+    def test_zero_means_no_limit_while_enabled(self):
+        self.write_limits(stt_per_day=0)
+        for _ in range(4):
+            self.stt()
+        self.assertEqual(self.runtime.gemini.calls, 4)
+
+    def test_broken_config_refuses_cloud_calls_with_a_plain_message(self):
+        for broken in ("{", json.dumps({"enabled": "yes", "stt_per_day": 1, "tts_per_day": 1}),
+                       json.dumps({"enabled": True, "stt_per_day": -1, "tts_per_day": 0}),
+                       json.dumps({"enabled": True, "stt_per_day": True, "tts_per_day": 0})):
+            path = self.root / "config" / "voice-limits.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(broken, encoding="utf-8")
+            with self.assertRaises(voice.VoiceRuntimeError) as caught:
+                self.stt()
+            self.assertEqual(caught.exception.code, "voice_limits_config")
+            self.assertEqual(caught.exception.status, 503)
+        self.assertEqual(self.runtime.gemini.calls, 0)
+
+    def test_parallel_requests_never_pass_the_limit(self):
+        self.write_limits(stt_per_day=5)
+        limits = voice.DailyVoiceLimits(self.root)
+        passed, refused = [], []
+        barrier = threading.Barrier(20)
+
+        def worker():
+            barrier.wait()
+            try:
+                passed.append(limits.reserve("stt"))
+            except voice.VoiceRuntimeError as error:
+                refused.append(error.code)
+
+        threads = [threading.Thread(target=worker) for _ in range(20)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(len(passed), 5)
+        self.assertEqual(refused, ["daily_limit_reached"] * 15)
+        self.assertEqual(sorted(item["used"] for item in passed), [1, 2, 3, 4, 5])
+
+    def test_gemini_429_has_a_stable_code_and_plain_message(self):
+        from gemini_stt_runtime import GeminiSTTError
+        self.runtime.gemini = FakeGemini(GeminiSTTError("http_429", "Gemini-ийн үнэгүй квот хүрсэн (429)."))
+        with self.assertRaises(voice.VoiceRuntimeError) as caught:
+            self.stt()
+        self.assertEqual((caught.exception.code, caught.exception.status), ("gemini_http_429", 429))
+        self.assertEqual(str(caught.exception), voice.GEMINI_RATE_LIMIT_MESSAGE)
+        self.assertNotRegex(str(caught.exception), "[A-Za-z0-9]")
+
+    def test_other_gemini_errors_keep_their_code_status_and_message(self):
+        from gemini_stt_runtime import GeminiSTTError
+        self.runtime.gemini = FakeGemini(GeminiSTTError("provider_failed", "Gemini танилт амжилтгүй."))
+        with self.assertRaises(voice.VoiceRuntimeError) as caught:
+            self.stt()
+        self.assertEqual((caught.exception.code, caught.exception.status), ("gemini_provider_failed", 503))
+        self.assertEqual(str(caught.exception), "Gemini танилт амжилтгүй.")
+
+    def test_too_long_recording_has_a_stable_code_and_plain_message(self):
+        for container in (FakeContainer([FakeFrame(16000)], duration=31),
+                          FakeContainer([FakeFrame(16000) for _ in range(40)])):
+            av, _ = fake_av(container)
+            with patch.dict(sys.modules, {"av": av}):
+                with self.assertRaises(voice.VoiceRuntimeError) as caught:
+                    _ORIGINAL_DECODE(b"fake", "wav")
+            self.assertEqual((caught.exception.code, caught.exception.status), ("audio_too_long", 400))
+            self.assertEqual(str(caught.exception), voice.AUDIO_TOO_LONG_MESSAGE)
+            # The page and its UI harness show this first sentence verbatim.
+            self.assertTrue(str(caught.exception).startswith("Бичлэг 30 секундээс урт байна."))
+
+
 if __name__ == "__main__":
     unittest.main()

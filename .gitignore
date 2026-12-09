@@ -742,3 +742,24 @@ __pycache__/
 !/tools/thesis_docx/build.js
 !/tools/thesis_docx/package.json
 !/tools/thesis_docx/reception_log.js
+# 2026-12-09 (website report 3.3, 3.4; question log report 3.7): the deployment kit, the page script moved out of
+# index.html, the public-site and voice-limit switches (both off), the aggregated question-log report and their tests.
+!/docs/deploy/
+/docs/deploy/*
+!/docs/deploy/README.mn.md
+!/docs/deploy/assistant.service
+!/docs/deploy/nginx-assistant.conf
+!/docs/deploy/check_routes.sh
+!/docs/deploy/errors/
+/docs/deploy/errors/*
+!/docs/deploy/errors/404.json
+!/docs/deploy/errors/413.json
+!/docs/deploy/errors/429.json
+!/docs/deploy/errors/5xx.json
+!/web/app.js
+!/config/public-site.json
+!/config/voice-limits.json
+!/tools/question_log_report.py
+!/tests/test_question_log_report.py
+!/tests/test_build_chat_clone.py
+!/tests/page_script_harness.js
