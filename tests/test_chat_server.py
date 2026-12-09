@@ -232,6 +232,75 @@ SITE = {'Host': 'assistant.example.mn'}
 FROM_SITE = {'Host': 'assistant.example.mn', 'Origin': 'https://assistant.example.mn'}
 
 
+class ClarifyingRAG(FakeRAG):
+    """Asks back on «Багш» with one offered question; answers everything else (the content package of the database)."""
+    question_reader = None            # no optional reader in tests: nothing is sent anywhere
+
+    class retriever:
+        @staticmethod
+        def status():
+            return {}
+
+    def route(self, database, query, *, allow_draft=False, **options):
+        from sqlite_retrieval import ReadOnlyContentStore
+        self.asked.append(query)
+        with ReadOnlyContentStore(database) as store:
+            package = store.package_id()
+        if query == 'Багш':
+            return dict(query=query, route='D', answer=None, message='Аль багшийн талаар мэдэх вэ?',
+                        reason_code='teacher_scope_required', answer_kind=None, citations=[], package_id=package,
+                        suggestions=['Математикийн багш хэн бэ?'], clarification=None)
+        return dict(query=query, route='A', answer='Зохиомол хариулт.', message='', reason_code='fake_answer',
+                    answer_kind='fake', citations=[], package_id=package, suggestions=[], clarification=None)
+
+
+class ClarificationReplyTests(ServerCase):
+    """12/09 code review #12: a new question typed while the assistant's clarification waited skipped the Latin reading
+    and the split into parts; a reply that is one of the offered choices still answers that choice."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.rag = ClarifyingRAG()
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.thread.join(timeout=5)
+        cls.server = chat_server.make_server(port=0, project_root=ROOT, voice_service=FakeVoice(), rag_service=cls.rag,
+                                             teacher_service=FakeTeachers(), question_log_service=cls.log)
+        cls.port = cls.server.server_address[1]
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+
+    def clarification(self):
+        status, body = self.request('POST', '/api/route', {'query': 'Багш'})
+        self.assertEqual(status, 200, body)
+        token = json.loads(body)['conversation']['clarification_id']
+        self.assertTrue(token)
+        return token
+
+    def ask(self, query, token):
+        status, body = self.request('POST', '/api/route', {'query': query, 'clarification_id': token})
+        self.assertEqual(status, 200, body)
+        return json.loads(body)
+
+    def test_a_new_question_is_read_and_split(self):
+        result = self.ask('surguuli haana bdag ve', self.clarification())
+        self.assertEqual(result['latin_script']['read_as'], 'сургууль хаана байдаг вэ')
+        self.assertEqual(self.rag.asked[-1], 'сургууль хаана байдаг вэ')
+        token = self.clarification()
+        self.rag.asked.clear()
+        result = self.ask('Номын сан хаана байдаг вэ? Захирал хэн бэ?', token)
+        self.assertTrue(result['question_plan']['compound'])
+        self.assertEqual(len(self.rag.asked), 2)
+        self.assertEqual(result['reason_code'], 'compound_parts_all_answered')
+
+    def test_an_offered_choice_is_answered_as_offered(self):
+        result = self.ask('Математикийн багш хэн бэ?', self.clarification())
+        self.assertTrue(result['conversation']['applied'])
+        self.assertNotIn('latin_script', result)
+        self.assertNotIn('question_plan', result)
+
+
 class PublicProfileTests(ServerCase):
     """config/public-site.json enabled (website report 3.4-2, 3.4-5, 3.4-6, 3.4-7)."""
     public_site = PUBLIC

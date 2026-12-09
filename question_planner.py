@@ -506,6 +506,12 @@ class QuestionPlanner:
         parts = []
         for sentence in sentences:
             pieces = [p.strip() for p in re.split(r',\s*', sentence) if p.strip()]
+            if not pieces:
+                continue      # «… вэ?,»: a comma alone after the question mark (12/09 code review #3: the connection dropped)
+            listed = self._office_list(pieces)
+            if listed:
+                parts += listed
+                continue
             current = pieces[0]
             for piece in pieces[1:]:
                 ends_ny = re.search(r'(?<!\w)нь\s*$', piece, re.I) and len(piece.split()) <= 3
@@ -516,8 +522,29 @@ class QuestionPlanner:
                     current += ', ' + piece
             parts.append(current)
         if len(parts) < 2 or len(parts) > MAX_PARTS:
-            return [query.strip()]
+            # A comma or semicolon left after the question mark is no part of the question: «Захирал хэн бэ?,» is read
+            # as «Захирал хэн бэ?» (12/09 code review #3).
+            whole = query.strip()
+            return [re.sub(r'(?<=[?？])[\s,;]+$', '', whole) or whole]
         return [part + '?' for part in parts]
+
+    def _office_list(self, pieces):
+        """«Номын сан, сургалтын албаны өрөө хэддүгээр давхарт байдаг вэ» -> one where-question per recorded office
+        («Номын сан хэддүгээр давхарт байдаг вэ», «Сургалтын алба хэддүгээр давхарт байдаг вэ»); None otherwise. 12/09 code
+        review #4: such a question found no room under the joined name. Every piece before the last must be a recorded
+        office as it is («Дотоод хяналт, чанарын алба» is one office with a comma and stays as asked)."""
+        names = sorted({name for name in self.offices if name}, key=len, reverse=True)
+        if len(pieces) < 2 or not names:
+            return None
+        heads = [next((name for name in names if piece.casefold() == name.casefold()), None) for piece in pieces[:-1]]
+        last = pieces[-1]
+        name = next((name for name in names if last.casefold().startswith(name.casefold())), None)
+        if not all(heads) or name is None:
+            return None
+        ask = re.sub(r'^(?:гийн|ийн|ын|ны|ний|ий)?\s+(?:өрөө\s+)?', '', last[len(name):]).strip()
+        if not re.match(r'(?:хаана|хэддүгээр\s+давхарт|хэдэн\s+давхарт)(?!\w)', ask, re.I):
+            return None
+        return [head + ' ' + ask for head in heads] + [name + ' ' + ask]
 
     @staticmethod
     def _distribute(parts):
@@ -542,6 +569,10 @@ class QuestionPlanner:
             return False
         lowered = text.casefold()
         if any(keyword in lowered for keyword in self.topic_keywords):
+            return True
+        # 12/09: a recorded office is a topic of its own — «Номын сан хаана байдаг вэ? Сургалтын алба хаана байдаг вэ?» asked
+        # the second part as «Номын сан Сургалтын алба хаана …» and got the library twice.
+        if any(re.search(r'(?<!\w)' + re.escape(office.casefold()) + r'\w{0,4}(?!\w)', lowered) for office in self.offices if office):
             return True
         return bool(re.search(r'[А-ЯӨҮЁA-Z]{2}-\d', text))
 

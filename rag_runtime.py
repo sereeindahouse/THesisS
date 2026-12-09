@@ -2001,6 +2001,14 @@ class ChatRAG:
         result = present(result, confirmed_school_hours=bool(getattr(tables, 'school_hours', '')))
         # Before storing and speaking: no staff mobile is shown or read out (privacy_filter.py).
         result = hide_mobiles(result)
+        if not result.get('response_id') and (result.get('answer') or result.get('message')):
+            # 12/09 code review #8: every reply is kept for recall, so «Сонсох» reads the text on the screen; without an
+            # id the page's request looked the question up in the router again (a stored answer before the plain
+            # wording, a guard's own note instead of the plain «олдсонгүй» with where to ask).
+            codes = result.get('reason_codes')
+            result = self._remember(result, allow_draft)
+            if codes:
+                result['reason_codes'] = codes
         result['latency_ms'] = round((time.perf_counter() - started) * 1000, 2)
         result['timings_ms'] = {key: round(value, 2) for key, value in timings.items()}
         result['latency_scope'] = 'chat_route_wall_including_policy_retrieval_generation; excludes_http_stt_tts_user_time'
@@ -2094,7 +2102,7 @@ class ChatRAG:
                           clarification=None,citations=[])
             return self._remember(result,allow_draft)
         if result.get("answer"):
-            return result
+            return result       # kept for recall at the end of _route_question (12/09 code review #8)
         if self.policy.enabled and self.NEXT_YEAR.search(query) and self.ADMISSION.search(query):
             result.update(route='E', answer=None, citations=[], candidates=[], clarification=None, related_sources=[],
                           suggestions=[], exact_matches=[], reason_code='future_admission_round_not_published',

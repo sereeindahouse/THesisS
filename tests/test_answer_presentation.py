@@ -109,6 +109,10 @@ class NoteTests(unittest.TestCase):
         note = plain_note(dict(query='Захирлын гар утасны дугаар хэд вэ?', reason_code='personal_identifier_outside_scope',
                                message='Энэ сургуулийн мэдээллийн систем хүний регистр, паспорт …'))
         self.assertEqual(note, 'Ажилтны гар утасны дугаарыг энд өгдөггүй.')
+        # 12/09: a register number is not a mobile («… регистрийн дугаар хэд вэ?» was told about mobiles).
+        register = plain_note(dict(query='Багшийн регистрийн дугаар хэд вэ?', reason_code='personal_identifier_outside_scope',
+                                   message='Энэ сургуулийн мэдээллийн систем хүний регистр, паспорт …'))
+        self.assertEqual(register, 'Хүний регистр, иргэний үнэмлэхийн дугаарыг энд өгдөггүй.')
 
     def test_answered_reply_hides_the_rule_note_but_keeps_partial_notices(self):
         full = present(dict(query='q', answer='Жилд 8,280,000 төгрөг.', answer_kind='official_website_extract',

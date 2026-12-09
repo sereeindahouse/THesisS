@@ -98,6 +98,12 @@ DAILY_LIMIT_MESSAGES = MappingProxyType({
 })
 _LIMIT_KEYS = MappingProxyType({"stt": "stt_per_day", "tts": "tts_per_day"})
 _ID = re.compile(r"[0-9a-f]{32}\Z")
+# 12/09 code review #9: an earlier run's session folder (its recordings, raw transcripts and spoken replies) stayed on
+# disk for good — 17 folders, 43 MB in the chat copy. Nothing can serve them after a restart (the records live in
+# memory), so a folder untouched for an hour is removed at start and, at most every ten minutes, when a new file is
+# saved. Only a folder named like a session and holding only .audio/.json files is touched.
+STALE_SESSION_SECONDS = 3600
+SESSION_SWEEP_SECONDS = 600
 _FORMATS = {
     "wav": ("wav", "audio/wav", {"audio/wav", "audio/x-wav", "audio/wave"}),
     "webm": ("matroska", "audio/webm", {"audio/webm", "video/webm"}),
@@ -427,6 +433,39 @@ class VoiceRuntime:
         self._tts_lock = threading.Lock()
         self._tts_cache = OrderedDict()
         self.limits = DailyVoiceLimits(self.root)
+        self._last_sweep = None
+        self._sweep_stale_sessions()
+
+    def _sweep_stale_sessions(self, now=None):
+        """Remove earlier runs' session folders not written to for STALE_SESSION_SECONDS; returns the names removed."""
+        now = time.time() if now is None else now
+        self._last_sweep = now
+        parent = self._session.parent
+        removed = []
+        try:
+            entries = list(os.scandir(parent))
+        except OSError:
+            return removed
+        for entry in entries:
+            try:
+                if (entry.name == self._session.name or _ID.fullmatch(entry.name) is None
+                        or not entry.is_dir(follow_symlinks=False)):
+                    continue
+                files = list(os.scandir(entry.path))
+                if any(not item.is_file(follow_symlinks=False) or not item.name.endswith((".audio", ".json"))
+                       for item in files):
+                    continue
+                newest = max([entry.stat(follow_symlinks=False).st_mtime]
+                             + [item.stat(follow_symlinks=False).st_mtime for item in files])
+                if now - newest < STALE_SESSION_SECONDS:
+                    continue
+                for item in files:
+                    os.unlink(item.path)
+                os.rmdir(entry.path)
+                removed.append(entry.name)
+            except OSError:
+                continue
+        return removed
 
     def _stt_provenance(self):
         loaded = self._model is not None
@@ -545,6 +584,9 @@ class VoiceRuntime:
             self._records[identifier] = (audio_path, info_path, mime)
             if result.get('kind') == 'stt' and isinstance(result.get('text'), str):
                 self._transcription_texts[identifier] = result['text']
+        last_sweep = getattr(self, "_last_sweep", None)
+        if last_sweep is None or time.time() - last_sweep >= SESSION_SWEEP_SECONDS:
+            self._sweep_stale_sessions()
         return result
 
     def transcription_lineage(self, identifier, query):

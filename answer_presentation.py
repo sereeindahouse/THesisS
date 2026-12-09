@@ -569,8 +569,9 @@ def plain_note(result, referral_text=''):
     reason = result.get('reason_code')
     if reason == 'personal_identifier_outside_scope':
         q = str(result.get('query') or '').casefold()
+        # «… регистрийн дугаар хэд вэ?» is a register number, not a mobile (12/09 code review, a listed side item).
         lead = ('Ажилтны гар утасны дугаарыг энд өгдөггүй.' if re.search(r'утас|дугаар', q)
-                else 'Хүний регистр, иргэний үнэмлэхийн дугаарыг энд өгдөггүй.')
+                and not re.search(r'регистр|паспорт|үнэмлэх', q) else 'Хүний регистр, иргэний үнэмлэхийн дугаарыг энд өгдөггүй.')
     elif reason in _BY_REASON and result.get('note_kept') and result.get('message'):
         # 11/28 sweep: the tables' own note names the person and where they sit («Х.Ганчимэг — сургуулийн имэйл
         # бүртгэгдээгүй. Ажлын өрөө: …»); the stock sentence «Энэ хүний …» named nobody.
@@ -662,6 +663,10 @@ def withhold_fragment(result):
     return result
 
 
+# The notice a visitor's own wording gets when it was answered by a stored question (rag_runtime._faq_intent_answer).
+_UNDERSTOOD = re.compile(r'Таны асуултыг «[^\n]+» гэж ойлгож хариуллаа\.\Z')
+
+
 def present(result, *, confirmed_school_hours=False):
     """Plain wording for one checked reply; returns the same dict (also when unchanged)."""
     if not isinstance(result, dict):
@@ -677,7 +682,11 @@ def present(result, *, confirmed_school_hours=False):
             shown = named_first(result.get('query'), drop_yes(result.get('query'), shown))
         if shown != answer:
             result['answer'] = shown
-        if result.get('message') and result.get('answer_kind') not in {
+        if _UNDERSTOOD.match(str(result.get('message') or '')):
+            # «Таны асуултыг «…» гэж ойлгож хариуллаа.»: which stored question answered the visitor's own wording; the
+            # page shows it above the answer, as it shows «Ингэж ойлголоо: …» (12/09 code review #11: it was hidden here).
+            pass
+        elif result.get('message') and result.get('answer_kind') not in {
                 'partial_teacher_directory', 'partial_official_website_extract'}:
             # The note under a full answer was the guard talking to itself; the page hides it.
             result['audit_message'] = result['message']

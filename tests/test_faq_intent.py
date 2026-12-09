@@ -127,6 +127,11 @@ class ConfigTests(unittest.TestCase):
         exemption = gated('Шалгалтгүй элсэх боломж бий юу?')
         self.assertIn('faq.admission.olympiad_exemption.2026_2027', exemption)
         self.assertNotIn('faq.admission.writing_exam.2026', exemption)
+        # 12/09 code review #7: a dormitory or canteen fee is not the admission registration fee.
+        for query in ('Дотуур байрны хураамж хэд вэ?', 'Байрны хураамж хэдэн төгрөг вэ?', 'Хоолны хураамж хэд вэ?'):
+            self.assertNotIn('faq.admission.registration_fee.2026', gated(query))
+        for query in ('Элсэлтийн бүртгэлийн хураамж хэд вэ?', 'Бүртгүүлэхэд хураамж хэд вэ?'):
+            self.assertIn('faq.admission.registration_fee.2026', gated(query))
 
 
 if __name__ == '__main__':

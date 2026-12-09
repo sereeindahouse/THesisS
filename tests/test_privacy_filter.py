@@ -25,6 +25,20 @@ class PrivacyFilterTest(unittest.TestCase):
         for value in kept:
             self.assertEqual(hide_mobiles(value), value)
 
+    def test_listed_numbers_case_endings_and_joined_labels_are_hidden(self):
+        # 12/09 code review #1 (the user: «утас нуу»): the admission stored answer's two 8/9 numbers after the school's
+        # line, closed by «утсаар»; synthetic digits here.
+        self.assertEqual(hide_mobiles('Элсэлтийн талаар 7577-7799, 9900-1122, 8800-1122 утсаар лавлана.'),
+                         'Элсэлтийн талаар 7577-7799, ' + HIDDEN + ', ' + HIDDEN + ' утсаар лавлана.')
+        self.assertEqual(hide_mobiles('Утас: 7577-7799, 9900-1122'), 'Утас: 7577-7799, ' + HIDDEN)
+        self.assertEqual(hide_mobiles('9900-1122 болон 8800 1122 дугаараар'), HIDDEN + ' болон ' + HIDDEN + ' дугаараар')
+        self.assertEqual(hide_mobiles('99001122-д залгана уу'), HIDDEN + '-д залгана уу')
+        self.assertEqual(hide_mobiles('Утас99001122'), 'Утас' + HIDDEN)
+        kept = ('Утас 7577-7799', 'Үнэ 8000-9000₮, утас 7577-7799', '8000-9000₮ утсаар төлнө',
+                '2025-2026 оны 8000-9000 төгрөг', 'код 99001122-1', 'Утас: +976 7577 7799')
+        for value in kept:
+            self.assertEqual(hide_mobiles(value), value)
+
     def test_whole_results_are_walked(self):
         result = {'answer': 'Утас 99001122', 'latency_ms': 12.5, 'citations': [{'quote': 'утас 88001122'}],
                   'related_sources': ({'excerpt': 'Залгах: 99001122'},), 'llm_calls': 0}

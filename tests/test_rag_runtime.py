@@ -1159,6 +1159,21 @@ class NamedOfficeEvidenceTests(unittest.TestCase):
 
 
 
+class StoredAnswerRecallTests(unittest.TestCase):
+    """12/09 code review #8: a stored answer had no response_id, so «Сонсох» looked the question up again and could read
+    another text than the one on the screen (before the plain wording and the hidden mobiles)."""
+
+    def test_the_stored_answer_is_recalled_as_shown(self):
+        policy = Policy('official_website_stored_answer', 'Тэтгэлэг бий. Лавлах утас 99001122.')
+        chat = ChatRAG('.', policy, Retriever(), Generator())
+        result = chat.route(None, 'Тэтгэлэг байдаг уу?')
+        self.assertTrue(result['answer'])
+        self.assertTrue(result['response_id'])
+        self.assertNotIn('99001122', result['answer'])
+        recalled = chat.recall(result['response_id'], result['query'], result['package_id'], False)
+        self.assertEqual(recalled['answer'], result['answer'])
+
+
 class FaqIntentRouteTests(unittest.TestCase):
     """11/23: a visitor's own wording names one stored FAQ, and the router answers that FAQ's own question, so
     every FAQ guard still decides (faq_intent.py); nothing is generated."""

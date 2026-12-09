@@ -17,7 +17,7 @@ from sqlite_retrieval import ReadOnlyContentStore, guarded_preview, search_conte
 from CORE.website_corpus import website_status, search_website
 from question_router import route_question
 from voice_runtime import VoiceRuntime, VoiceRuntimeError, MAX_AUDIO_BYTES
-from answer_contract import spoken_text
+from answer_contract import private_spoken_text
 from listening_review import ListeningReview
 from project_policy import ContentUsePolicy
 from llm_runtime import LLMRuntime
@@ -700,7 +700,7 @@ def make_server(db_path=None, *, port=8765, project_root=None, voice_service=Non
                         if not teacher_state.get('available') or teacher_bundle != teacher_state.get('bundle_id'):
                             return self.error(409, 'Багшийн танилцуулгын эх өөрчлөгдсөн. Асуултаа дахин илгээнэ үү.')
                     # A stored or FAQ result is read aloud: no staff mobile is spoken (privacy_filter.py).
-                    spoken = hide_mobiles(spoken_text(current))
+                    spoken = private_spoken_text(current)   # mobiles hidden before the digits become words (12/09 #2)
                     result = voice.synthesize(spoken, body.get("voice"))
                     if not live_content.is_current(bundle):
                         voice.reset([result['id']])

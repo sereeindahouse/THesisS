@@ -10,6 +10,8 @@ here on 10/07 and got more than every word wrong; 38 % is the model after someon
 Prints aggregates and per-clip error counts; transcripts stay in runtime/.
 
     .venv/Scripts/python.exe tools/score_stt_runs.py [--out runtime/stt-gemini-rerun-20261204/scores.json]
+    .venv/Scripts/python.exe tools/score_stt_runs.py --whisper-rerun runtime/stt-whisper-rerun-20261209/results.jsonl --out runtime/stt-whisper-rerun-20261209/scores.json
+      (12/09: the released Whisper small once more with ordinary decoding, on the audio Gemini got)
 """
 import argparse
 import json
@@ -61,6 +63,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--rerun', default='runtime/stt-gemini-rerun-20261204/results.jsonl')
     parser.add_argument('--out', default='runtime/stt-gemini-rerun-20261204/scores.json')
+    parser.add_argument('--whisper-rerun', default='', help='results.jsonl of tools/rerun_whisper_small.py (arm default_clean) to add as a run.')
     args = parser.parse_args()
     rows = [row for row in json.loads((ROOT / MANIFEST).read_text(encoding='utf-8'))['human_rows']
             if row.get('reference_status') == 'eligible_speaker_confirmed']
@@ -73,6 +76,8 @@ def main():
         'gemini_transcribe_v2_clean_20261104': arm_of('runtime/stt-gemini-v2-20261104/results.jsonl', 'vocabulary_v2_clean'),
         'gemini_transcribe_v2_clean_20261204': arm_of(args.rerun, 'vocabulary_v2_clean'),
     }
+    if args.whisper_rerun:
+        runs['whisper_small_released_default_20261209'] = arm_of(args.whisper_rerun, 'default_clean')
     cohorts = {'all_runs': [i for i in ids if all(i in texts for texts in runs.values())],
                'without_1104': [i for i in ids if all(i in texts for name, texts in runs.items() if '1104' not in name)]}
     report = dict(references=len(ids), available={name: sorted(texts) for name, texts in runs.items()}, cohorts={})

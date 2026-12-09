@@ -19,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from answer_contract import spoken_text
+from answer_contract import private_spoken_text
 from clarification_context import ClarificationConflict, ClarificationContext
 from knowledge_view import KnowledgeView
 from latin_query import to_cyrillic, vocabulary_from
@@ -515,10 +515,6 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                              voice.transcription_lineage(body['transcription_id'], raw_query))
             conversation = dict(raw_query=raw_query, resolved_query=raw_query, applied=False,
                                 reason='fresh_query', clarification_id=None)
-            latin = (self.latin_reading(raw_query) if input_lineage['kind'] == 'typed'
-                     and 'clarification_id' not in body else None)
-            if latin:
-                conversation.update(resolved_query=latin, latin_script=dict(original=raw_query, read_as=latin))
             package_id = corpus_id = None
             if 'clarification_id' in body:
                 token = body['clarification_id']
@@ -531,6 +527,12 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                 corpus_id = rag.retriever.status().get('corpus_id')
                 conversation = clarification_context.resolve(token, raw_query, allow_draft=False,
                                                              package_id=package_id, corpus_id=corpus_id)
+            # 12/09 code review #12: a reply that is none of the offered choices is a new question the visitor typed while
+            # the clarification waited; it is read (Latin letters) and split like any other new question.
+            fresh = not conversation['applied']
+            latin = self.latin_reading(raw_query) if input_lineage['kind'] == 'typed' and fresh else None
+            if latin:
+                conversation.update(resolved_query=latin, latin_script=dict(original=raw_query, read_as=latin))
             context_elapsed = time.perf_counter() - context_started
 
             def answer_one(text):
@@ -562,7 +564,7 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                 planner = QuestionPlanner.from_config(root, getattr(rag, 'reception', None))
                 rag.question_planner = planner
             plan = (planner.plan(conversation['resolved_query'], previous=context_query)
-                    if planner.enabled and 'clarification_id' not in body else None)
+                    if planner.enabled and fresh else None)
             # An optional local module (question_understanding.py, when present and switched on) may read a question
             # nothing answered as one the system knows; that question goes through the same route and guards.
             reader = getattr(rag, 'question_reader', False)
@@ -579,7 +581,7 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                 one = first_answer(text)
                 # A sentence with no question is asked back («КУ-2 анги — юу мэдэх вэ?», 11/28 (4)); a reader must not
                 # replace that with a passage of its own (11/30: slow, and an unrelated news line).
-                if reader is None or 'clarification_id' in body or (asked or text).endswith(' — юу мэдэх вэ?'):
+                if reader is None or not fresh or (asked or text).endswith(' — юу мэдэх вэ?'):
                     return one
                 try:
                     return reader.retry(one, asked or text, first_answer, planner, rag, database, previous=context_query)
@@ -666,7 +668,7 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                 teacher_state = teachers.status()
                 if not teacher_state.get('available') or teacher_bundle != teacher_state.get('bundle_id'):
                     return self.error(409, 'Багшийн танилцуулга шинэчлэгдсэн. Асуултаа дахин илгээнэ үү.')
-            spoken = hide_mobiles(spoken_text(current))     # no staff mobile is read aloud
+            spoken = private_spoken_text(current)     # no staff mobile is read aloud (12/09 code review #2)
             result = voice.synthesize(spoken, body.get('voice'))
             result.update(route=current['route'], package_id=current['package_id'], spoken_text=spoken,
                           citations=current['citations'], answer_kind=current.get('answer_kind'))

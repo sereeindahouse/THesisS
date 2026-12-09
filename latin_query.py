@@ -38,7 +38,20 @@ UNITS = (('sh', ['ш']), ('ch', ['ч']), ('ts', ['ц']), ('kh', ['х']), ('zh', 
 # «tulbur» is «төлбөр»: «u» stands for у, ү and ө in chat spelling (the school's words decide).
 ENGLISH = frozenset('where is the what when who how room teacher are you do does can i a an of in on at to for and'.split())
 # Names written in Latin letters on the school's own pages stay as they are («QPay» is no «өпаы»).
-KEEP = frozenset('qpay sakura internet arc jica nmct it moodle facebook messenger zoom gmail email google kosen robocon naprock'.split())
+KEEP = frozenset('qpay sakura internet arc jica nmct it moodle facebook messenger zoom gmail email google kosen robocon naprock '
+                 'wifi password pin'.split())
+# 12/09 code review #13: the words the privacy refusals look for are read one way only. The school's texts chose «нууц уг»
+# for «nuuts ug» («уг» is commoner there than «үг»), «регистер» and «утасний», and the questions passed without the
+# refusal for a password, a register number or a mobile. These readings are not used to tell Mongolian from English.
+PRIVATE_WORDS = {
+    'nuuts': 'нууц', 'nuuc': 'нууц', 'ug': 'үг', 'ugee': 'үгээ', 'ugiig': 'үгийг', 'ugiin': 'үгийн',
+    'register': 'регистр', 'registr': 'регистр', 'regestr': 'регистр', 'registeriin': 'регистрийн',
+    'registriin': 'регистрийн', 'registeree': 'регистрээ', 'registree': 'регистрээ',
+    'pasport': 'паспорт', 'passport': 'паспорт', 'pasportiin': 'паспортын', 'passportiin': 'паспортын',
+    'utas': 'утас', 'utasnii': 'утасны', 'utasny': 'утасны', 'utasni': 'утасны', 'utsaar': 'утсаар',
+    'utsiig': 'утсыг', 'utsig': 'утсыг', 'gar': 'гар', 'dugaar': 'дугаар', 'dugaariig': 'дугаарыг',
+    'dugaaryg': 'дугаарыг', 'dugaarig': 'дугаарыг', 'kod': 'код',
+}
 _LATIN_WORD = re.compile(r'[a-z]+')
 MAX_CANDIDATES = 512
 
@@ -89,6 +102,8 @@ def to_cyrillic(text, vocabulary=None):
             return latin
         if lower in SHORT:
             return SHORT[lower]
+        if lower in PRIVATE_WORDS:
+            return PRIVATE_WORDS[lower]
         options = _options(lower)
         if options is None:
             return latin

@@ -54,7 +54,10 @@ def _floor_number(word):
     digits = re.match(r'(\d{1,2})', word)
     if digits:
         return int(digits.group(1))
-    stem = re.sub(r'(?:дугаар|дүгээр)$', '', word)
+    # 12/09 code review #15: «Эхний давхарт юу байдаг вэ?» was «бүртгэгдээгүй»; «гуравдахь», «дөрөвдэх» are ordinals too.
+    if word == 'эхний':
+        return 1
+    stem = re.sub(r'(?:дугаар|дүгээр|дахь|дэх|дох|дөх|дахи|дэхь)$', '', word)
     return 10 if stem in ('арав', 'арван') else NUMBER_UNITS.get(stem)
 
 
@@ -175,7 +178,7 @@ def weekday_words(text):
 # reads «<нэр> багш … хэн бэ? Даваа гарагт 9 цагт уулзаж болох уу?» as a meeting with that teacher, and a meeting asked
 # with nobody named is answered with a question back, never with a website sentence that only shares «өдөр, цаг».
 TIME_LEAD = (r'(?:(?:(?:яг\s+)?одоо|өнөөдөр|маргааш|нөгөөдөр|ирэх\s+долоо\s+хоногт|энэ\s+долоо\s+хоногт|'
-             r'(?:ирэх\s+)?(?:даваа|мягмар|лхагва|пүрэв|баасан|бямба|ням)(?:\s+гараг(?:т|ийн)?)?|'
+             r'(?:ирэх\s+)?(?:даваа|мягмар|лхагва|пүрэв|баасан|бямба|ням)(?:\s+гараг(?:т|ийн)?|д|т|нд)?|'
              r'өглөө(?:ний)?|орой(?:н)?|үдээс\s+(?:өмнө|хойш)|(?:үдийн\s+)?цайны\s+цаг(?:аар|ийн\s+дараа)|'
              r'\d{1,2}(?:[:.]\d{2})?\s*цаг(?:т|ийн\s+(?:үед|үеэр|орчимд?|хавьд|алдад)|аас)?|'
              r'\d{1,2}:\d{2}(?:-?(?:д|т|аас))?)\s*,?\s+)+')
@@ -399,6 +402,13 @@ class ReceptionDataError(ValueError):
         self.table, self.row_index = table, row_index
 
 
+def _asked_as(result, query):
+    """A reply looked up under another wording, kept as the reply to the visitor's own question; None stays None
+    (12/09 code review #4: «Номын сан, сургалтын албаны өрөө хэддүгээр давхарт…» found no room and «None | dict»
+    dropped the connection)."""
+    return None if result is None else result | {'query': query}
+
+
 def _key(value):
     return unicodedata.normalize('NFC', value).casefold().strip()
 
@@ -440,7 +450,29 @@ def _interval(value):
 _TT_HOUR = re.compile(r'(?<![\d:/.])(?P<h>\d{1,2})(?:[:.](?P<m>\d{2}))?\s*цаг'
                       r'(?:ийн\s+(?:үед|үеэр|орчимд?|хавьд|алдад)|т|аас|ээс)?(?!\w)|'
                       r'(?<![\d:/.])(?P<h2>\d{1,2}):(?P<m2>\d{2})(?![\d:])')
-_TT_DAY = re.compile(r'(?<!\w)(өнөөдөр|маргааш|нөгөөдөр|даваа|мягмар|лхагва|пүрэв|баасан|бямба|ням)(?!\w)')
+# 12/09 code review (#6): «пүрэвт», «баасанд», «мягмарт» name the day as «пүрэв гарагт» does (the day was dropped and
+# today answered). Only the case ending is allowed after the day, so names stay names («Бямбасүрэн», «Баасанжав»).
+_TT_DAY = re.compile(r'(?<!\w)(өнөөдөр|маргааш|нөгөөдөр|даваа|мягмар|лхагва|пүрэв|баасан|бямба|ням)(?:д|т|нд)?(?!\w)')
+# 12/09 code review (#5): «орой 8 цагт» is 20:00 and «өглөө 7 цагт» 07:00. The part of the day said last before the hour
+# decides; without one «2 цагт» at a school is the afternoon (no lesson starts between one and seven in the morning).
+_TT_PART_OF_DAY = re.compile(r'(?<!\w)(?:(?P<am>өглөө|үдээс\s+өмнө)|(?P<pm>орой|үдэш|үдээс\s+хойш))')
+
+
+def clock_minute(text, hour):
+    """The minute of the day an hour match of _TT_HOUR means in ``text``, or None for an impossible clock."""
+    h, m = int(hour['h'] or hour['h2']), int(hour['m'] or hour['m2'] or 0)
+    if h > 23 or m > 59:
+        return None
+    said = None
+    for part in _TT_PART_OF_DAY.finditer(text[:hour.start()]):
+        said = 'am' if part['am'] else 'pm'
+    if said == 'pm':
+        h = h + 12 if h < 12 else h
+    elif said is None and 1 <= h <= 7:
+        h += 12
+    return h * 60 + m
+
+
 _TT_LESSON = re.compile(r'хичээлтэй|хичээлгүй|хичээл\s+(?:орох|ордог|байгаа|байна|заах)')
 _TT_FREE = re.compile(r'завтай|чөлөөтэй|(?<!\w)сул(?!\w)|хичээлгүй|(?<!\w)зав\s+(?:бий|байна|байгаа)')
 # 11/26 (7): being in counts as free time asked — «маргааш 9 цагт байх уу», «өнөөдөр байгаа юу», «хэзээ ирэх вэ». Not
@@ -478,10 +510,8 @@ def teacher_time_parts(rest):
     day = _TT_DAY.search(rest)
     minute = None
     for hour in _TT_HOUR.finditer(rest):
-        h, m = int(hour['h'] or hour['h2']), int(hour['m'] or hour['m2'] or 0)
-        if h <= 23 and m <= 59:
-            # «2 цагт» at a school is the afternoon: no lesson starts between one and seven in the morning.
-            minute = (h + 12 if 1 <= h <= 7 else h) * 60 + m
+        minute = clock_minute(rest, hour)
+        if minute is not None:
             break
     when_free = free and re.search(r'хэдэн\s+цагт|хэзээ|хэдээс', rest) is not None
     if minute is None and not when_free and not (day and (free or meet)):
@@ -543,7 +573,8 @@ _POST_LESSON = re.compile(
 # «Сургалтын алба маргааш 10 цагт ажиллах уу», «Номын сан одоо нээлттэй юу», «Эмчийн өрөө өнөөдөр онгорхой юу»: an office
 # asked about at a day, an hour or now. Without such a word the office-hours wordings answer.
 _OFFICE_AT = re.compile(
-    r'(?P<when>(?:(?:(?:яг\s+)?одоо|өнөөдөр|маргааш|нөгөөдөр|(?:даваа|мягмар|лхагва|пүрэв|баасан|бямба|ням)(?:\s+гар[аи]гт)?|'
+    r'(?P<when>(?:(?:(?:яг\s+)?одоо|өнөөдөр|маргааш|нөгөөдөр|(?:даваа|мягмар|лхагва|пүрэв|баасан|бямба|ням)(?:\s+гар[аи]гт|д|т|нд)?|'
+    r'(?:(?:өглөө(?:ний)?|орой(?:н)?|үдээс\s+(?:өмнө|хойш))\s+)?'     # «орой 8 цагт», «баасанд» (12/09 review #5, #6)
     r'\d{1,2}(?:[:.]\d{2})?\s*цаг(?:ийн\s+(?:үед|үеэр|орчимд?|хавьд|алдад)|т|аас|ээс)?|\d{1,2}:\d{2}(?:-?д)?)\s+)+)'
     r'(?:хүн(?:тэй)?\s+)?(?:ажиллах|ажилладаг|ажиллана|ажиллаж\s+(?:байгаа|байна|байх)|нээлттэй(?:\s+(?:байгаа|байна|байх|байдаг))?|'
     r'онгорхой(?:\s+(?:байгаа|байна|байх))?|нээх|онгойх|үйлчлэх|үйлчилдэг|байгаа|байна|байх)\s+(?:уу|юу|үү)')
@@ -2396,8 +2427,11 @@ class ReceptionAnswerPath:
         if self.tables is None or not self.complete or not isinstance(query, str) or not 0 < len(query) <= 200:
             return None
         # One question is read here by the planner, recognizes() and the answer: the last reading is kept (review).
-        if self._post_read[0] == (query, id(self.tables)):
-            return self._post_read[1]
+        # Read once into a local: another thread may store its own question between the check and the return
+        # (12/09 code review #10 — two questions at once could get each other's office or hour).
+        last = self._post_read
+        if last[0] == (query, id(self.tables)):
+            return last[1]
         found = self._read_post(query)
         self._post_read = ((query, id(self.tables)), found)
         return found
@@ -2439,14 +2473,8 @@ class ReceptionAnswerPath:
     def _asked_day(self, day_word, now, window, minute=None):
         """The date a day word means: today without one, the coming weekday — today while the working day lasts and
         the asked hour is still ahead, else next week's (code review: «даваа гарагт 9 цагт» asked on a Monday
-        afternoon is next Monday)."""
-        today, this_minute = now.date(), now.hour * 60 + now.minute
-        if day_word in (None, 'өнөөдөр', 'маргааш', 'нөгөөдөр'):
-            return today + timedelta(days={'маргааш': 1, 'нөгөөдөр': 2}.get(day_word, 0))
-        ahead = (_DAY_LOOKUP[day_word] - today.weekday()) % 7
-        if ahead == 0 and (this_minute >= window[1] or (isinstance(minute, int) and minute < this_minute)):
-            ahead = 7
-        return today + timedelta(days=ahead)
+        afternoon is next Monday). One rule with a teacher's day (_teacher_target, 12/09 code review #14)."""
+        return self._teacher_target(day_word, now.date(), now.hour * 60 + now.minute, window, minute)
 
     @staticmethod
     def _day_label(day, today):
@@ -2520,8 +2548,9 @@ class ReceptionAnswerPath:
         or now («Сургалтын алба маргааш 10 цагт ажиллах уу», «Номын сан одоо нээлттэй юу»); else None."""
         if self.tables is None or not self.complete or not isinstance(query, str) or not 0 < len(query) <= 200:
             return None
-        if self._office_read[0] == (query, id(self.tables)):
-            return self._office_read[1]
+        last = self._office_read          # one read: see post_question (12/09 code review #10)
+        if last[0] == (query, id(self.tables)):
+            return last[1]
         found = self._read_office_at(query)
         self._office_read = ((query, id(self.tables)), found)
         return found
@@ -2549,10 +2578,9 @@ class ReceptionAnswerPath:
             day, hour = _TT_DAY.search(when), _TT_HOUR.search(when)
             minute = 'now' if re.search(r'(?<!\w)одоо(?!\w)', when) else None
             if hour:
-                h, m = int(hour['h'] or hour['h2']), int(hour['m'] or hour['m2'] or 0)
-                if h > 23 or m > 59:
+                minute = clock_minute(when, hour)       # «орой 8 цагт» is 20:00, as for a teacher (#5)
+                if minute is None:
                     return None
-                minute = (h + 12 if 1 <= h <= 7 else h) * 60 + m
             return (None, None) if school else place[1:3], ((day[1] if day else None), minute, False)
         return None
 
@@ -2865,7 +2893,7 @@ class ReceptionAnswerPath:
         if asked_now:          # inside the school day: this minute; before or after it: the day's plan
             minute = this_minute if window[0] <= this_minute < window[1] else None
         intro = ''
-        target = self._teacher_target(day_word, today, this_minute, window)
+        target = self._teacher_target(day_word, today, this_minute, window, minute)
         reason = self._calendar_reason(now, target)
         if reason not in (None, 'reception_holiday'):
             return self._result(query, None, reason)
@@ -2918,13 +2946,15 @@ class ReceptionAnswerPath:
         return self._result(query, text + tail, 'reception_teacher_at', source_table='timetable')
 
     @staticmethod
-    def _teacher_target(day_word, today, this_minute, window):
-        """The date a teacher's day-or-hour question asks about: today, tomorrow, the day after, or the coming weekday —
-        the same weekday today while the school day lasts, afterwards next week's."""
+    def _teacher_target(day_word, today, this_minute, window, minute=None):
+        """The date a day-or-hour question asks about: today, tomorrow, the day after, or the coming weekday — the
+        same weekday today while the school day lasts and the asked hour is still ahead, afterwards next week's.
+        Teachers and offices read a weekday the same way (12/09 code review #14: «лхагва гарагт 9 цагт» asked on a
+        Wednesday afternoon was today for a teacher and next Wednesday for an office)."""
         if day_word in (None, 'өнөөдөр', 'маргааш', 'нөгөөдөр'):
             return today + timedelta(days={'маргааш': 1, 'нөгөөдөр': 2}.get(day_word, 0))
         ahead = (_DAY_LOOKUP[day_word] - today.weekday()) % 7
-        if ahead == 0 and this_minute >= window[1]:
+        if ahead == 0 and (this_minute >= window[1] or (isinstance(minute, int) and minute < this_minute)):
             ahead = 7
         return today + timedelta(days=ahead)
 
@@ -2974,7 +3004,7 @@ class ReceptionAnswerPath:
             minute = this_minute if window[0] <= this_minute < window[1] else None
             if minute is None:
                 return None
-        target = self._teacher_target(day_word, today, this_minute, window)
+        target = self._teacher_target(day_word, today, this_minute, window, minute)
         reason = self._calendar_reason(now, target)
         if reason not in (None, 'reception_holiday'):
             return None
@@ -3403,7 +3433,7 @@ class ReceptionAnswerPath:
             if found is None:
                 code = re.fullmatch(r'(.{1,40}?)\s+өрөө', value.strip())
                 if intent == 'office_floor' and code:
-                    return self._answer_legacy(code[1] + ' өрөө хаана вэ?', now=now) | {'query': query}
+                    return _asked_as(self._answer_legacy(code[1] + ' өрөө хаана вэ?', now=now), query)
                 return None  # not a recorded office ("Сургууль хэдэн цагт…"): main RAG path
             room, service = found
             if intent in _OFFICE_NOTES:
@@ -3425,7 +3455,7 @@ class ReceptionAnswerPath:
                 text = service.name + ' — албаны холбоо: ' + service.contact + '.'
             return reply(text, 'rooms', 'reception_service_lookup')
         if intent == 'room_floor':
-            return self._answer_legacy(value + ' өрөө хаана вэ?', now=now) | {'query': query}
+            return _asked_as(self._answer_legacy(value + ' өрөө хаана вэ?', now=now), query)
         if intent == 'department':
             matches = self._department_rooms(value)
             if not matches:

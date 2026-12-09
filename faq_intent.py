@@ -15,7 +15,9 @@ A match needs all of:
   3. with the encoder, a close meaning: the multilingual E5 cosine of the question and the FAQ's question,
      aliases or examples is at least `threshold`. Without the encoder only a single gated intent maps.
 Nothing is generated: the visitor sees the stored answer, and the stored question it answers stays with the
-result (`understood_as`, `faq_intent`) for the audit; the page does not show it (answer_presentation.present).
+result (`understood_as`, `faq_intent`) for the audit. The page shows that question above the answer («Таны асуултыг «…»
+гэж ойлгож хариуллаа.», kept by answer_presentation.present since the 12/09 code review #11), so a wrong reading is
+seen at once.
 """
 import json
 import re

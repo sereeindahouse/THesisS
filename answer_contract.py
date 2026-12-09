@@ -29,6 +29,13 @@ def spoken_text(result):
     return normalize_spoken_currency(normalize_spoken_notation(text))
 
 
+def private_spoken_text(result):
+    """The text «Сонсох» reads: staff mobiles hidden before the digits are turned into words («Утас 99…» would be
+    read «ес ес …», which no longer looks like a number to the filter), and once more after (12/09 code review #2)."""
+    from privacy_filter import hide_mobiles
+    return hide_mobiles(spoken_text(hide_mobiles(result)))
+
+
 def render_claims(claims):
     cited, lines = [], []
     for claim in claims:
