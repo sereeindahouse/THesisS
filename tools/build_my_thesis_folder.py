@@ -120,6 +120,12 @@ def planned_copies(root: Path):
     add('06_Систем', _newest(root.glob('papers/*page-sections*.mn.md')), 'Хуудасны_хэсгээр_хариулах.mn.md')
     # 11/25 (3): «эхлээд сургуулийн үндсэн асуулт, багшийн мэдээлэл, өрөөг бүгдийг хий» — бүх багш, өрөө, албаар шалгасан нь.
     add('06_Систем', _newest(root.glob('papers/*basic-questions*.mn.md')), 'Үндсэн_асуултын_шалгалт.mn.md')
+    # 12/09: ARS academic pipeline on the ТСА text — Stage 2.5 integrity, the wording list the user marks, reviewer cards.
+    add('01_Диплом', _newest(root.glob('papers/*thesis-academic-review*/integrity-stage25.md')),
+        'Шалгалт_1_бүрэн_бүтэн_байдал_2026-12-09.md')
+    add('01_Диплом', _newest(root.glob('papers/*thesis-academic-review*/register-roadmap.md')),
+        'Шалгалт_2_хэллэгийн_засварын_жагсаалт_2026-12-09.md')
+    add('01_Диплом', _newest(root.glob('papers/*thesis-academic-review*/cards.md')), 'Шалгалт_3_шалгагч_5_хүний_карт_2026-12-09.md')
     # 12/09: the Max plan ends 12/15 — the day-by-day plan for the heavy work before then.
     add('00_Хуваарь', _newest(root.glob('reports/7 хоногийн хүнд ажлын хуваарь *.md')), '12-09_12-15_хүнд_ажлын_хуваарь.md')
     # 12/09: the user could not find the website, cost and question-saving plans («where is our website calculation and

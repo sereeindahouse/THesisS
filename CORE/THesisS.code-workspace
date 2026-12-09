@@ -29,6 +29,6 @@
       "statusBar.foreground": "#FFFFFF",
       "activityBar.activeBorder": "#C6A8EF"
     },
-    "window.title": "[THesisS · III] III · Үзлэг №1 (12/08)-ийн шүүмжийг шалгаж (үндсэндээ зөв), ТСА-ийн бичвэрийн 3-р бүлги… ${separator} ${dirty}${activeEditorShort}"
+    "window.title": "[THesisS · III] III · ARS pipeline Stage 2.5: ТСА-ийн бичвэр FAIL, хэрэглэгчийн шийдвэр хүлээж байна (W… ${separator} ${dirty}${activeEditorShort}"
   }
 }
