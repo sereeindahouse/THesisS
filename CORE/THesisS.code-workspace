@@ -29,6 +29,6 @@
       "statusBar.foreground": "#FFFFFF",
       "activityBar.activeBorder": "#C6A8EF"
     },
-    "window.title": "[THesisS · III] III · ARS pipeline Stage 2.5: ТСА-ийн бичвэр FAIL, хэрэглэгчийн шийдвэр хүлээж байна (W… ${separator} ${dirty}${activeEditorShort}"
+    "window.title": "[THesisS · III] III · 24 шийдвэрээр ТСА-ийн бичвэр засагдсан (багшид үзүүлэх 47 х., бүтэн ноорог 59 х.)… ${separator} ${dirty}${activeEditorShort}"
   }
 }
