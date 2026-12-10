@@ -765,3 +765,8 @@ __pycache__/
 !/tests/test_question_log_report.py
 !/tests/test_build_chat_clone.py
 !/tests/page_script_harness.js
+# 2026-12-10: school news watcher (website daily, Facebook via a scheduled Claude task), temporary public link, Word flattener
+!/tools/watch_school_news.py
+!/tools/register_news_watch.ps1
+!/tools/public_link.py
+!/tools/thesis_docx/flatten_teacher.py
