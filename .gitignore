@@ -770,3 +770,9 @@ __pycache__/
 !/tools/register_news_watch.ps1
 !/tools/public_link.py
 !/tools/thesis_docx/flatten_teacher.py
+# 2026-12-13: W08 answer-selection comparison (rule vs Gemma on the same frozen evidence), reworded office questions
+!/tools/compare_selectors_w08.py
+!/tests/test_compare_selectors_w08.py
+!/tools/run_variant_questions.py
+!/papers/82-winter-reading-list-20261213.mn.md
+!/papers/83-w08-answer-selection-office-variants-20261213.mn.md
