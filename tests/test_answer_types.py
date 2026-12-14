@@ -137,6 +137,29 @@ class AnchorBindingTests(unittest.TestCase):
         # «одоогийн» (current) stays a topic word: the site rarely states who holds a post now.
         self.assertIn('одоог', rule_selector.key_terms('Оюутны зөвлөлийн одоогийн дарга хэн бэ?'))
 
+    def test_w08_spoken_grammar_words_are_no_topic(self):
+        # 12/14 (papers/83): a postposition, particle or adverb of a spoken question is no topic.
+        self.assertEqual(rule_selector.key_terms('Танай төгсөгчид төгсөөд голдуу яадаг юм бэ Ажилладаг юм уу'),
+                         ('төгсөгчид', 'төгсөөд'))
+        self.assertNotIn('руу', rule_selector.key_terms('Япон руу бүх хүүхдэдээ явуулдаг уу'))
+        self.assertNotIn('маань', rule_selector.key_terms('Хүүхэд маань дотуур байранд орж болох уу?'))
+        # «шилжин орвол»: «орох» after the «-н» converb only finishes the verb.
+        self.assertNotIn('орвол', rule_selector.key_terms('Механик инженерт 2-р курст шилжин орвол хэдэн жил суралцах вэ?'))
+        self.assertTrue(rule_selector.topic_covered(
+            'Танай төгсөгчид төгсөөд голдуу яадаг юм бэ',
+            'Сургуулиа төгсөөд цааш магистрын түвшинд үргэлжлүүлэн суралцах, төгсөгчид мэргэжлээрээ ажиллаж байна.'))
+        # «хэр» stays a topic word, so «хэр олон … ?» is not answered by a stray «2 сургууль».
+        self.assertIn('хэр', rule_selector.key_terms('Японы хэр олон сургуулиудтай хамтын ажиллагаатай вэ'))
+        # A noun ending in «-ан» is not a converb: a bed («ор») and «орох» after a noun stay (review).
+        self.assertIn('ор', rule_selector.key_terms('Нэг оюутан ор хэдэн төгрөгөөр түрээслэх вэ?'))
+        self.assertIn('орвол', rule_selector.key_terms('Дотуур байранд оюутан орвол'))
+        self.assertNotIn('орвол', rule_selector.key_terms('2-р курст шилжиж орвол'))
+        # «тулд», «үед» state a condition and stay.
+        self.assertIn('тулд', rule_selector.key_terms('Элсэхийн тулд юу хэрэгтэй вэ'))
+        # A question of grammar words alone has no topic and covers no paragraph.
+        self.assertEqual(rule_selector.key_terms('Маань минь юугаараа'), ())
+        self.assertFalse(rule_selector.relevant_to_question('Маань минь юугаараа', 'Элсэлтийн журам'))
+
     def test_dated_period_needs_a_calendar_date(self):
         query = '2026 оны элсэлтийн цахим бүртгэл хэдий хугацаанд явагдсан бэ?'
         self.assertEqual(expected_value(query)[0], 'date')

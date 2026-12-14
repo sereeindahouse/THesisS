@@ -38,6 +38,15 @@ REQUEST_WORDS = frozenset('''хэлнэ хэлээрэй хэлж хэлээд �
 # The same kinds of words as the search index writes them (it cuts endings: «хэддүгээр» → «хэддүг»),
 # and the school's short names (11/17 (5)).
 QUESTION_TERMS = frozenset('хэддүг хэдий хэдийд хэдийн шмтк nmct'.split())
+# W08 (12/14): grammar words of a spoken question name no topic: postpositions («Япон руу»),
+# possessive and emphatic particles («хүүхэд маань»), «тийм»,
+# question words and adverbs («юугаараа», «голдуу», «яадаг») and «байгаа», «вий».
+# A source never repeats them, so a short question needing 85% of its terms was refused
+# although the paragraph that answers it was found (22 of 70 such questions, papers/83).
+# «хэр» stays: without it «Японы хэр олон сургуультай …?» was answered with «Тус 2 сургуулийн …».
+# «тулд», «үед» stay: they state a condition a source must share (review).
+FUNCTION_WORDS = frozenset('''руу рүү луу лүү маань минь чинь тийм
+    юугаараа юугаар голдуу ихэвчлэн яадаг байгаа вий'''.split())
 # «өнөөдрийг / одоог хүртэл» (to date) frames a cumulative figure; removed as a phrase, since
 # «одоогийн» (current: «одоогийн дарга») cuts to the same «одоог» and must stay a topic word.
 TO_DATE = re.compile(r'(?<!\w)(?:өнөөдрийг|өнөөг|одоог)\s+хүртэл(?!\w)', re.I)
@@ -71,7 +80,11 @@ SEE_VERB = re.compile(r'(?<!\w)(?:хар(?:на|ах|ж\s+болно|агдан�
 # Pages about the school as a whole (not a department, programme, event or news item).
 SCHOOL_WIDE_PATH = re.compile(r'^/(?:about(?:/.*)?|contact|elselt|elseltiin-juram/.*|student)?/?$')
 SCHOOL_NAME = re.compile(r'(?<!\w)шинэ\s+монгол\s+технологийн\s+коллеж\w*', re.I)
-LIGHT_VERB = re.compile(r'(?<!\w)(\w{3,}(?:[аэоөиу]ж|[^г\W]ч))\s+ор(?:ж|ох|сон|дог|но)?(?!\w)')
+# W08 (12/14): also the «-н» converb and the conditional («2-р курст шилжин орвол …» keeps «шилжин»).
+# After «-н» only a verb stem in «ж/ч/ц/л» («шилжин», «суралцан») and a verb form of «орох»:
+# a noun («оюутан орвол», «машин») keeps its «орох» (review).
+LIGHT_VERB = re.compile(r'(?<!\w)(\w{3,}(?:[аэоөиу]ж|[^г\W]ч))\s+ор(?:ж|ох|сон|дог|но|вол)?(?!\w)'
+                        r'|(?<!\w)(\w{2,}[жчцл][аэоөиу]н)\s+ор(?:ж|ох|сон|дог|но|вол)(?!\w)')
 FINAL_PREDICATE = re.compile(r'(?:даг|дэг|дог|дөг|на|нэ|но|нө|сан|сэн|сон|сөн|ах|эх|ох|өх)$')
 NUMERIC_QUESTION = re.compile(r'(?<!\w)(?:хэзээ|хэдэн|хэд|хэдэд|хэдний|хэддүгээр)(?!\w)')
 SHORT_QUESTION_TERMS = 6
@@ -143,9 +156,9 @@ def _all_terms(query):
     text = TO_DATE.sub(' ', SCHOOL_NAME.sub(' сургууль ', normalise_units(query, numerals=True)))
     # «2-р курст шилжиж орж болох уу?»: after a converb («шилжиж») «орох» only finishes the verb
     # («transfer in»), so the source's «2-р курс шилжин» need not repeat it (round 6).
-    text = LIGHT_VERB.sub(r'\1', text)
+    text = LIGHT_VERB.sub(lambda match: match.group(1) or match.group(2), text)
     return tuple(term for term in dict.fromkeys(_stems(text))
-                 if term not in REQUEST_WORDS and term not in QUESTION_TERMS)
+                 if term not in REQUEST_WORDS and term not in QUESTION_TERMS and term not in FUNCTION_WORDS)
 
 
 def key_term_coverage(query, text):
