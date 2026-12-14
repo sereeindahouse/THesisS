@@ -1,5 +1,7 @@
-"""The 12/15 seminar deck (last seminar of the first semester): this week's work, the answer-selection comparison,
-the training office's questions asked in other words, weak points, what was added to the ТСА text, the winter plan.
+"""The 12/15 seminar deck (last seminar of the first semester): this week's work, the question sets used (who prepared
+them; no real users' questions yet), the retrieval and answer-selection comparisons, the training office's 30 questions
+(counted per question), weak points, the system in real use (website, storing questions, help, rating after use),
+what was added to the ТСА text, the winter plan. Second version 12/14 after the user's review.
 
 Drawn on the department's slide file with the v126 helpers (one font, sizes 15 / 14 / 11, named tables and figures).
 Every number comes from numbers.json, which is written from the measurement files of 2026-12-13
@@ -92,17 +94,25 @@ fills = [None] + [[GREEN if mark == '✓' else YELLOW, None, None] for mark, _, 
 table(s, LEFT, 1.65, [0.42, 3.35, WIDTH - 3.77], rows, aligns=[CENTER, PP_ALIGN.LEFT, PP_ALIGN.LEFT], min_row=0.3,
       fills=fills)
 
-# ---- 4. retrieval comparison (W07) ---------------------------------------------------------------------------------
+# ---- 4. the question sets: who prepared them; no real users' questions yet (user 12/14) ----------------------------
+s = content_slide('ШАЛГАХАД АШИГЛАСАН АСУУЛТ')
+top = lead_and_caption(s, N['sets_lead'], N['sets_caption'])
+last = len(N['sets_rows'])
+bottom = top + table(s, LEFT, top, [2.3, 2.2, 0.7, WIDTH - 5.2],
+                      [['Асуултын багц', 'Хэн, хэзээ бэлдсэн', 'Тоо', 'Онцлог']] + N['sets_rows'],
+                      aligns=[PP_ALIGN.LEFT, PP_ALIGN.LEFT, CENTER, PP_ALIGN.LEFT], min_row=0.3,
+                      fills=[None] + [[None] * 4 for _ in range(last - 1)] + [[BAND] * 4])
+text(s, LEFT, bottom + 0.14, WIDTH, 0.7, N['sets_note'])
+
+# ---- 5. retrieval comparison (W07) ---------------------------------------------------------------------------------
 s = content_slide('ХАЙЛТЫН АРГУУДЫН ХАРЬЦУУЛАЛТ')
-top = lead_and_caption(s, N['w07_lead'], 'Хүснэгт 2. Хайлтын эхний 1, 3, 5 үр дүнд зөв эх сурвалж багтсан асуулт '
-                       '(94 асуулт, 2026.12.07; хөгжүүлэлтийн дүн)')
-bottom = top + table(s, LEFT, top, [3.2, 1.25, 1.25, 1.25, WIDTH - 6.95], [
-    ['Хайлтын арга', 'Эхний 1', 'Эхний 3', 'Эхний 5', 'Сургалтын албаны 40 асуулт, эхний 3']] + N['w07_rows'],
-    aligns=[PP_ALIGN.LEFT, CENTER, CENTER, CENTER, CENTER], min_row=0.29,
-    fills=[None] + [[None] * 5 for _ in N['w07_rows'][:-1]] + [[BAND] * 5])
+top = lead_and_caption(s, N['w07_lead'], N['w07_caption'])
+bottom = top + table(s, LEFT, top, [2.75, 0.9, 0.9, 0.9, (WIDTH - 5.45) / 2, (WIDTH - 5.45) / 2],
+                      [N['w07_header']] + N['w07_rows'], aligns=[PP_ALIGN.LEFT] + [CENTER] * 5, min_row=0.29,
+                      fills=[None] + [[None] * 6 for _ in N['w07_rows'][:-1]] + [[BAND] * 6])
 text(s, LEFT, bottom + 0.14, WIDTH, 0.9, N['w07_note'])
 
-# ---- 5. answer selection: rule vs LLM (W08) -------------------------------------------------------------------------
+# ---- 6. answer selection: rule vs LLM (W08) -------------------------------------------------------------------------
 s = content_slide('ХАРИУЛТ СОНГОХ ХОЁР АРГА: ДҮРЭМ БА LLM')
 top = lead_and_caption(s, N['w08_lead'], N['w08_caption'])
 w08 = N['w08_rows']
@@ -110,26 +120,34 @@ bottom = top + table(s, LEFT, top, N['w08_widths'], w08, aligns=[PP_ALIGN.LEFT] 
                       min_row=0.29)
 text(s, LEFT, bottom + 0.12, WIDTH, 1.0, N['w08_note'])
 
-# ---- 6. the training office's questions in other words ------------------------------------------------------------
-s = content_slide('СУРГАЛТЫН АЛБАНЫ АСУУЛТАД ХАРИУЛСАН БАЙДАЛ')
+# ---- 7. the training office's 30 questions, counted per question ---------------------------------------------------
+s = content_slide(N['office_title'])
 top = lead_and_caption(s, N['office_lead'], N['office_caption'])
 orow = N['office_rows']
 fills = [[None] * 6] + [[None, None] + [CLASS[k][0] for k in ('зөв', 'бүрэн бус', 'хэт болгоомжилсон', 'буруу')]
                         for _ in orow]
 bottom = top + table(s, LEFT, top, [2.75, 0.75, 1.3, 1.3, 1.4, WIDTH - 7.5],
-                      [['Асуултын хэлбэр', 'Тоо', 'Зөв', 'Бүрэн бус', 'Хэт болгоомжилсон', 'Буруу']] + orow,
+                      [['Асуултын хэлбэр', 'Асуулт', 'Зөв', 'Бүрэн бус', 'Хэт болгоомжилсон', 'Буруу']] + orow,
                       aligns=[PP_ALIGN.LEFT] + [CENTER] * 5, min_row=0.28, fills=fills)
 text(s, LEFT, bottom + 0.1, WIDTH, 1.1, N['office_note'])
 
-# ---- 7. weak points: code and system problems for the winter ---------------------------------------------------------
+# ---- 8. weak points: code and system problems for the winter ---------------------------------------------------------
 s = content_slide('СУЛ ТАЛ: КОД БА СИСТЕМИЙН АСУУДАЛ')
-caption(s, LEFT, 1.0, WIDTH, 'Хүснэгт 5. Олдсон сул тал, нотолгоо ба өвөл хийх ажил', align=PP_ALIGN.LEFT)
+caption(s, LEFT, 1.0, WIDTH, N['weak_caption'], align=PP_ALIGN.LEFT)
 table(s, LEFT, 1.25, [2.45, 3.7, WIDTH - 6.15], [['Сул тал', 'Нотолгоо (хөгжүүлэлтийн шалгалт)', 'Өвөл хийх']]
       + N['weak_rows'], aligns=[PP_ALIGN.LEFT] * 3, min_row=0.27)
 
-# ---- 8. what was added to the ТСА text ---------------------------------------------------------------------------------
+# ---- 9. the system in real use: website, storing questions, help when stuck, rating after use (user 12/14) ----------
+s = content_slide(N['use_title'])
+top = lead_and_caption(s, N['use_lead'], N['use_caption'])
+bottom = top + table(s, LEFT, top, [1.55, 3.05, 2.65, WIDTH - 7.25],
+                      [['Хэсэг', 'Одоо байгаа', 'Дутуу', 'Хэзээ']] + N['use_rows'],
+                      aligns=[PP_ALIGN.LEFT] * 4, min_row=0.3)
+text(s, LEFT, bottom + 0.1, WIDTH, 0.5, N['use_note'])
+
+# ---- 10. what was added to the ТСА text --------------------------------------------------------------------------------
 s = content_slide('ТСА-ИЙН БИЧВЭРТ НЭМСЭН ЗҮЙЛ')
-caption(s, LEFT, 1.0, 3.3, 'Хүснэгт 6. Бичвэрийн хэмжээ', align=PP_ALIGN.LEFT)
+caption(s, LEFT, 1.0, 3.3, N['thesis_caption'], align=PP_ALIGN.LEFT)
 table(s, LEFT, 1.25, [1.55, 0.85, 0.85], [['', '12/07', '12/10']] + N['thesis_rows'],
       aligns=[PP_ALIGN.LEFT, CENTER, CENTER], min_row=0.28)
 x2 = LEFT + 3.6
@@ -142,13 +160,13 @@ for number, item in enumerate(N['thesis_items'], 1):
     y += block + 0.1
 text(s, LEFT, 4.95, WIDTH, 0.3, N['thesis_note'], size=SMALL, color=MUTED)
 
-# ---- 9. winter plan ------------------------------------------------------------------------------------------------------
+# ---- 11. winter plan -----------------------------------------------------------------------------------------------------
 s = content_slide('ӨВЛИЙН АЖЛЫН ТӨЛӨВЛӨГӨӨ')
-caption(s, LEFT, 1.0, WIDTH, 'Хүснэгт 7. 2026.12.14 – 2027.02.14-ний ажил (төлөвлөгөөний долоо хоногоор)', align=PP_ALIGN.LEFT)
-table(s, LEFT, 1.25, [1.25, 4.6, WIDTH - 5.85], [['Хугацаа', 'Ажил', 'Гарах үр дүн']] + N['plan_rows'],
+caption(s, LEFT, 1.0, WIDTH, N['plan_caption'], align=PP_ALIGN.LEFT)
+table(s, LEFT, 1.25, [1.75, 5.0, WIDTH - 6.75], [['Хугацаа', 'Ажил', 'Гарах үр дүн']] + N['plan_rows'],
       aligns=[PP_ALIGN.LEFT] * 3, min_row=0.27)
 
-# ---- 10. conclusion ----------------------------------------------------------------------------------------------------
+# ---- 12. conclusion ----------------------------------------------------------------------------------------------------
 s = content_slide('ДҮГНЭЛТ')
 half = (WIDTH - 0.5) / 2
 for index, (label, items) in enumerate((('Хийсэн ажил', N['done']), ('Дараагийн ажил', N['next']))):
@@ -161,7 +179,7 @@ for index, (label, items) in enumerate((('Хийсэн ажил', N['done']), ('
         text(s, x + 0.36, y, half - 0.36, block, item)
         y += block + 0.14
 
-# ---- 11. thank you ---------------------------------------------------------------------------------------------------------
+# ---- 13. thank you ---------------------------------------------------------------------------------------------------------
 s = blank_slide(cover)
 list(graft(s, cover, [node for node in cover.shapes._spTree if node.tag == qn('p:sp')][:2]))
 text(s, 1.0, 2.2, 8.0, 0.8, 'БАЯРЛАЛАА', size=36, color=TITLE_BLUE, bold=True, align=CENTER, anchor=MIDDLE)
