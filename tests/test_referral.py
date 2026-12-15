@@ -58,6 +58,14 @@ class ReferralTest(unittest.TestCase):
         self.assertEqual(refer('Дадлагын гэрээг хаана бүртгүүлэх вэ?')['office'],
                          'Гадаад харилцаа, карьер хөгжлийн төв (1007 өрөө, 10-р давхар)')
         self.assertEqual(refer('2-р курст шилжиж орж болох уу?')['office'], 'Сургалтын алба (406 өрөө, 4-р давхар)')
+        # 12/15, the user's seminar chat: assessment, regulations and credits got the general phone; a student's matter
+        # with no other rule goes to the training office (the user: «оюутан бол сургалтын алба»).
+        for query in ('оюутныг хэрхэн үнэлдэг вэ', 'үнэлгээний журам байдаг уу', 'Голч дүн хэдээс дээш байх ёстой вэ?',
+                      'дэд баклавр авахад хэдэн кредит хэрэгтэй вэ', 'Оюутан чөлөөний хуудсаа хаанаас авах вэ'):
+            self.assertEqual(refer(query)['office'], 'Сургалтын алба (406 өрөө, 4-р давхар)', query)
+        # the earlier rules still win: the dormitory's rules are the student office's, a fee is finance's.
+        self.assertNotEqual(refer('Дотуур байрны журам ямар вэ?')['office'], 'Сургалтын алба (406 өрөө, 4-р давхар)')
+        self.assertEqual(refer('Оюутны төлбөр хэзээ төлөх вэ?')['office'], 'Санхүүгийн алба (804 өрөө, 8-р давхар)')
         # 12/04 (user): a language lesson's hours, year and level are the training office's, not the career centre's;
         # going to Japan (work, transfer, exchange, scholarship) stays with the career centre.
         for lesson in ('Япон хэл хэдэн цаг үздэг вэ', 'Япон хэл хэддүгээр курсээс үздэг вэ?',

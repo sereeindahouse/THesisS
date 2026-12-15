@@ -1876,8 +1876,11 @@ class ChatRAG:
         answered = self.policy.route(database, mapped['question'], allow_draft=allow_draft)
         if not answered.get('answer') or answered.get('answer_faq_id') != mapped['faq_id']:
             return None
-        answered.update(query=query, faq_intent=mapped, understood_as=mapped['question'], related_sources=[],
-                        suggestions=[], message='Таны асуултыг «' + mapped['question'] + '» гэж ойлгож хариуллаа.')
+        # The stored question or alias closest to the visitor's words (12/15): «Нийт хэдэн кредит судалдаг вэ?», not
+        # the stored answer's general title «Сургалтын онцлог нь юу вэ?».
+        shown = mapped.get('shown_as') or mapped['question']
+        answered.update(query=query, faq_intent=mapped, understood_as=shown, related_sources=[],
+                        suggestions=[], message='Таны асуултыг «' + shown + '» гэж ойлгож хариуллаа.')
         return self._remember(answered, allow_draft)
 
     def status(self):

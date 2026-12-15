@@ -52,7 +52,15 @@ _FORM_WORDS = frozenset(('вэ бэ уу юу үү юм хаана хаанаа�
                          'мэдээлэл асуулт сургууль сургуулийн сургуульд коллеж коллежийн шмтк '
                          # where and how one goes (code review 11/26: «байрладаг» shared «байр» with the dormitory)
                          'байрладаг байрлах байрлалтай байрлаж суудаг сууж ажилладаг ажиллаж очих ирэх явах '
-                         'багш багшийн багшаас өрөө өрөөнд өрөөний энд тэнд').split())
+                         'багш багшийн багшаас өрөө өрөөнд өрөөний энд тэнд '
+                         # 12/15, the user's seminar chat: «оюутныг хэрхэн үнэлдэг вэ» was offered «Hub Center гэж юу вэ?»
+                         # and «Оюутны зөвлөл гэж юу вэ?» — «how» and «student» name no topic in a school.
+                         'хэрхэн оюутан оюутны оюутныг оюутанд оюутнууд оюутнуудыг').split())
+
+# What a question asks ABOUT a thing, which a stored answer about the same thing may not hold (12/15, the user's
+# seminar chat: «компьютерийн ухааны мэргэжлийн тэнхмийн зорилго юу вэ» got the program's «what you study» answer).
+# When the question names one of these, the stored question or answer must name it too.
+_ASKED_ASPECTS = (('зорил',), ('алсын хараа',), ('үнэт зүйл',), ('зарчим',))
 
 
 def _topic_stems(text):
@@ -109,6 +117,30 @@ class FaqIntents:
             return False
         numbers = set(_NUMBER.findall(_YEAR.sub(' ', query)))
         return numbers <= set(_NUMBER.findall(faq_text)) | set(map(str, allowed))
+
+    def _closest_wording(self, query_vector, faq):
+        """The stored question or alias closest to the question, shown as «Таны асуултыг «…» гэж ойлгож хариуллаа.»
+        (12/15, the user's seminar chat: «… дэд баклавр авахад хэдэн кредит …» was shown as «Сургалтын онцлог нь юу
+        вэ?» while the same stored answer also holds «Нийт хэдэн кредит судалдаг вэ?»)."""
+        variants = tuple(text for text in [faq.get('question', '')] + list(faq.get('question_aliases') or []) if text)
+        if len(variants) < 2:
+            return faq.get('question')
+        try:
+            if variants not in self._vectors:
+                self._vectors[variants] = self._embed(variants)
+            scores = self._vectors[variants] @ query_vector
+        except Exception:
+            return faq.get('question')
+        return variants[int(scores.argmax())]
+
+    @staticmethod
+    def _aspects_fit(query, faq_text):
+        """Every aspect the question asks about (a goal, a vision …) is named in the stored question or answer."""
+        asked_flat, stored_flat = _flat(query), _flat(faq_text)
+        asked_words, stored_words = _WORD.findall(asked_flat), _WORD.findall(stored_flat)
+        return all(not any(_has(term, asked_words, asked_flat) for term in aspect)
+                   or any(_has(term, stored_words, stored_flat) for term in aspect)
+                   for aspect in _ASKED_ASPECTS)
 
     def _embed(self, texts):
         with self._lock:
@@ -182,6 +214,8 @@ class FaqIntents:
             # хэдэн оноос ашиглаж байна вэ?» is not answered by the campus FAQ, which has no year (answer_types.py).
             if not value_supported(query, faq.get('answer', '')):
                 continue
+            if not self._aspects_fit(query, text):
+                continue
             candidates.append((intent, hits, faq))
         if not candidates:
             return None
@@ -198,6 +232,7 @@ class FaqIntents:
             if best < self.threshold:
                 return None
             return dict(faq_id=intent['faq_id'], question=faq['question'], similarity=round(best, 4),
+                        shown_as=self._closest_wording(query_vector, faq),
                         concept_words=hits, method='concept_words+e5',
                         others=[dict(faq_id=row[1]['faq_id'], similarity=round(row[0], 4)) for row in scored[1:4]])
         if len(candidates) != 1:

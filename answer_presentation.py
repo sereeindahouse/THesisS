@@ -264,6 +264,11 @@ def direct_first(query, text):
     if not isinstance(text, str) or not text.strip() or not isinstance(query, str):
         return text
     q = query.casefold()
+    # 12/15, the user's seminar chat: «… тэнхмийн зорилго юу вэ» opened with the head's name; the asked mission first.
+    if re.search(r'(?<!\w)(?:эрхэм\s+)?зорил', q):
+        unit = re.match(r'(?P<head>[^\n]{3,160}эрхлэгч:\s*[^\n]+)\n\n(?P<mission>Эрхэм зорилго:[^\n]+)', text)
+        if unit:
+            return unit['mission'] + '\n\n' + unit['head'] + text[unit.end():]
     for asks, holds in _FIELDS:
         if asks.search(q):
             lines = text.split('\n')

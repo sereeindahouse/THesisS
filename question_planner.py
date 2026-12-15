@@ -114,7 +114,11 @@ COLLEAGUES = re.compile(r'(?:нь\s+)?(?:(?:тэр|энэ)\s+тэнхимийн\
 # «Маргааш 10 цагт уулзаж» into the e-mail part (11/28 (2)). No number, day, hour or verb form.
 NOT_A_SUBJECT = re.compile(r'\d+(?![\d:.])(?!\s*(?:тоот|-?р\s+өрөө))|\d+[:.]\d|(?<!\w)(?:өнөөдөр|маргааш|нөгөөдөр|одоо|цаг\w*|гараг\w*|даваа|мягмар|лхагва|пүрэв|'
                            r'баасан|бямба|ням|уулз\w*|холбогд\w*|байх|байна|байгаа|болох|болно|ирэх|очих|маань|минь|'
-                           r'\w+(?:вал|вэл|вол|вөл|бал|бэл|бол|бөл)|\w{3,}(?:аад|ээд|оод|өөд))(?!\w)', re.I)
+                           r'\w+(?:вал|вэл|вол|вөл|бал|бэл|бол|бөл)|\w{3,}(?:аад|ээд|оод|өөд)|'
+                           # 12/15, the user's seminar chat: «оюутныг хэрхэн үнэлдэг вэ» then «үнэлгээний журам байдаг уу» was
+                           # shown as «оюутныг хэрхэн үнэлгээний журам байдаг уу» — a «how» question asks about an
+                           # action, not a thing a follow-up can point at.
+                           r'хэрхэн)(?!\w)', re.I)
 # 11/28 (3), the user's chat: «… хэддүгээр ангиас ордог вэ …» then «тэгвэл очиж уулзая гэвэл хэнтэй уулзах вэ» — who to go
 # to about what was just asked; «олдсонгүй» was shown.
 WHO_TO_ASK = re.compile(r'(?:(?:за|тэгвэл|тэгэхээр|тэгээд|тэгэх\s+юм\s+бол)\s*,?\s+)?'
@@ -581,7 +585,9 @@ class QuestionPlanner:
         match = QUESTION_WORD.search(part)
         subject = part[:match.start()].strip(' ,') if match else ''
         # «Дотуур байр байдаг уу, хэдэн төгрөг вэ» (11/28 (3)): «байдаг» is no part of the thing asked about.
-        return re.sub(r'(?:\s+(?:байдаг|байна|байгаа|бий|байх|болох|болдог|нь))+$', '', subject, flags=re.I).strip(' ,')
+        # 12/15: a habitual verb at the end («Номын сан ажилладаг уу», «оюутныг хэрхэн үнэлдэг вэ») is no part of it either.
+        return re.sub(r'(?:\s+(?:байдаг|байна|байгаа|бий|байх|болох|болдог|нь|\w{3,}(?:даг|дэг|дог|дөг)))+$', '', subject,
+                      flags=re.I).strip(' ,')
 
     def _person(self, text):
         """The teacher or staff member a part names («Н.Соронзонболд багш»), or None."""

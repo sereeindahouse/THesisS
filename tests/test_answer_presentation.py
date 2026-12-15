@@ -56,6 +56,16 @@ class CleanTextTests(unittest.TestCase):
 
 
 class DirectFirstTests(unittest.TestCase):
+    def test_seminar_1215_a_goal_question_gets_the_mission_first(self):
+        # 12/15, the user's seminar chat: a department's goal is asked, so the mission comes before the head's name.
+        unit = ('Компьютерын ухааны тэнхимийн эрхлэгч: Н.Соронзонболд.\n\n'
+                'Эрхэм зорилго: Инженерийг бэлтгэхэд оршино.\n\nARC Co., Ltd')
+        self.assertEqual(direct_first('компьютерийн ухааны тэнхмийн зорилго юу вэ', unit),
+                         'Эрхэм зорилго: Инженерийг бэлтгэхэд оршино.\n\nКомпьютерын ухааны тэнхимийн эрхлэгч: '
+                         'Н.Соронзонболд.\n\nARC Co., Ltd')
+        self.assertEqual(direct_first('Компьютерын ухааны тэнхимийн эрхлэгч хэн бэ?', unit).split('\n')[0],
+                         'Компьютерын ухааны тэнхимийн эрхлэгч: Н.Соронзонболд.')
+
     def test_the_asked_field_moves_to_the_top(self):
         text = 'Хаяг: Улаанбаатар\nУтас: +976 75777799\nИмэйл: info@nmct.edu.mn'
         self.assertEqual(direct_first('Сургуулийн имэйл хаяг юу вэ?', text).split('\n')[0], 'Имэйл: info@nmct.edu.mn')

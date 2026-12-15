@@ -63,6 +63,33 @@ class ConceptWordTests(unittest.TestCase):
         self.assertEqual(intents.match('Хоолны газар байгаа юу', FAQS)['faq_id'], 'faq.canteen')
 
 
+class SeminarTests(unittest.TestCase):
+    """12/15, the user's seminar chat."""
+    PROGRAM = {'faq.cs.program': dict(question='Компьютерын ухааны хөтөлбөрт юу сурдаг вэ?', question_aliases=[],
+                                      answer='Компьютерын ухааны хөтөлбөрт программчлал, алгоритм … суралцана.')}
+    PROGRAM_INTENT = [dict(faq_id='faq.cs.program', require=[['компьютер'], ['юу', 'хөтөлбөр']], exclude=['тэнхим', 'тэнхм'])]
+
+    def test_a_goal_question_is_not_answered_by_a_faq_without_a_goal(self):
+        intents = FaqIntents([dict(faq_id='faq.cs.program', require=[['компьютер'], ['юу']])])
+        self.assertIsNone(intents.match('компьютерийн ухааны мэргэжлийн зорилго юу вэ', self.PROGRAM))
+        self.assertEqual(intents.match('компьютерийн ухаанд юу сурдаг вэ', self.PROGRAM)['faq_id'], 'faq.cs.program')
+
+    def test_spoken_department_spelling_is_excluded_like_the_written_one(self):
+        intents = FaqIntents(self.PROGRAM_INTENT)
+        self.assertIsNone(intents.match('компьютерийн ухааны тэнхмийн хөтөлбөр юу вэ', self.PROGRAM))
+
+    def test_the_closest_stored_wording_is_shown(self):
+        faqs = {'faq.fee': dict(FAQS['faq.fee'], question='Сургалтын онцлог юу вэ?',
+                                question_aliases=['Жилийн төлбөр хэд вэ?'])}
+        mapped = FaqIntents(INTENTS, threshold=0.5, encoder=FakeEncoder()).match('Жилийн төлбөр хэд вэ?', faqs)
+        self.assertEqual(mapped['question'], 'Сургалтын онцлог юу вэ?')
+        self.assertEqual(mapped['shown_as'], 'Жилийн төлбөр хэд вэ?')
+
+    def test_how_and_student_are_no_topic_for_suggestions(self):
+        from faq_intent import _topic_stems
+        self.assertEqual(_topic_stems('оюутныг хэрхэн үнэлдэг вэ'), {'үнэл'})
+
+
 class MatchTests(unittest.TestCase):
     def test_the_closest_meaning_above_the_threshold(self):
         encoder = FakeEncoder()

@@ -78,6 +78,16 @@ class QuestionPlannerTests(unittest.TestCase):
         self.assertEqual(plan.plan('Эрхлэгч нь хэн бэ?', previous='Механик тэнхим хаана вэ?')['parts'][0]['query'],
                          'Механик тэнхимийн эрхлэгч хэн бэ?')
 
+    def test_seminar_1215_an_action_is_no_thing_to_point_at(self):
+        # 12/15, the user's chat: «оюутныг хэрхэн үнэлдэг вэ» then «үнэлгээний журам байдаг уу» was shown as
+        # «оюутныг хэрхэн үнэлгээний журам байдаг уу»; the follow-up is a question of its own.
+        plan = QuestionPlanner(enabled=True, split_compound=True, class_groups=True, staff_names=True, given_names={},
+                               offices=['Номын сан'], topic_keywords=['анги', 'багш'], staff=[], class_names=[])
+        self.assertEqual(plan.plan('үнэлгээний журам байдаг уу', previous='оюутныг хэрхэн үнэлдэг вэ')['parts'][0]['query'],
+                         'үнэлгээний журам байдаг уу')
+        self.assertEqual(plan.plan('Хэдэн цагт хаадаг вэ?', previous='Номын сан хаана вэ?')['parts'][0]['query'],
+                         'Номын сан хэдэн цагт хаадаг вэ?')
+
     def test_round13_spoken_class_genitive_names_and_there(self):
         plan = QuestionPlanner(enabled=True, split_compound=True, class_groups=True, staff_names=True,
                                given_names={'сэлмаа': 'Б.Сэлмаа'}, offices=['Номын сан'], topic_keywords=['анги', 'багш'],
