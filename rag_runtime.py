@@ -20,6 +20,7 @@ from uuid import uuid4
 from reception_tables import ReceptionAnswerPath, floor_text
 from stt_text_normalization import Normalizer
 from llm_runtime import LLMRuntime, _json_object
+from safety_support import (PSYCHOLOGIST, REASON as SAFETY_REASON, crisis_answer, crisis_question)
 from referral import _question_office, attach_referral, load_referral, load_topic_rules
 # «… — энэ талаар хэнд хандах вэ?», «хэнтэй уулзах вэ», «хаашаа очих вэ»: who to go to about a topic (11/28 (3)).
 WHO_TO_ASK_END = re.compile(r'(?:хэнтэй\s+уулз\w*|хэнд\s+ханд\w*|хэнээс\s+асуу\w*|хаашаа\s+оч\w*|хаана\s+оч\w*|'
@@ -1947,6 +1948,14 @@ class ChatRAG:
             return deepcopy(result)
 
     def route(self, database, query, *, allow_draft=False, stt_text=False):
+        # 12/17 audit: «төлбөр нь хэд вэ» missed the stored «төлбөр хэд вэ» and showed a career page's «100%». The
+        # particle «нь» before «хэд» asks nothing more, so the question is read without it first.
+        plain = re.sub(r'\s+нь(?=\s+хэд(?:эн)?(?!\w))', '', query) if isinstance(query, str) else query
+        if plain != query:
+            read = self._route_question(database, plain, allow_draft=allow_draft, stt_text=stt_text)
+            if read.get('answer'):
+                read['query'] = query
+                return self._remember(read, allow_draft)
         result = self._route_question(database, query, allow_draft=allow_draft, stt_text=stt_text)
         # 12/04: «Сургалтын онцлог нь юу вэ» has the training office's own stored answer (content v10). A package without
         # it answered this wording with the school's introduction before, and still does (review, 12/04).
@@ -1961,6 +1970,8 @@ class ChatRAG:
     def _route_question(self, database, query, *, allow_draft=False, stt_text=False):
         started = time.perf_counter()
         timings = {'policy': 0.0, 'retrieval': 0.0, 'generation': 0.0}
+        if crisis_question(query):
+            return self._safety_answer(database, query, allow_draft, started)
         # Only server-verified STT lineage opts in. Raw ASR/scoring is untouched;
         # this is a separate search representation, never a human correction.
         prepared = self.normalizer.normalize(query) if stt_text is True and self.normalizer.enabled else None
@@ -2026,6 +2037,19 @@ class ChatRAG:
             self._totals['generated_answers'] += int(bool(result.get('generated')))
             self._totals['direct_extracts'] += int(result.get('answer_kind') == 'official_website_extract')
         return result
+
+    def _safety_answer(self, database, query, allow_draft, started):
+        """Fixed help lines for a visitor who writes about ending their life (safety_support.py): before every other
+        route, nothing searched or generated."""
+        result = self.policy.route(database, query, allow_draft=allow_draft)
+        result.update(query=query, route='C', answer=crisis_answer(self._office_place(PSYCHOLOGIST)), message='',
+                      citations=[], related_sources=[], suggestions=[], candidates=[], clarification=None,
+                      exact_matches=[], generated=False, llm_calls=0, answer_kind=SAFETY_REASON, answer_faq_id=None,
+                      binding_faq_id=None, fact_ids=[], reason_code=SAFETY_REASON)
+        result['rag'] = dict(enabled=False, reason=SAFETY_REASON, llm_calls=0, answer_text_generated=False,
+                             source='safety_support')
+        result['latency_ms'] = round((time.perf_counter() - started) * 1000, 2)
+        return self._remember(result, allow_draft)
 
     def _route(self, database, query, *, allow_draft=False, timings=None):
         timings = {} if timings is None else timings

@@ -46,6 +46,8 @@ import secrets
 import sqlite3
 import threading
 
+from safety_support import crisis_question
+
 CONFIG_PATH = 'config/question-log.json'
 DEFAULTS = dict(enabled=False, path='runtime/question-log/questions.sqlite3', retention_days=None, delete_by=None,
                 review_queue=False, review_days=14, count_opt_outs=False, store_text=False)
@@ -223,7 +225,8 @@ def mask(text, keep_names=()):
 def sensitive_topics(*texts):
     """Sorted M10 topics found in any of the texts (lower-cased, spaces collapsed)."""
     joined = ' '.join(' '.join(text.split()).lower() for text in texts if isinstance(text, str)) + ' '
-    return sorted(topic for topic, pattern in _SENSITIVE_PATTERNS.items() if pattern.search(joined))
+    found = [topic for topic, pattern in _SENSITIVE_PATTERNS.items() if pattern.search(joined)]
+    return sorted(found + ['self_harm'] if crisis_question(joined) else found)
 
 
 def outcome(result):
@@ -409,6 +412,8 @@ class QuestionLog:
             question = ' '.join(question.split())[:1000]
             read_as = (result.get('latin_script') or {}).get('read_as')
             topics = sensitive_topics(question, read_as)
+            if result.get('reason_code') == 'safety_support' and 'self_harm' not in topics:
+                topics = sorted(topics + ['self_harm'])
             if topics:                                # 3.3 «Эмзэг сэдэв»: no row, only the week's count
                 label = _week(local)
                 self._write([('INSERT INTO topic_counts (week, topic, outcome, n) VALUES (?, ?, ?, 1) '

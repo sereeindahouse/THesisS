@@ -23,6 +23,8 @@ the label order of a number card, and the source line «(Эх сурвалж: <p
 """
 import re
 
+from privacy_filter import hide_mobiles
+
 _EMOJI = '\U0001F300-\U0001FAFF☀-➿⬀-⯿'
 
 # Menu fragments counted in the 11/17 website release (577 chunks): every department page
@@ -654,14 +656,46 @@ def is_fragment(text):
     return not any(says_something(line) for line in lines)
 
 
+_BARE_PERCENT = re.compile(r'\s*\d{1,3}\s*%\s*(?:\n|$)')
+
+
+# 12/17 audit: an excerpt was shown because it shared one word with the question. Two askings need more than that:
+# a yes/no about one point («дадлага заавал уу») needs a sentence that says it about that thing, and a question for a
+# phone number needs a number (the school's page lists an admission line whose number is not shown).
+_QUALIFIERS = ('заавал', 'үнэгүй', 'төлбөргүй', 'цалин')
+_PHONE_ASKED = re.compile(r'(?<!\w)(?:ут(?:ас|сны|сыг)\w*\s+(?:нь\s+)?(?:хэд|дугаар|юу\s+(?:вэ|бэ))|'
+                          r'(?:лавлах|холбоо\s+барих)\s+ут(?:ас|сны|сыг)|утасны\s+дугаар)', re.I)
+_PHONE = re.compile(r'\d{4}[\s-]?\d{4}')
+_YEARS = re.compile(r'20\d\d\s*[-–]\s*20\d\d')
+
+
+def _says_the_point(asked, shown):
+    """False when the question asks one qualifier («заавал», «үнэгүй» …) and no sentence of the excerpt joins it to
+    another word of the question, or asks a phone number and the excerpt has none."""
+    low = asked.casefold()
+    if _PHONE_ASKED.search(low) and not _PHONE.search(_YEARS.sub(' ', hide_mobiles(shown))):
+        return False
+    point = next((word for word in _QUALIFIERS if word in low), None)
+    others = [word[:5] for word in re.findall(r'[а-яөүё]{4,}', low) if point and not word.startswith(point)]
+    if not others:
+        return True
+    if point == 'заавал':
+        point = r'заавал|ёстой|авахгүй|болохгүй|шалгалтгүй|чөлөөл'
+    return any(re.search(point, sentence) and any(word in sentence for word in others)
+               for sentence in re.split(r'(?<=[.!?])\s+|\n+', shown.casefold()))
+
+
 def withhold_fragment(result):
     """A website excerpt of labels only, shown for an open question, becomes «not found» (where to ask is added
     after it); the withheld text stays in ``withheld_answer`` for the audit."""
     if (not isinstance(result, dict) or result.get('answer_kind') != 'rag_generated'
-            or not isinstance(result.get('answer'), str) or not result['answer'].strip()
-            or _VALUE_ASKED.search(str(result.get('query') or ''))):
+            or not isinstance(result.get('answer'), str) or not result['answer'].strip()):
         return result
-    if not is_fragment(clean_text(result['answer'])):
+    asked, shown = str(result.get('query') or ''), clean_text(result['answer'])
+    # 12/17 audit: an excerpt opening with a bare «100%» (a scholarship tile) read as «the school is free».
+    bare_percent = _BARE_PERCENT.match(shown) and not re.search(r'хөнгөл|хувь|%', asked)
+    if (not bare_percent and _says_the_point(asked, shown)
+            and (_VALUE_ASKED.search(asked) or not is_fragment(shown))):
         return result
     result.update(route='E', withheld_answer=result['answer'], answer=None, citations=[], clarification=None,
                   reason_code='website_fragment_withheld', message=_NOT_FOUND)
@@ -685,6 +719,11 @@ def present(result, *, confirmed_school_hours=False):
         if result.get('answer_kind') == 'official_website_snapshot':
             # A stored answer under another wording of its question: no stray «Тийм.», the asked name first.
             shown = named_first(result.get('query'), drop_yes(result.get('query'), shown))
+        if result.get('faq_intent'):
+            # 12/17 audit: a stored answer found by meaning may answer a neighbouring question; its «Тийм.» then
+            # affirmed the visitor's own («дадлага үнэгүй юу» -> «Тийм. … дадлага хийнэ»).
+            opened = re.match(r'Тийм[.!,]\s+(?=\S)', shown)
+            shown = _cap(shown[opened.end():]) if opened else shown
         if shown != answer:
             result['answer'] = shown
         if _UNDERSTOOD.match(str(result.get('message') or '')):

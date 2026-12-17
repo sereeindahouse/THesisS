@@ -317,6 +317,17 @@ def normalize_wording(text):
     text = re.sub(r'(?<!\w)((?:өрөө|алба|сан|төв|танхим|кабинет|лаборатори)\w*\s+)хэд(?:эн)?\s+давхар'
                   r'(?=\s+(?:вэ|бэ)\s*[?!.]*$|\s*[?!.]*$)', r'\1хэддүгээр давхарт', text, flags=re.I)
     text = re.sub(r'(?<!\w)хана(?=\s+(?:вэ|бэ|байдаг|байна|байрладаг)(?!\w)|\s*[?!.]*$)', 'хаана', text, flags=re.I)
+    # 12/17 audit: «… ямар цагаар ажилладаг вэ», «… ажлын цаг?» said «not found» although the hours are recorded.
+    text = re.sub(r'(?<!\w)ямар\s+цаг(?:аар|т)(?=\s+(?:' + _OPEN_VERB + r'))', 'хэдэн цагт', text, flags=re.I)
+    text = re.sub(r'(?<=\S)(\s+ажлын\s+цаг)(?:\s+нь)?(?=\s*[?!.]*$)', r'\1 хэд вэ', text, flags=re.I)
+    # … and «багш хаана байх вэ», «багшийг хаанаас олох вэ» did not reach the teacher's office. With a day word
+    # «хаана байх вэ» asks about that day, which the timetable reads as «өрөөндөө байх уу».
+    text = re.sub(r'(?<!\w)багшийг(?=\s+хаана)', 'багш', text, flags=re.I)
+    text = re.sub(r'(?<!\w)хаанаас\s+(?:нь\s+)?(?:олох|олж\s+болох)(?=\s+(?:вэ|бэ)(?!\w))', 'хаана байдаг', text,
+                  flags=re.I)
+    if re.search(r'багш', text, re.I) and not _CALENDAR_DATE.search(text):
+        place = 'өрөөндөө байх уу' if _TT_DAY.search(text.casefold()) else 'хаана байдаг вэ'
+        text = re.sub(r'(?<!\w)хаана\s+байх\s+(?:вэ|бэ)(?!\w)', place, text, flags=re.I)
     text = re.sub(r'(?<!\w)хэд(?:эн)?\s+давхарт(?!\w)', 'хэддүгээр давхарт', text, flags=re.I)
     # 11/26 (7), the comparison with the school's Facebook chat: «Сургалтын алба хэдэн тоот өрөөнд байдаг вэ?»,
     # «… аль өрөөнд байдаг вэ?» ask where it is; «… ажлын цаг хэдээс хэд хүртэл вэ?» asks the working hours.
@@ -452,6 +463,59 @@ _TT_HOUR = re.compile(r'(?<![\d:/.])(?P<h>\d{1,2})(?:[:.](?P<m>\d{2}))?\s*цаг
                       r'(?<![\d:/.])(?P<h2>\d{1,2}):(?P<m2>\d{2})(?![\d:])')
 # 12/09 code review (#6): «пүрэвт», «баасанд», «мягмарт» name the day as «пүрэв гарагт» does (the day was dropped and
 # today answered). Only the case ending is allowed after the day, so names stay names («Бямбасүрэн», «Баасанжав»).
+# «12 сарын 23-нд», «12/23-нд», «2027-01-05»: a calendar date (12/17 audit: «12 сарын 28-нд хичээлтэй юу?» was
+# answered with unrelated September news). The term calendar says what that day is.
+_CALENDAR_DATE = re.compile(
+    r'(?<![\d/.-])(?:(?P<iy>20\d{2})-(?P<im>\d{1,2})-(?P<id>\d{1,2})|'
+    r'(?:(?P<y>20\d{2})\s*оны\s+)?(?P<m>\d{1,2})\s*(?:-?\s*р\s+)?сарын\s+(?P<d>\d{1,2})|'
+    # «12/23» or «1/5-нд»; «1/3», «2/3 нь», «3/4 кредит» are fractions (review 12/17).
+    r'(?P<sm>\d{1,2})\s*/\s*(?P<sd>\d{2}(?!\d)|\d(?=\s*-?\s*(?:нд|ны|ний)(?!\w)|\s+өдөр))'
+    r'(?!\s*(?:-?\s*р\s+)?(?:курс|бүлэг|хэсэг))|'
+    r'(?P<pm>\d{1,2})\.(?P<pd>\d{2})(?=\s*-?\s*(?:нд|ны|ний)(?!\w)))(?![\d/:]|\.\d)(?:\s*-?\s*(?:нд|ны|ний|д)(?!\w))?', re.I)
+_DATE_SCHOOL = re.compile(r'хичээл|хуваарь|амар|амр|ажилла|нээлттэй|онгорхой|завтай|уулз|өрөөндөө|танхим|'
+                          r'байх\s+(?:уу|юу|вэ|бэ)|хаанаас|ирэх\s+үү', re.I)
+# «амрах уу», «амардаг уу»: whether that day is a day off, not a timetable question to reword.
+_DATE_REST = re.compile(r'(?<!\w)(?:амра(?:х|на)|амар(?:даг|на)(?!\w)|амралт)', re.I)
+# «1/10-ээс дээш тасалбал», «7/24 ажилладаг»: a bare M/D with these is a fraction or a figure of speech.
+_FRACTION_CUE = re.compile(r'тасал|тасл|ирц|кредит|хувь|дээш|доош', re.I)
+# A message that is only a date («12 сарын 28-нд?», «тэгвэл 12/23?»).
+_DATE_ONLY = re.compile(r'\s*(?:(?:тэгвэл|харин|за)\s+)?(?:(?:' + _CALENDAR_DATE.pattern + r'))\s*[?？!.]*\s*', re.I)
+_DATE_OTHER = re.compile(r'элсэ|бүртг|шалгалт|олимпиад|хурал|хаалга|өдөрлөг|төлбөр|тэмцээн|арга\s+хэмжээ|наадам|'
+                         r'тэтгэлэг|дадлаг', re.I)
+
+
+def claims_date(query):
+    return bool(isinstance(query, str) and (_DATE_SCHOOL.search(query) or _DATE_ONLY.fullmatch(query))
+                and not _DATE_OTHER.search(query) and asked_date(query, date(2028, 1, 1)))
+
+
+def asked_date(query, today):
+    """(date, (start, end)) of the one calendar date the question names, or None. Without a year, the date nearest to
+    today («1 сарын 5» asked in December is next January)."""
+    found = list(_CALENDAR_DATE.finditer(query))
+    if len(found) != 1:
+        return None
+    match = found[0]
+    # «12 сарын 25-28-нд» is a range, not one day.
+    if re.match(r'\s*[-–]\s*\d', query[match.end():]) or re.search(r'\d\s*[-–]\s*$', query[:match.start()]):
+        return None
+    if match['sm'] and not re.search(r'(?:нд|ны|ний|д)$', match.group(), re.I) \
+            and not re.match(r'\s+өдөр', query[match.end():]) \
+            and (_FRACTION_CUE.search(query) or (int(match['sm']), int(match['sd'])) == (7, 24)
+                 or re.match(r'\s*-\s*(?:ийг|ийн|ээс|аас)', query[match.end():])):
+        return None
+    year = match['iy'] or match['y']
+    month = int(match['im'] or match['m'] or match['sm'] or match['pm'])
+    day = int(match['id'] or match['d'] or match['sd'] or match['pd'])
+    options = []
+    for candidate in ([int(year)] if year else [today.year - 1, today.year, today.year + 1]):
+        try:
+            options.append(date(candidate, month, day))
+        except ValueError:
+            pass
+    return (min(options, key=lambda one: abs((one - today).days)), match.span()) if options else None
+
+
 _TT_DAY = re.compile(r'(?<!\w)(өнөөдөр|маргааш|нөгөөдөр|даваа|мягмар|лхагва|пүрэв|баасан|бямба|ням)(?:д|т|нд)?(?!\w)')
 # 12/09 code review (#5): «орой 8 цагт» is 20:00 and «өглөө 7 цагт» 07:00. The part of the day said last before the hour
 # decides; without one «2 цагт» at a school is the afternoon (no lesson starts between one and seven in the morning).
@@ -1006,7 +1070,7 @@ def _range_minutes(text):
     return (start, end) if start < end else None
 # Working, opening and closing ask the same hours. Taking payments or papers («төлбөр авдаг») is not confirmed
 # to follow the working hours and is left out (review, round 25).
-_OPEN_VERB = r'(?:ажилладаг|нээдэг|нээгддэг|онгойдог|хаадаг|хаагддаг|нээлттэй(?: байдаг)?)'
+_OPEN_VERB = r'(?:ажилладаг|нээдэг|нээгддэг|онгойдог|хаадаг|хаагддаг|нээлттэй(?: байдаг)?|онгорхой(?: байдаг)?|үйлчилдэг)'
 # The school's own working hours, with or without naming it (at the desk «Хэдэн цагт ажилладаг вэ?» asks about
 # the school): open, close, from, until. A named office, a day («бямба гарагт …») or a lesson time is not this.
 _SCHOOL_HOURS = re.compile(
@@ -1452,6 +1516,8 @@ class ReceptionAnswerPath:
     def recognizes(self, query):
         if not self.enabled:
             return False
+        if claims_date(query) and self._calendar_known():
+            return True
         if isinstance(query, str) and self._STATEMENT_ABOUT.fullmatch(query):
             return True
         if isinstance(query, str) and asks_meeting_nobody(normalize_wording(query)):
@@ -2283,7 +2349,133 @@ class ReceptionAnswerPath:
         result['reception']['completed'] = True
         return result
 
+    def _dated(self, query, now):
+        """(date, span) of a question about one calendar date that the term calendar can speak to, or None."""
+        if (not self.enabled or self.tables is None or not claims_date(query) or len(query) > 300
+                or not isinstance(now, datetime) or not self._calendar_known()):
+            return None
+        return asked_date(query, now.date())
+
+    def date_reading(self, query, now):
+        """For a school day of the term: (the question with the weekday in place of the date, «12/23 (лхагва)», the
+        clock to answer with) so that the planner and the tables read it like any weekday question; None otherwise
+        (_dated_reply says why). The clock is the start of the asked day, so «лхагва гарагт» means that very day and
+        nothing is cut at today's hour; for today it is the real clock."""
+        found = self._dated(query, now)
+        if found is None:
+            return None
+        day, (start, end) = found
+        if (day.weekday() >= 5 or _DATE_REST.search(query) or _DATE_ONLY.fullmatch(query)
+                or self._calendar_reason(now, day)):
+            return None
+        today = day == now.date()
+        word = 'өнөөдөр' if today else _MN_DAYS[day.weekday()] + ' гарагт'
+        then = now if today else datetime(day.year, day.month, day.day, tzinfo=now.tzinfo)
+        return (query[:start] + word + query[end:], day.strftime('%m/%d') + ' (' + _MN_DAYS[day.weekday()] + ')',
+                then)
+
+    def with_day(self, part, phrase):
+        """A part split off a dated question keeps the day: the planner's «одоо» or nothing would answer about
+        another day. A part that names its own day, or asks nothing about one, stays."""
+        # «Даваа» is also a teacher's name: names are set aside before looking for a day word.
+        unnamed = re.sub(r'(?<!\w)[А-ЯӨҮЁ]\.\s?[\w-]+|(?<!\w)[А-ЯӨҮЁ][\w-]+(?=\s+багш)', ' ', part)
+        if (_CALENDAR_DATE.search(part) or _TT_DAY.search(unnamed.casefold()) or not _DATE_SCHOOL.search(part)):
+            return part
+        if re.search(r'(?<!\w)одоо(?!\w)', part):
+            return re.sub(r'(?<!\w)одоо(?!\w)', phrase, part, count=1)
+        named = re.match(r'.*?багш\w*\s+', part)
+        return (part[:named.end()] + phrase + ' ' + part[named.end():]) if named else phrase + ' ' + part
+
+    def asked_words(self, query, now):
+        """The words that named the date («12 сарын 28-нд»), or ''."""
+        found = self._dated(query, now)
+        return query[found[1][0]:found[1][1]].strip() if found is not None else ''
+
+    def dated_off(self, query, now):
+        """True for a question about one date that no weekday wording can carry: a day off, a day outside the term,
+        «амрах уу». The tables answer it as typed, without the planner."""
+        return self._dated(query, now) is not None and self.date_reading(query, now) is None
+
+    @staticmethod
+    def redated(answer, label):
+        """«12/23 (лхагва)» over the date the weekday wording reached («мягмар (12/22)», «маргааш (баасан)»)."""
+        mmdd, weekday = label.split(' ', 1)[0], label.split('(', 1)[1].rstrip(')')
+        answer = re.sub(r'(?:(?:өнөөдөр|маргааш|нөгөөдөр)\s+)?' + weekday + r'\s+\(\d\d/\d\d\)', weekday + ' (' + mmdd + ')', answer)
+        answer = re.sub(r'(?:өнөөдөр|маргааш|нөгөөдөр)\s+\(' + weekday + r'(?:\s+гараг)?(?:,\s*\d\d/\d\d)?\)',
+                        weekday + ' (' + mmdd + ')', answer)
+        return answer if mmdd in answer else label + ': ' + answer
+
+    def _dated_person(self, query):
+        """(the one staff member the question names, the words that named them), or (None, None)."""
+        found = {}
+        for person in self.tables.staff:
+            given = person.name.split('.')[-1].strip()
+            match = re.search(r'(?<!\w)(?:' + re.escape(person.name) + r'|(?:[А-ЯӨҮЁ]\.\s?)?' + re.escape(given)
+                              + r'(?=(?:-?(?:тай|той|тэй))?\s+багш))', query or '', re.I)
+            if match and (match.group() == person.name or '.' not in match.group()):
+                found[person.name] = (person, match.group())
+        if not found:
+            posts = [p for p in self.tables.staff if p.role and re.search(
+                r'(?<!\w)' + re.escape(p.role) + r'(?:тай|той|тэй)?(?!\w)', query or '', re.I)]
+            if len(posts) == 1:
+                return posts[0], None
+        return next(iter(found.values())) if len(found) == 1 else (None, None)
+
+    def dated_contact(self, query):
+        """Where the person or office named in a question about a day is: « Н.X: Ажлын өрөө …», or ''."""
+        person, _ = self._dated_person(query)
+        if person is not None:
+            return (' ' + person.name + ':' + self._workplace(person)
+                    + (' Уулзах цагаа сургуулийн имэйлээр тохирно уу: ' + person.email + '.' if person.email else ''))
+        offices = [(room, service) for room in self.tables.rooms for service in room.services
+                   if _key(service.name) in _key(query or '')]
+        if not offices:
+            return ''
+        room, service = max(offices, key=lambda pair: len(pair[1].name))
+        return ' Тэр өдөр ажиллах эсэх нь бүртгэгдээгүй. Ердийн үед — ' + self._office_text(service, room)
+
+    def _dated_reply(self, query, now):
+        """A question about a calendar date, answered from the term calendar and the timetable; None otherwise."""
+        found = self._dated(query, now)
+        if found is None:
+            return None
+        day, (start, end) = found
+        when = day.strftime('%m/%d') + ' (' + _MN_DAYS[day.weekday()] + ')'
+
+        def told(text, reason):
+            return self._result(query, when + text, reason, source_table='timetable')
+        reason = self._calendar_reason(now, day)
+        if reason or day.weekday() >= 5:
+            contact = self.dated_contact(query)
+            if reason == 'reception_outside_term':
+                text = (' нь бүртгэсэн хичээлийн улирлаас (' + self.tables.term_start.isoformat() + ' – '
+                        + self.tables.term_end.isoformat() + ') гадуур. Тэр өдрийн хуваарь алга.')
+            elif reason == 'reception_holiday':
+                text = ' нь бүртгэсэн амралтын өдөр.'
+            else:
+                reason, text = 'reception_no_lessons', ' нь амралтын өдөр: бямба, ням гарагт хичээл бүртгэгдээгүй.'
+            if contact.startswith(' Тэр өдөр ажиллах') and 'хичээл' not in query.casefold():
+                # An office question: the sentences about the timetable are not what was asked.
+                text = text.split(' Тэр өдрийн')[0].split(': бямба')[0].rstrip('.') + '.'
+            return told(text + (contact or ' Сургалтын албанаас тодруулна уу.'), reason)
+        # The weekday word, read at the start of the date itself, names that very date in every timetable reply.
+        then = datetime(day.year, day.month, day.day, tzinfo=now.tzinfo)
+        person, named = self._dated_person(query)
+        reworded = query[:start] + _MN_DAYS[day.weekday()] + ' гарагт' + query[end:]
+        if person is not None and named and named != person.name:
+            reworded = reworded.replace(named, person.name, 1)
+        made = None if _DATE_REST.search(query) else self.answer(reworded, now=then)
+        if made and made.get('answer'):
+            made['answer'] = self.redated(made['answer'], when)
+            made['query'] = query
+            return made
+        return told(' нь хичээлийн өдөр.' + (self.dated_contact(query) or
+                    ' Анги эсвэл багшийн нэрийг бичвэл тэр өдрийн хуваарийг харуулна.'), 'reception_weekday_lessons')
+
     def answer(self, query, *, now=None):
+        dated = self._dated_reply(query, now)
+        if dated is not None:
+            return dated
         result = self._answer_core(query, now=now)
         if self.complete and (result is None or not result.get('answer')):
             result = self._instead(query, now) or result
@@ -2895,11 +3087,17 @@ class ReceptionAnswerPath:
         intro = ''
         target = self._teacher_target(day_word, today, this_minute, window, minute)
         reason = self._calendar_reason(now, target)
-        if reason not in (None, 'reception_holiday'):
+        if reason not in (None, 'reception_holiday', 'reception_outside_term'):
             return self._result(query, None, reason)
         tail = (' Албан тушаал: ' + person.role + '.' if person.role else '') + self._workplace(person) + \
             ' Хуваарь өөрчлөгдөж болно; өрөөндөө байгааг батлахгүй.' + \
             (' Уулзах цагаа сургуулийн имэйлээр тохирно уу: ' + person.email + '.' if person.email else '')
+        if reason == 'reception_outside_term':
+            # 12/17 audit: after the term the reply lost the office and the e-mail, which do not end with it.
+            when = 'одоо' if day_word is None else target.strftime('%m/%d')
+            return self._result(query, prefix + person.name + ' — ' + when + ' хичээлийн улирлаас ('
+                                + self.tables.term_start.isoformat() + ' – ' + self.tables.term_end.isoformat()
+                                + ') гадуур тул хичээлийн хуваарь алга.' + tail, reason, source_table='timetable')
 
         def label(day):
             said = {0: 'өнөөдөр', 1: 'маргааш', 2: 'нөгөөдөр'}.get((day - today).days)

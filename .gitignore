@@ -777,3 +777,11 @@ __pycache__/
 !/papers/82-winter-reading-list-20261213.mn.md
 !/papers/83-w08-answer-selection-office-variants-20261213.mn.md
 !/papers/84-seminar-user-chat-fixes-20261215.mn.md
+
+# 2026-12-17: crisis help lines; archived PDF copies and compiled files stay local
+!/safety_support.py
+!/tests/test_safety_support.py
+thesis/archive-*/
+**/__pycache__/
+*.pyc
+/CORE/seminar-2026-11-03/*.pptx

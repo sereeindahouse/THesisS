@@ -60,7 +60,13 @@ _FORM_WORDS = frozenset(('вэ бэ уу юу үү юм хаана хаанаа�
 # What a question asks ABOUT a thing, which a stored answer about the same thing may not hold (12/15, the user's
 # seminar chat: «компьютерийн ухааны мэргэжлийн тэнхмийн зорилго юу вэ» got the program's «what you study» answer).
 # When the question names one of these, the stored question or answer must name it too.
-_ASKED_ASPECTS = (('зорил',), ('алсын хараа',), ('үнэт зүйл',), ('зарчим',))
+# Each pair: what the question names -> what the stored question or answer must name. 12/17 audit: «дадлага үнэгүй
+# юу», «цалинтай дадлага байдаг уу», «дадлага заавал уу» got the internship answer, which says none of these.
+_ASKED_ASPECTS = ((('зорил',), ('зорил',)), (('алсын хараа',), ('алсын хараа',)), (('үнэт зүйл',), ('үнэт зүйл',)),
+                  (('зарчим',), ('зарчим',)), (('үнэгүй', 'төлбөргүй'), ('үнэгүй', 'төлбөр')),
+                  (('цалин',), ('цалин',)), (('заавал',), ('заавал',)))
+# «нэгдүгээр курс» is a number too (the number check read digits only and said yes to first-year students).
+_ORDINALS = (('нэгдүгээр', '1'), ('хоёрдугаар', '2'), ('гуравдугаар', '3'), ('дөрөвдүгээр', '4'), ('тавдугаар', '5'))
 
 
 def _topic_stems(text):
@@ -112,6 +118,9 @@ class FaqIntents:
 
     @staticmethod
     def _numbers_fit(query, faq_text, allowed=()):
+        for word, digit in _ORDINALS:
+            query = re.sub(word, digit, query, flags=re.I)
+            faq_text = re.sub(word, digit, faq_text, flags=re.I)
         years = set(_YEAR.findall(query))
         if years - set(_YEAR.findall(faq_text)):
             return False
@@ -138,9 +147,9 @@ class FaqIntents:
         """Every aspect the question asks about (a goal, a vision …) is named in the stored question or answer."""
         asked_flat, stored_flat = _flat(query), _flat(faq_text)
         asked_words, stored_words = _WORD.findall(asked_flat), _WORD.findall(stored_flat)
-        return all(not any(_has(term, asked_words, asked_flat) for term in aspect)
-                   or any(_has(term, stored_words, stored_flat) for term in aspect)
-                   for aspect in _ASKED_ASPECTS)
+        return all(not any(_has(term, asked_words, asked_flat) for term in asked)
+                   or any(_has(term, stored_words, stored_flat) for term in named)
+                   for asked, named in _ASKED_ASPECTS)
 
     def _embed(self, texts):
         with self._lock:

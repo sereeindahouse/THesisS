@@ -28,7 +28,16 @@ class BuildChatCloneTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         base = Path(self.tmp.name)
         self.src = base / 'project'
-        self.private_module = sorted(clone.PRIVATE_MODULES)[0]
+        # No development-only file exists today; the public profile's refusal is tested with a stand-in.
+        for name, value in (('PRIVATE_FILES', ('local_extra.py', 'config/local-extra.json')),
+                            ('PRIVATE_MODULES', frozenset({'local_extra'}))):
+            patch = mock.patch.object(clone, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        patch = mock.patch.object(clone, 'OPTIONAL_FILES', clone.OPTIONAL_FILES + clone.PRIVATE_FILES)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.private_module = 'local_extra'
         _write(self.src / 'chat_server.py',
                'import helper\nimport urllib.request\n'
                f'try:\n    from {self.private_module} import Reader\nexcept ImportError:\n    Reader = None\n')

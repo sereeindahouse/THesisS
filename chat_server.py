@@ -29,6 +29,7 @@ from question_log import QuestionLog
 from question_planner import QuestionPlanner, compose as compose_parts, context_for
 from rag_runtime import ChatRAG
 from referral import attach_referral
+from safety_support import crisis_question
 from sqlite_retrieval import ReadOnlyContentStore
 from teacher_media import TeacherMedia, TeacherMediaError
 from voice_runtime import MAX_AUDIO_BYTES, VoiceRuntime, VoiceRuntimeError
@@ -36,6 +37,24 @@ from website_retrieval import WebsiteRetriever
 import threading
 
 ROUTE_SLOTS = threading.BoundedSemaphore(1)
+# A short message that only asks what to do, whom or where to call, after the help lines.
+AFTER_CRISIS = re.compile(r'(?:(?:тэгээд|тэгвэл|за)\s+)?(?:(?:би|одоо)\s+){0,2}(?:(?:яах|юу\s+хийх)\s*'
+                          r'(?:(?:ёстой|хэрэгтэй)(?:\s+юм)?\s*)?(?:вэ|бэ|уу)(?:\s+дээ)?|(?:утас\w*|дугаар)(?:\s+нь)?'
+                          r'(?:\s+(?:хэд|юу)(?:\s+вэ)?)?|хэн\s+р[үу]{1,2}\s+залгах\s*вэ|хаашаа\s+залгах\s*вэ|'
+                          r'хэнд(?:\s+хандах)?\s*вэ|хаана(?:\s+очих)?\s*вэ|yaa?h\s*(?:ve|we|uu))\W*', re.I)
+CRISIS_CONTEXT = 'амиа хорлох'
+# The day a question named, for the tables' clock while that question is answered (one thread per request).
+ASKED_DAY = threading.local()
+
+
+def school_clock():
+    """Ulaanbaatar time, or the start of the day the question being answered asked about."""
+    return getattr(ASKED_DAY, 'now', None) or datetime.now(timezone(timedelta(hours=8))).replace(tzinfo=None)
+
+
+def _day_word(label):
+    """«12/23 (лхагва)» -> «лхагва гарагт»."""
+    return label.split('(', 1)[1].rstrip(')') + ' гарагт'
 
 ROOT = Path(__file__).resolve().parent
 PORT = 8780
@@ -114,25 +133,6 @@ def public_allows(method, path, public):
     return False
 
 
-def outbound_text_on(root):
-    """2026-12-09 (question log report 3.7 «Гадагш урсгал»): whether the optional local module the route imports below
-    is present and switched on; 3.7 keeps the question log off while it is. Read from its own config, not by building
-    it, so no key is loaded; when it cannot be told, it counts as on and the log stays off (fail closed)."""
-    try:
-        import question_understanding
-    except ImportError:
-        return False                    # not in this copy (the public build never has it)
-    except Exception:
-        return True
-    try:
-        config = json.loads((Path(root) / question_understanding.CONFIG_PATH).read_text(encoding='utf-8-sig'))
-    except FileNotFoundError:
-        return False
-    except (OSError, ValueError, AttributeError, TypeError):
-        return True
-    return not isinstance(config, dict) or config.get('enabled') is not False
-
-
 def _date_only(value):
     """«2026-11-20T…» -> «2026-11-20»; anything else -> None."""
     match = re.match(r'(\d{4}-\d{2}-\d{2})', value) if isinstance(value, str) else None
@@ -182,7 +182,7 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
     # The school is in Ulaanbaatar (UTC+8, no DST): timetable answers need the real date and time.
     rag = rag_service if rag_service is not None else ChatRAG(
         root, content_policy, retriever=WebsiteRetriever(root=root, database=website_database),
-        reception_clock=lambda: datetime.now(timezone(timedelta(hours=8))).replace(tzinfo=None))
+        reception_clock=school_clock)
     clarification_context = ClarificationContext()
     teachers = teacher_service if teacher_service is not None else TeacherMedia(root)
     gemini_token = secrets.token_urlsafe(32)
@@ -199,8 +199,7 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
         question_log = question_log_service
     else:
         try:
-            # 3.7: from_config refuses (ValueError) to switch the log on while that module is on.
-            question_log = QuestionLog.from_config(root, outbound_text=outbound_text_on(root))
+            question_log = QuestionLog.from_config(root)
         except (OSError, ValueError):
             question_log = QuestionLog(root / 'runtime/question-log/questions.sqlite3', enabled=False)
 
@@ -224,6 +223,7 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
         return dict(enabled=True, key_box=False, **{key: public[key] for key in PUBLIC_FLAGS})
 
     class Handler(BaseHTTPRequestHandler):
+        timeout = 30        # a client that stops mid-request is dropped (12/17 audit: held open past 35 s)
         protocol_version = 'HTTP/1.1'
 
         def log_message(self, *args):
@@ -516,6 +516,9 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             conversation = dict(raw_query=raw_query, resolved_query=raw_query, applied=False,
                                 reason='fresh_query', clarification_id=None)
             package_id = corpus_id = None
+            if crisis_question(raw_query):
+                # A waiting or expired choice never stands between such a message and the help lines.
+                body = {key: value for key, value in body.items() if key != 'clarification_id'}
             if 'clarification_id' in body:
                 token = body['clarification_id']
                 if not isinstance(token, str) or not re.fullmatch(r'[0-9a-f]{32}', token):
@@ -530,26 +533,58 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             # 12/09 code review #12: a reply that is none of the offered choices is a new question the visitor typed while
             # the clarification waited; it is read (Latin letters) and split like any other new question.
             fresh = not conversation['applied']
+            # «яах вэ», «утас нь хэд вэ» right after the help lines is still about them (review 12/17).
+            crisis_followup = (not crisis_question(raw_query) and crisis_question(context_query)
+                               and bool(AFTER_CRISIS.fullmatch(raw_query.strip())))
+            if crisis_question(raw_query) or crisis_followup:
+                # As typed: no Latin reading, no splitting and no waiting choice comes before the help lines.
+                conversation['resolved_query'], fresh = (context_query if crisis_followup else raw_query), False
             latin = self.latin_reading(raw_query) if input_lineage['kind'] == 'typed' and fresh else None
             if latin:
                 conversation.update(resolved_query=latin, latin_script=dict(original=raw_query, read_as=latin))
             context_elapsed = time.perf_counter() - context_started
 
+            # «12 сарын 23-нд КУ-2 …» on a school day is read as that weekday's question; the reply names the date.
+            dated, off_day, day_phrase = None, False, ''
+            tables = getattr(rag, 'reception', None)
+            asked = conversation['resolved_query']
+            if (hasattr(tables, 'date_reading') and rag.reception_clock is not None
+                    and not crisis_question(asked)):
+                dated = tables.date_reading(asked, rag.reception_clock())
+                off_day = dated is None and tables.dated_off(asked, rag.reception_clock())
+                if dated is not None:
+                    conversation['resolved_query'] = dated[0]
+                    day_phrase = ('өнөөдөр' if dated[2].date() == rag.reception_clock().date()
+                                  else _day_word(dated[1]))
+                elif off_day:
+                    day_phrase = tables.asked_words(asked, rag.reception_clock())
+
             def answer_one(text):
                 # The school's tables (rooms, staff, classes, timetable) come before the website's
                 # teacher introductions; neither claims where a person is right now.
                 reception = getattr(rag, 'reception', None)
-                one = (None if reception is not None and reception.recognizes(text) else self.teacher_answer(text))
+                one = (None if crisis_question(text) or (reception is not None and reception.recognizes(text))
+                       else self.teacher_answer(text))
                 if one is None:
                     stt_options = ({'stt_text': True} if input_lineage['kind'] in {'raw_stt', 'edited_stt'}
                                    and getattr(getattr(rag, 'normalizer', None), 'enabled', False) else {})
                     # 12/04, measured (tools/measure_chat_load.py): with 5–20 questions at once the threads fought
                     # over the interpreter and every reply took longer than answering them in turn. The route's
                     # own computing (search, selection) therefore runs for one question at a time (also the parts
-                    # of one compound question); waiting on outside services (speech, the optional reader) stays
+                    # of one compound question); waiting on outside services (speech) stays
                     # outside this limit. Measured: 10 at once 7.0 -> 3.3 s median, 20 at once 14.9 -> 6.5 s.
                     with ROUTE_SLOTS:
-                        one = rag.route(database, text, allow_draft=False, **stt_options)
+                        ASKED_DAY.now = dated[2] if dated is not None else None
+                        try:
+                            one = rag.route(database, text, allow_draft=False, **stt_options)
+                        finally:
+                            ASKED_DAY.now = None
+                    # «мягмар (12/22)» or «маргааш (баасан)» in a reply about the asked date says that date.
+                    if (dated is not None and one.get('answer')
+                            and str(one.get('reason_code') or '').startswith('reception_')
+                            and (_day_word(dated[1]) in text or 'өнөөдөр' in text)):
+                        one['answer'] = tables.redated(one['answer'], dated[1])
+                        one = rag._remember(one, False)
                     cards = [] if one.get('answer_kind') == 'reception_table_lookup' else teachers.attach(text, one)
                     if cards:
                         one['teacher_cards'] = cards
@@ -564,45 +599,38 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                 planner = QuestionPlanner.from_config(root, getattr(rag, 'reception', None))
                 rag.question_planner = planner
             plan = (planner.plan(conversation['resolved_query'], previous=context_query)
-                    if planner.enabled and fresh else None)
-            # An optional local module (question_understanding.py, when present and switched on) may read a question
-            # nothing answered as one the system knows; that question goes through the same route and guards.
-            reader = getattr(rag, 'question_reader', False)
-            if reader is False:
-                try:
-                    from question_understanding import QuestionReader
-                    reader = QuestionReader.from_config(root)
-                except Exception:
-                    reader = None
-                rag.question_reader = reader
-            first_answer = answer_one
-
-            def answer_one(text, asked=None):
-                one = first_answer(text)
-                # A sentence with no question is asked back («КУ-2 анги — юу мэдэх вэ?», 11/28 (4)); a reader must not
-                # replace that with a passage of its own (11/30: slow, and an unrelated news line).
-                if reader is None or not fresh or (asked or text).endswith(' — юу мэдэх вэ?'):
-                    return one
-                try:
-                    return reader.retry(one, asked or text, first_answer, planner, rag, database, previous=context_query)
-                except Exception:
-                    return one
+                    if planner.enabled and fresh and not crisis_question(conversation['resolved_query']) else None)
+            hint = ''
+            if off_day and (plan is None or not plan['compound']):
+                # The planner would reword a day off into «яаж уулзах вэ» and answer about another day; its wording
+                # only tells whom a follow-up means.
+                hint = plan['parts'][0]['query'] if plan is not None and plan['changed'] else ''
+                plan = None
+            if day_phrase and plan is not None and plan['compound']:
+                for part in plan['parts']:
+                    part['query'] = tables.with_day(part['query'], day_phrase)
             if plan is None or not plan['changed']:
                 result = answer_one(conversation['resolved_query'])
             elif not plan['compound']:
-                result = answer_one(plan['parts'][0]['query'], plan['parts'][0]['query'])
+                result = answer_one(plan['parts'][0]['query'])
                 result['query'] = conversation['resolved_query']
                 # Stored again under the visitor's own wording, which the page sends back to be spoken.
                 result = rag._remember(result, False)
             else:
-                # 11/30, the user: «so slow». The parts are answered at the same time (each may wait on the optional
-                # reader); the server already answers requests in parallel threads, so the route is thread-safe.
-                from concurrent.futures import ThreadPoolExecutor
-                with ThreadPoolExecutor(max_workers=min(4, len(plan['parts']))) as pool:
-                    answers = list(pool.map(lambda part: answer_one(part['query'], part['query']), plan['parts']))
+                answers = [answer_one(part['query']) for part in plan['parts']]
                 result = compose_parts(conversation['resolved_query'], plan, answers)
                 if not result.get('answer') and not result.get('referral'):
                     result = attach_referral(result, rag.referral, rules=rag.topic_rules, locate=rag._office_place)
+                result = rag._remember(result, False)
+            if dated is not None:
+                conversation['resolved_query'] = result['query'] = asked
+                result = rag._remember(result, False)
+            elif hint and result.get('answer') and not tables.dated_contact(asked) and tables.dated_contact(hint):
+                result['answer'] = (result['answer'].replace(' Сургалтын албанаас тодруулна уу.', '')
+                                    + tables.dated_contact(hint))
+                result = rag._remember(result, False)
+            if crisis_followup:
+                result['query'] = raw_query
                 result = rag._remember(result, False)
             if plan is not None and plan['changed']:
                 result['question_plan'] = plan
@@ -617,6 +645,9 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             if ((carried is None or carried.strip() in own_words) and result.get('answer')
                     and isinstance(result.get('read_as'), str) and result['read_as'].strip()):
                 result['context_query'] = result['read_as'].strip()
+            if result.get('reason_code') == 'safety_support':
+                # Not the visitor's words: a long message cut at 300 characters lost the crisis sentence.
+                result['context_query'] = CRISIS_CONTEXT
             if latin:
                 result['latin_script'] = dict(original=raw_query, read_as=latin)   # «Ингэж ойлголоо: …»
             context_started = time.perf_counter()

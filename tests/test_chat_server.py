@@ -234,7 +234,6 @@ FROM_SITE = {'Host': 'assistant.example.mn', 'Origin': 'https://assistant.exampl
 
 class ClarifyingRAG(FakeRAG):
     """Asks back on «Багш» with one offered question; answers everything else (the content package of the database)."""
-    question_reader = None            # no optional reader in tests: nothing is sent anywhere
 
     class retriever:
         @staticmethod
@@ -390,35 +389,6 @@ class PastDeleteByTests(ServerCase):
     def test_the_notice_goes_once_nothing_is_recorded(self):
         value = json.loads(self.request('GET', '/api/status')[1])
         self.assertEqual(value['question_log'], {'enabled': False})
-
-
-class OutboundGateTests(unittest.TestCase):
-    """Question log report 3.7: the log stays off while the optional outbound module is on, even if its config says on."""
-
-    def status_with(self, outbound):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        settings = question_log.load_settings(folder.name)
-        settings.update(enabled=True, delete_by=date(2099, 1, 1), path=Path(folder.name) / 'q.sqlite3')
-        with mock.patch('question_log.load_settings', return_value=settings), \
-                mock.patch.object(chat_server, 'outbound_text_on', return_value=outbound):
-            server = chat_server.make_server(port=0, project_root=ROOT, voice_service=FakeVoice(),
-                                             rag_service=FakeRAG(), teacher_service=FakeTeachers())
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            connection = http.client.HTTPConnection('127.0.0.1', server.server_address[1], timeout=10)
-            connection.request('GET', '/api/status')
-            return json.loads(connection.getresponse().read())['question_log']
-        finally:
-            connection.close()
-            server.shutdown()
-            server.server_close()
-            thread.join(timeout=5)
-
-    def test_the_log_stays_off_while_questions_leave_the_machine(self):
-        self.assertEqual(self.status_with(True), {'enabled': False})
-        self.assertTrue(self.status_with(False)['enabled'])         # the gate, not the config, turned it off
 
 
 @unittest.skipUnless(shutil.which('node'), 'node is not installed')

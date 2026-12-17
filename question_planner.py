@@ -101,6 +101,9 @@ PERSON_FOLLOWUP = re.compile(
     r'хаашаа\s+оч|өрөө\s+нь|(?:(?:яаж|хэрхэн|хэзээ|хаана|хэдэн\s+цагт|одоо|өнөөдөр|маргааш)\s+)?(?:уулз|холбогд|холбоо\s+бар)|'
     r'(?:юу|ямар(?:\s+ямар)?\s+хичээл)\s+заадаг|(?:и-?мэйл|имэйл|мэйл|цахим\s+шуудан|утас|утасны\s+дугаар)(?!\w)|'
     r'(?:одоо|өнөөдөр|маргааш)\s+(?:хичээлтэй|чөлөөтэй|завтай|байгаа|байна))', re.I)
+# 12/17 audit: «тэр хүнтэй», «түүнтэй», «тэр багшийн» in a later sentence name the person before as «тэр багш» does.
+PRONOUN_LEAD = re.compile(r'^(?:(?:тэр|энэ|нөгөө)\s+(?:багш|хүн)(?:тай|тэй|той|ийн|ийг|ээс|д)?|түүн(?:тэй|ээс|д|ийг)|'
+                          r'түүний)\s+', re.I)
 # 11/28 (the user's test): «Соронзонболд багш гэж хэн бэ? … 1 дэхь өдөр 09:00 цагт уулзах боломжтой болов уу?» — a
 # sentence that starts with a day or an hour and asks to meet, whether the person is free, has a lesson or is in, is
 # about the person named before (it went to the website and showed an entrance-exam time).
@@ -216,6 +219,9 @@ EVERYDAY_QUESTIONS = tuple((re.compile(pattern), question) for pattern, question
     # «энэ сургуулийн онцлог нь яг юу юм» (the user's chat 11/28 (3): «яг» was not read).
     (_THIS + r'(?:сургууль|сургуулийн|коллеж|коллежийн)\s+(?:гол\s+)?онцлог\w*(?:\s+нь)?(?:\s+(?:яг|гол))?(?:\s+(?:юу|ямар))?' + _END,
      SCHOOL_OVERVIEW_QUESTION),
+    # 12/17: «энэ сургууль юугаараа онцлог вэ» showed an admission notice (the word «онцлог» alone matched).
+    (_THIS + r'(?:сургууль|коллеж)\s+(?:чинь\s+|нь\s+)?(?:юугаараа|юугаар)\s+(?:онцлог|онцгой)(?:\s+(?:юм|бэ|вэ))*',
+     TRAINING_FEATURE_QUESTION),
     (r'яагаад\s+(?:энэ\s+сургуульд|энд|танай\s+сургуульд|танайд|шмтк-д)\s+(?:сурах|суралцах|орох)(?:\s+ёстой)?' + _END,
      SCHOOL_OVERVIEW_QUESTION),
     (_THIS + r'(?:сургууль|коллеж)\s+(?:сайн|япон(?:\s+сургууль)?)' + _END, SCHOOL_OVERVIEW_QUESTION),
@@ -623,6 +629,7 @@ class QuestionPlanner:
             if person and not person.endswith(' ангийн багш') and self._named(bare) is None and COLLEAGUES.match(bare):
                 result.append(person[:-len(' багш')] + ' багшийн тэнхимийн бусад багш нар хэн бэ?')
                 continue
+            bare = PRONOUN_LEAD.sub('', bare)
             if person and self._named(bare) is None and (PERSON_FOLLOWUP.match(bare) or TIMED_FOLLOWUP.match(bare)):
                 if person.endswith(' ангийн багш'):
                     # The class teacher's own room or e-mail, in the wordings the tables read.
