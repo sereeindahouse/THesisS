@@ -30,6 +30,7 @@ from question_planner import QuestionPlanner, compose as compose_parts, context_
 from rag_runtime import ChatRAG
 from referral import attach_referral
 from safety_support import crisis_question
+from spell_assist import for_root
 from sqlite_retrieval import ReadOnlyContentStore
 from teacher_media import TeacherMedia, TeacherMediaError
 from voice_runtime import MAX_AUDIO_BYTES, VoiceRuntime, VoiceRuntimeError
@@ -614,11 +615,23 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                 again with the question before it; kept only when a stored, reviewed answer answers it, and then
                 shown with «Таны асуултыг … гэж ойлголоо». The first answer stays otherwise (12/17: it was the
                 outside reader's work before)."""
+                nothing = (not result.get('answer') or result.get('answer_kind') in ('rag_generated', 'website_excerpt')
+                           or result.get('reason_code') in ('selection_not_relevant', 'website_no_evidence',
+                                                            'website_fragment_withheld'))
+                if nothing and fresh and not crisis_question(asked):
+                    # A typing slip («хэзэ», «тулбур»): the unknown word is replaced by the nearest word of the school's
+                    # own texts (spell_assist.py, no model); kept only when a stored answer or a table answers it.
+                    fixed = for_root(root).correct(asked)
+                    if fixed:
+                        with ROUTE_SLOTS:
+                            again = rag.route(database, fixed, allow_draft=False)
+                        if again.get('answer') and (again.get('reason_code') == 'official_website_stored_answer'
+                                                    or str(again.get('reason_code') or '').startswith('reception_')):
+                            again['query'] = asked
+                            again['read_as'] = fixed
+                            return rag._remember(again, False)
                 before = context_query.strip() if isinstance(context_query, str) else ''
-                if (before and fresh and len(re.findall(r'\w+', asked)) <= 6 and not crisis_question(before)
-                        and (not result.get('answer') or result.get('answer_kind') in ('rag_generated', 'website_excerpt')
-                             or result.get('reason_code') in ('selection_not_relevant', 'website_no_evidence',
-                                                              'website_fragment_withheld'))):
+                if (nothing and before and fresh and len(re.findall(r'\w+', asked)) <= 6 and not crisis_question(before)):
                     combined = ' '.join((before + ' ' + asked).split()[-40:])
                     with ROUTE_SLOTS:
                         again = rag.route(database, combined, allow_draft=False)

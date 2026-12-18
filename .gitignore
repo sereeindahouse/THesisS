@@ -781,6 +781,8 @@ __pycache__/
 # 2026-12-17: crisis help lines; archived PDF copies and compiled files stay local
 !/safety_support.py
 !/tests/test_safety_support.py
+!/spell_assist.py
+!/tests/test_spell_assist.py
 thesis/archive-*/
 **/__pycache__/
 *.pyc

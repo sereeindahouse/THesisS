@@ -1,0 +1,116 @@
+"""Spelling help for a question that found nothing (12/18).
+
+A visitor's typing slip («хэзэ», «тулбур», «лабтор») leaves the search without a word it knows. Before
+the answer «олдсонгүй» is shown, the question is read once more with the slipped words replaced by the
+nearest words of the school's own texts. No model is used: the word list comes from the stored website
+sections and the stored question wordings, a replacement is one or two letters away, and the result is kept
+only when a stored, reviewed answer or a school table answers it (chat_server decides that), then shown as
+«Ингэж ойлголоо: …» so the visitor sees what was read.
+"""
+from __future__ import annotations
+
+from collections import Counter
+from functools import lru_cache
+import json
+from pathlib import Path
+import re
+
+_WORD = re.compile(r'[а-яёөү]+', re.IGNORECASE)
+_SOURCES = ('runtime/website-sections.json', 'config/faq-intents.json', 'config/knowledge-topics.json')
+MIN_LENGTH = 4
+
+
+def _texts(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _texts(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _texts(item)
+
+
+def _distance(a, b, limit):
+    """Edit distance with swapped neighbours counted once; stops above ``limit``."""
+    if abs(len(a) - len(b)) > limit:
+        return limit + 1
+    previous, before = list(range(len(b) + 1)), None
+    for i, ca in enumerate(a, 1):
+        row = [i] + [0] * len(b)
+        for j, cb in enumerate(b, 1):
+            row[j] = min(previous[j] + 1, row[j - 1] + 1, previous[j - 1] + (ca != cb))
+            if before is not None and i > 1 and j > 1 and ca == b[j - 2] and a[i - 2] == cb:
+                row[j] = min(row[j], before[j - 2] + 1)
+        if min(row) > limit:
+            return limit + 1
+        before, previous = previous, row
+    return previous[-1]
+
+
+class SpellAssist:
+    def __init__(self, words):
+        self.words = Counter({word: count for word, count in words.items() if len(word) >= MIN_LENGTH})
+        self.by_first = {}
+        for word in self.words:
+            self.by_first.setdefault(word[0], []).append(word)
+
+    @classmethod
+    def from_root(cls, root):
+        words = Counter()
+        for name in _SOURCES:
+            path = Path(root) / name
+            if not path.is_file():
+                continue
+            try:
+                data = json.loads(path.read_text(encoding='utf-8-sig'))
+            except (OSError, ValueError):
+                continue
+            for text in _texts(data):
+                words.update(word.casefold() for word in _WORD.findall(text))
+        return cls(words)
+
+    def _known(self, token):
+        """A word of the texts, or one of their inflections («байдаг» → «байдгийн»)."""
+        if token in self.words:
+            return True
+        return any(token.startswith(stem) and len(token) - len(stem) <= 6
+                   for stem in self.words if len(stem) >= MIN_LENGTH and stem[0] == token[0])
+
+    def nearest(self, token):
+        limit = 1 if len(token) < 6 else 2
+        found = []
+        for word in self.by_first.get(token[0], ()):
+            gap = _distance(token, word, limit)
+            if gap <= limit:
+                found.append((gap, -self.words[word], word))
+        if not found:
+            return None
+        found.sort()
+        best = found[0]
+        # Two equally near and equally common words: no guess.
+        if len(found) > 1 and found[1][:2] == best[:2]:
+            return None
+        return best[2]
+
+    def correct(self, query):
+        """The question with its unknown words replaced, or None when nothing changed."""
+        changed = False
+        parts = []
+        first = True
+        for piece in re.split(r'(\s+)', query):
+            lead, first = first and bool(piece.strip()), first and not piece.strip()
+            token = piece.casefold().strip('.,?!:;«»"()')
+            if (len(token) >= MIN_LENGTH and _WORD.fullmatch(token) and (lead or not piece[:1].isupper())
+                    and not self._known(token)):
+                fix = self.nearest(token)
+                if fix:
+                    piece = piece.casefold().replace(token, fix)
+                    changed = True
+            parts.append(piece)
+        return ''.join(parts) if changed else None
+
+
+@lru_cache(maxsize=2)
+def for_root(root):
+    return SpellAssist.from_root(root)

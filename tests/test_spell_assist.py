@@ -1,0 +1,29 @@
+import unittest
+from collections import Counter
+
+from spell_assist import SpellAssist
+
+
+class SpellAssistTests(unittest.TestCase):
+    def setUp(self):
+        self.spell = SpellAssist(Counter({'хэзээ': 9, 'төлбөр': 12, 'төлбөрийн': 5, 'дотуур': 6, 'байр': 7,
+                                          'элсэлтийн': 8, 'шалгалт': 8, 'байдаг': 20}))
+
+    def test_a_slipped_word_is_replaced_by_the_nearest_known_word(self):
+        self.assertEqual(self.spell.correct('элсэлтийн шалгалт хэзэ вэ'), 'элсэлтийн шалгалт хэзээ вэ')
+        self.assertEqual(self.spell.correct('Хэзэ эхлэх вэ'), 'хэзээ эхлэх вэ')
+        self.assertEqual(self.spell.correct('дотур байр байдаг уу'), 'дотуур байр байдаг уу')
+
+    def test_known_words_inflections_and_names_stay(self):
+        self.assertIsNone(self.spell.correct('төлбөрийн шалгалт байдаг'))
+        self.assertIsNone(self.spell.correct('шалгалтууд байдгийн'))
+        self.assertIsNone(self.spell.correct('Хэзэ байдаг гэж Оюунжаргал асуув'.replace('Хэзэ', 'байдаг')))
+        self.assertIsNone(self.spell.correct('багш Оюнцэцэг хаана байдаг'))
+
+    def test_two_equally_near_words_are_not_guessed(self):
+        spell = SpellAssist(Counter({'салбар': 3, 'санбар': 3}))
+        self.assertIsNone(spell.correct('сабар'))
+
+
+if __name__ == '__main__':
+    unittest.main()
