@@ -609,10 +609,29 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             if day_phrase and plan is not None and plan['compound']:
                 for part in plan['parts']:
                     part['query'] = tables.with_day(part['query'], day_phrase)
+            def with_context(result, asked):
+                """A short follow-up that found nothing («Ажилладаг юм уу» after a question about graduates) is asked
+                again with the question before it; kept only when a stored, reviewed answer answers it, and then
+                shown with «Таны асуултыг … гэж ойлголоо». The first answer stays otherwise (12/17: it was the
+                outside reader's work before)."""
+                before = context_query.strip() if isinstance(context_query, str) else ''
+                if (before and fresh and len(re.findall(r'\w+', asked)) <= 6 and not crisis_question(before)
+                        and (not result.get('answer') or result.get('answer_kind') in ('rag_generated', 'website_excerpt')
+                             or result.get('reason_code') in ('selection_not_relevant', 'website_no_evidence',
+                                                              'website_fragment_withheld'))):
+                    combined = ' '.join((before + ' ' + asked).split()[-40:])
+                    with ROUTE_SLOTS:
+                        again = rag.route(database, combined, allow_draft=False)
+                    if again.get('answer') and again.get('reason_code') == 'official_website_stored_answer':
+                        again['query'] = asked
+                        again['follow_up_context'] = combined
+                        return rag._remember(again, False)
+                return result
+
             if plan is None or not plan['changed']:
-                result = answer_one(conversation['resolved_query'])
+                result = with_context(answer_one(conversation['resolved_query']), conversation['resolved_query'])
             elif not plan['compound']:
-                result = answer_one(plan['parts'][0]['query'])
+                result = with_context(answer_one(plan['parts'][0]['query']), conversation['resolved_query'])
                 result['query'] = conversation['resolved_query']
                 # Stored again under the visitor's own wording, which the page sends back to be spoken.
                 result = rag._remember(result, False)
@@ -645,6 +664,8 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             if ((carried is None or carried.strip() in own_words) and result.get('answer')
                     and isinstance(result.get('read_as'), str) and result['read_as'].strip()):
                 result['context_query'] = result['read_as'].strip()
+            if result.get('follow_up_context'):
+                result['context_query'] = result['follow_up_context'][:300]
             if result.get('reason_code') == 'safety_support':
                 # Not the visitor's words: a long message cut at 300 characters lost the crisis sentence.
                 result['context_query'] = CRISIS_CONTEXT
