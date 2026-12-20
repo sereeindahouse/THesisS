@@ -1,7 +1,7 @@
 import unittest
 from collections import Counter
 
-from spell_assist import SpellAssist
+from spell_assist import SpellAssist, fix_names, has_staff_cue
 
 
 class SpellAssistTests(unittest.TestCase):
@@ -23,6 +23,14 @@ class SpellAssistTests(unittest.TestCase):
     def test_two_equally_near_words_are_not_guessed(self):
         spell = SpellAssist(Counter({'салбар': 3, 'санбар': 3}))
         self.assertIsNone(spell.correct('сабар'))
+
+    def test_staff_name_slips_need_a_post_word_and_one_nearest_name(self):
+        names = {'Соронзонболд', 'Батчулуун', 'Билгүүн', 'Бэлгүн'}
+        self.assertEqual(fix_names('сорзонболд багш хаана байдаг вэ', names), 'соронзонболд багш хаана байдаг вэ')
+        self.assertEqual(fix_names('батчулун багшийн өрөө хаана', names), 'батчулуун багшийн өрөө хаана')
+        self.assertIsNone(fix_names('сорзонболд хаана байдаг вэ', names))      # no post word: not a person question
+        self.assertTrue(has_staff_cue('захирал хэн бэ'))
+        self.assertIsNone(fix_names('билгэн багш хэн бэ', names))               # two names equally near: no guess
 
 
 if __name__ == '__main__':

@@ -114,3 +114,37 @@ class SpellAssist:
 @lru_cache(maxsize=2)
 def for_root(root):
     return SpellAssist.from_root(root)
+
+
+_STAFF_CUE = re.compile(r'багш|захирал|эрхлэгч|менежер|ахлагч|мэргэжилтэн|ажилтан|нягтлан|номын\s+санч|сэтгэл\s+зүйч|эмч',
+                        re.IGNORECASE)
+
+
+def fix_names(query, names, general=None):
+    """A slipped staff name («соронзонбод», «батчулун») replaced by the staff name one or two letters away.
+
+    Only when the question speaks of a post or person («багш», «захирал»), the word is not an ordinary word of
+    the school's texts, and exactly one staff name is nearest. The caller keeps the result only when a table
+    answers it, and the page shows «Ингэж ойлголоо: …».
+    """
+    if not _STAFF_CUE.search(query):
+        return None
+    words = Counter({name.casefold(): 1 for name in names if len(name) >= MIN_LENGTH})
+    if not words:
+        return None
+    assist = SpellAssist(words)
+    changed, parts, first = False, [], True
+    for piece in re.split(r'(\s+)', query):
+        token = piece.casefold().strip('.,?!:;«»"()')
+        if (len(token) >= MIN_LENGTH and _WORD.fullmatch(token) and token not in words
+                and not (general is not None and general._known(token))):
+            fix = assist.nearest(token)
+            if fix:
+                piece = piece.casefold().replace(token, fix)
+                changed = True
+        parts.append(piece)
+    return ''.join(parts) if changed else None
+
+
+def has_staff_cue(query):
+    return bool(_STAFF_CUE.search(query))
