@@ -7,7 +7,7 @@ import unittest
 
 from answer_presentation import is_fragment, withhold_fragment
 from question_planner import QuestionPlanner
-from reception_tables import ClassGroup, Lesson, ReceptionAnswerPath, ReceptionTables, Room, Service, Staff
+from reception_tables import ClassGroup, Lesson, ReceptionAnswerPath, ReceptionTables, Room, Service, Staff, normalize_wording
 
 NOW = datetime(2026, 11, 25, 10, 0)     # a Wednesday
 
@@ -362,6 +362,16 @@ class PostInsteadOfNameTests(unittest.TestCase):
         self.assertTrue(head['answer'].startswith('З.Наран — одоо (10:00) хуваариар хичээлтэй: 09:35–11:05 ЗА-1 (612 тоот).'))
         self.assertEqual(self.ask('ЗА-1 ангийн багштай даваа гарагт 8 цагт уулзаж болох уу')['reason_code'],
                          'reception_teacher_at')
+
+    def test_the_post_is_found_with_a_place_word_or_a_request_for_a_time(self):
+        # 12/20 (Latin bank): both showed a news item about a Japanese school's director.
+        for wording in ('захирал сургууль дээр байгаа юу', 'захирал сургуульд байгаа юу'):
+            self.assertIn(self.ask(wording)['reason_code'], ('reception_staff_at', 'reception_teacher_meet'), wording)
+        self.assertEqual(self.ask('захиралтай уулзах цаг авч болно уу')['reason_code'], 'reception_role_meet')
+        self.assertEqual(normalize_wording('сургуульд байгаа багш нар хэн бэ'), 'сургуульд байгаа багш нар хэн бэ')
+        # P5: the short «хэд цаг», «хэд жил» are the long forms; «хэд вэ» (a price) stays
+        self.assertEqual(normalize_wording('Сургууль хэд цагаас хэд цаг хүртэл ажилладаг вэ'), 'Сургууль хэдэн цагаас хэдэн цаг хүртэл ажилладаг вэ')
+        self.assertEqual(normalize_wording('төлбөр хэд вэ'), 'төлбөр хэд вэ')
 
     def test_lunch_closing_time_a_holiday_and_a_weekend(self):
         self.assertIn('12:50 нь сургуулийн цайны цагт (12:40–13:20) таарна.', self.ask('захирал 12:50-д завтай юу')['answer'])

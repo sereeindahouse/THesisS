@@ -25,6 +25,14 @@ SHORT = {
     'bolomj': 'боломж', 'bolno': 'болно', 'boloh': 'болох', 'hereg': 'хэрэг', 'tsag': 'цаг', 'davhar': 'давхар',
     'davhart': 'давхарт', 'oroo': 'өрөө', 'uruu': 'өрөө', 'too': 'тоо', 'toot': 'тоот',
 }
+# 12/20 (papers: runtime/eval/latin-r1220-plan.md R2): clippings seen in a 120-question Latin bank, one reading each.
+SHORT.update({
+    'ajildag': 'ажилладаг', 'ajilladag': 'ажилладаг', 'uruund': 'өрөөнд', 'oroond': 'өрөөнд',
+    'oyutan': 'оюутан', 'oyutnii': 'оюутны', 'uyutnii': 'оюутны', 'surguuld': 'сургуульд',
+    'tolboroo': 'төлбөрөө', 'tulburuu': 'төлбөрөө', 'ymar': 'ямар', 'hrhn': 'хэрхэн', 'hrgtei': 'хэрэгтэй',
+    'bdg': 'байдаг', 'bolh': 'болох', 'tuunii': 'түүний', 'imeil': 'имэйл', 'emeil': 'имэйл', 'hayag': 'хаяг',
+    'bagshiin': 'багшийн',
+})
 # 11/30, the user: «kompyuteriin uhaanii tenhimiin erhlegch hen be» was read «компютэрийн ухааний …»: chat spelling
 # writes the soft sign before я, ю, е as nothing («pyu» = «пью») and «-ын» like «-ийн» («ii»), so those readings
 # must be among the candidates for the school's own words to pick «компьютерын», «ухааны».
@@ -80,9 +88,15 @@ def _spellings(options):
 
 def latin_question(text):
     """True for a question written only in Latin letters (no Cyrillic), not an English one."""
-    if not isinstance(text, str) or re.search(r'[А-Яа-яӨөҮүЁё]', text):
+    if not isinstance(text, str):
         return False
     words = _LATIN_WORD.findall(text.casefold())
+    if re.search(r'[А-Яа-яӨөҮүЁё]', text):
+        # 12/20: «Robocon клуб haana bdag ve» — Latin words among Cyrillic ones are read only when they are plainly
+        # Mongolian chat: at least three, two or more of them shortenings, and four in five shortenings or names.
+        known = sum(word in SHORT or word in KEEP for word in words)
+        return (len(words) >= 3 and sum(word in SHORT for word in words) >= 2 and known * 5 >= len(words) * 4
+                and sum(word in ENGLISH for word in words) * 2 < len(words))
     if len(words) < 2 or len(''.join(words)) < 3:
         return False
     # A Mongolian sentence has its small words («haana», «ve», «yu», «bdag»); a name or an English question has none.
@@ -111,8 +125,32 @@ def to_cyrillic(text, vocabulary=None):
         known = [spelling for spelling in spellings if counts.get(spelling)]
         if known:
             return max(known, key=lambda spelling: counts[spelling])
-        return _nearest(spellings, counts) or spellings[0]
-    return re.sub(r'[A-Za-z]+', word, text)
+        return _stem_of(spellings, counts) or _nearest(spellings, counts) or spellings[0]
+    return _plain_wording(re.sub(r'[A-Za-z]+', word, text))
+
+
+def _plain_wording(text):
+    """The standard wording after the letters are read: «хэд цагт» → «хэдэн цагт», «хэд жил» → «хэдэн жил» (the
+    desk answers the long form; 12/20 bank: 4 of 4 questions that differed improved), «QPay-аар» → «QPay-ээр»."""
+    text = re.sub(r'(?<![\wА-Яа-яӨөҮүЁё])(хэд)(?= (?:цаг|жил)\w*)', 'хэдэн', text)
+    return re.sub(r'(?i)(qpay-)аар', lambda match: match.group(1) + 'ээр', text)
+
+
+def _stem_of(spellings, counts, extra=3):
+    """A reading of six letters or more that begins a school word with at most three more letters («хөнгөлөлт» of
+    «хөнгөлөлттэй»): the most frequent such school word's stem, i.e. the reading itself. None when no reading is."""
+    long = tuple(spelling for spelling in spellings if len(spelling) >= 6)
+    if not counts or not long:
+        return None
+    best = None
+    for known, count in counts.items():
+        if known.startswith(long):
+            for spelling in long:
+                if known.startswith(spelling) and len(known) - len(spelling) <= extra:
+                    if best is None or count > best[0]:
+                        best = (count, spelling)
+                    break
+    return best[1] if best else None
 
 
 def _distance(a, b, limit):

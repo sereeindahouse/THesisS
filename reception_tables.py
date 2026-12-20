@@ -298,6 +298,10 @@ def normalize_wording(text):
     for pattern, replacement in _SHORT_FORMS:
         text = re.sub(pattern, replacement, text, flags=re.I)
     text = strip_context_clause(text)
+    # 12/20 (Latin bank): «захирал одоо сургуульд байгаа юу», «… сургууль дээр байгаа юу» is «захирал одоо байгаа юу»; the
+    # place word hid the post from the desk and a news item about a Japanese school's director was shown instead.
+    text = re.sub(r'(?<!\w)сургуул(?:ь|и)д(?:ээ)?\s+(?=(?:байгаа юу|байна уу|байх уу)(?!\w))', '', text, flags=re.I)
+    text = re.sub(r'(?<!\w)сургууль\s+дээр(?:ээ)?\s+(?=(?:байгаа юу|байна уу|байх уу)(?!\w))', '', text, flags=re.I)
     text = spoken_form(_SPOKEN_ROOM.sub(_spoken_room, text))
     # Round 18: the typed «ве»/«бе», a spoken «хэд дүгээр» and a wondering «… хэзээ эхлэх бол?» in their usual
     # forms first, so the rules below see them («жилийн төлбөр хэд ве» found no answer). «бол» only in a
@@ -305,6 +309,9 @@ def normalize_wording(text):
     text = re.sub(r'(?<!\w)ве(?=\s*[?!.]*$)', 'вэ', text, flags=re.I)
     text = re.sub(r'(?<!\w)бе(?=\s*[?!.]*$)', 'бэ', text, flags=re.I)
     text = re.sub(r'(?<!\w)хэд(?:эн)?\s+дүгээр(?!\w)', 'хэддүгээр', text, flags=re.I)
+    # 12/20 (Latin bank, P5): «хэд цагаас хэд цаг хүртэл ажилладаг вэ», «хэд жил» are «хэдэн цаг», «хэдэн жил»; the short
+    # form reached no table and the website's exam date was shown as the school's hours.
+    text = re.sub(r'(?<!\w)хэд(?=\s+(?:цаг|жил)\w*)', 'хэдэн', text, flags=re.I)
     # Round 20: an indirect question asks the plain one: «Номын сан хаана байдгийг хэлж өгөөч» -> «… хаана байдаг
     # вэ», «Эмчийн өрөө хаана байгааг мэдэх үү?», «Сургалтын албаны өрөөг хэлж өгнө үү» -> «… өрөө хаана вэ».
     if _ASKING.search(text):
@@ -1435,7 +1442,7 @@ class ReceptionAnswerPath:
             # 11/26 (7): «Захирал гэж хэн бэ?», «Сэтгэл зүйч гэдэг хүн хэн бэ?» ask who holds the post.
             ('role_holder', r'(.{1,120}?)(?: гэж| гэдэг(?: хүн)?)? (?:нь )?хэн (?:бэ|вэ)'),
             # 11/25: «Сэтгэл зүйчтэй яаж уулзах вэ?», «Захиралтай хаана уулзах вэ?» ask the same.
-            ('role_meet', r'(.{1,120}?)(?:тай|тэй|той) (?:одоо )?(?:уулз(?:аж|ах) (?:болох|болно) уу|уулзах гэсэн(?: юм)?|'
+            ('role_meet', r'(.{1,120}?)(?:тай|тэй|той) (?:одоо )?(?:уулз(?:аж|ах) (?:болох|болно) уу|уулзах цаг (?:авч )?(?:болох|болно) уу|уулзах гэсэн(?: юм)?|'
                           r'уулзмаар байна|уулзъя|(?:яаж|хэрхэн|хаана|хэзээ) уулз(?:ах|даг) (?:вэ|бэ))'),
             # Round 12: «КУ-2 ангийн хичээл хэдэн цагт дуусдаг вэ?» (no day) — each weekday's lesson times.
             # «хэзээ эхлэх» (when the term begins) is not a lesson hour (review).

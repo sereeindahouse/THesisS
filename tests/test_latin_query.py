@@ -40,6 +40,26 @@ class LatinQueryTests(unittest.TestCase):
     def test_names_written_in_latin_letters_stay(self):
         self.assertEqual(to_cyrillic('qpay-r tulj bolno uu', Counter({'төлж': 3})), 'qpay-р төлж болно уу')
 
+    def test_round_1220_bank_fixes(self):
+        # R1: the long form the desk answers; other «хэд» stay
+        self.assertEqual(to_cyrillic('kompyuteriin uhaanii hotolbor hed jil bdag ve', Counter()).split()[-4:-1],
+                         ['хэдэн', 'жил', 'байдаг'])
+        self.assertIn('хэдэн цагт', to_cyrillic('surguuli hed tsagt ajildag ve'))
+        self.assertIn(' хэд ', to_cyrillic('tulbur hed ve') + ' ')
+        # R2: clippings
+        self.assertIn('ажилладаг', to_cyrillic('byamba nyam garagt ajildag uu'))
+        self.assertEqual(to_cyrillic('uyutnii alba hed dugaar uruund bdag ve'), 'оюутны алба хэд дугаар өрөөнд байдаг вэ')
+        self.assertEqual(to_cyrillic('tuunii imeil'), 'түүний имэйл')
+        # R3: Latin words among Cyrillic ones, only when plainly Mongolian chat
+        self.assertEqual(to_cyrillic('Robocon клуб haana bdag ve'), 'Robocon клуб хаана байдаг вэ')
+        self.assertIsNone(to_cyrillic('Google Classroom end орох вэ'))
+        self.assertIsNone(to_cyrillic('Сургууль хаана байдаг вэ'))
+        # R4: a school word's beginning is the reading («хөнгөлөлт» of «хөнгөлөлттэй»)
+        words = vocabulary_from(['Хөнгөлөлттэй суралцах', 'Хөнгөлөлттэй', 'Сургалтын төлбөрийн мэдээлэл'])
+        self.assertEqual(to_cyrillic('tulburiin hungulult bdag uu', words), 'төлбөрийн хөнгөлөлт байдаг уу')
+        # R6: vowel harmony after a name
+        self.assertIn('qpay-ээр', to_cyrillic('qpay-aar tulbur tuluh bolomj bgaa yu', Counter()).casefold())
+
 
 if __name__ == '__main__':
     unittest.main()
