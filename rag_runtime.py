@@ -1529,7 +1529,7 @@ class ChatRAG:
     # answering it with this year's dates; a stored FAQ that the router itself matches (a later round's FAQ) still
     # answers, so the check comes after the router's answer.
     NEXT_YEAR = re.compile(r'(?<!\w)(?:ирэх|дараа|дараагийн|хойтон|хойтын)\s+(?:хичээлийн\s+)?жил', re.I)
-    ADMISSION = re.compile(r'(?<!\w)(?:элс|бүртг|шалгалт|хураамж|сургалтын\s+төлбөр)', re.I)
+    ADMISSION = re.compile(r'(?<!\w)(?:элс|бүртг|шалгалт|хураамж|төлбөр|сургалтын\s+төлбөр)', re.I)
     # «… юу хийдэг вэ?», «… ямар үүрэгтэй вэ?», «… юу хариуцдаг вэ?» — what an office does (see _office_card).
     OFFICE_ABOUT = re.compile(r'^\s*(?P<name>\S.{2,80}?)\s+(?:юу\s+хийдэг|ямар\s+(?:үүрэгтэй|ажил\s+хийдэг|'
                               r'үйлчилгээ\s+үзүүлдэг)|юуг?\s+хариуцдаг)(?:\s+(?:вэ|бэ))?\s*[?.!]*\s*$', re.I)
@@ -2133,7 +2133,8 @@ class ChatRAG:
         if self.policy.enabled and self.NEXT_YEAR.search(query) and self.ADMISSION.search(query):
             result.update(route='E', answer=None, citations=[], candidates=[], clarification=None, related_sources=[],
                           suggestions=[], exact_matches=[], reason_code='future_admission_round_not_published',
-                          message='Ирэх жилийн элсэлтийн мэдээлэл олдсонгүй.')
+                          message=('Ирэх жилийн төлбөрийн мэдээлэл олдсонгүй.' if re.search(r'төлбөр', query, re.I)
+                                  else 'Ирэх жилийн элсэлтийн мэдээлэл олдсонгүй.'))
             return self._remember(result, allow_draft)
         if (self.policy.enabled and self.FOREIGN_APPLICANT.search(query) and self.ENROL.search(query)
                 and not self.ABROAD_PROGRAMME.search(query)):

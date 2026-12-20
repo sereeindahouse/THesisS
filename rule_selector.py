@@ -214,7 +214,7 @@ def value_missing(query, claims, typed=True, focus=(), contexts=None):
     if not typed:
         # Earlier screen: a "when" or "how many" question needs a number in what it shows.
         return bool(NUMERIC_QUESTION.search(query.casefold()) and not re.search(r'\d', '\n'.join(claims)))
-    from answer_types import expected_value, value_supported
+    from answer_types import event_to_come_is_past, expected_value, value_supported
     if expected_value(query) is None:
         return False
     years = set(re.findall(r'(?<!\d)(?:19|20)\d{2}(?!\d)', query))
@@ -253,6 +253,7 @@ def value_missing(query, claims, typed=True, focus=(), contexts=None):
     # With no anchor term (focus) nothing else ties a number to the question: strict count.
     return not any(value_supported(query, claim, strict=not focus) and not other_year(claim)
                    and school_scope(context) and anchored(claim, context)
+                   and not event_to_come_is_past(query, claim, context)
                    for claim, context in zip(claims, contexts))
 
 
@@ -423,6 +424,10 @@ def topic_covered(query, text, titles='', typed=False):
     if quantity:
         terms = tuple(term for term in terms if term != quantity[0]) or terms
     words = _words(text + ('\n' + titles if kind else ''))
+    # 12/20 (wrong-value hunt): a question whose only topic word is the school itself and which asks no value
+    # («Бямба гарагт сургууль ажилладаг уу?») is not about any paragraph that merely names the school.
+    if kind is None and terms and all(term.startswith(('сургуул', 'коллеж', 'шмтк')) for term in terms):
+        return False
     # A question without a topic word («Та хэн бэ?») is not about any paragraph (round 9: it was
     # answered with an internship text).
     if not terms or sum(_has_term(term, words, verb_stem=True) for term in terms) / len(terms) < required:
@@ -464,8 +469,18 @@ def _heading_only(text):
     return bool(lines) and all(_PUBLICATION_DATE.fullmatch(line) or heading(line) for line in lines)
 
 
+# 12/20 (wrong-value hunt, R4): a unit that begins with the school's contact block («Хаяг: …», «Утас …») answers a question
+# about an address, a phone, an e-mail or a place; for any other question it is a fallback that shows the contacts instead
+# of the asked fact («Бямба гарагт сургууль ажилладаг уу?», «Ирэх жил төлбөр хэд вэ?»).
+_CONTACT_START = re.compile(r'\s*(?:Хаяг|Утас|Имэйл|Холбоо\s+барих)(?!\w)', re.I)
+_CONTACT_ASK = re.compile(r'хаяг|утас|и-?мэйл|мэйл|холбогд|холбоо\s+бар|хаана|байршил|цахим\s+шуудан|дугаар|фэйсбүүк|facebook|сошиал',
+                          re.I)
+
+
 def relevant_to_question(query, text, typed=True, claims=None, focus=(), contexts=None, titles=''):
     if _heading_only(text):
+        return False
+    if not _CONTACT_ASK.search(query) and any(_CONTACT_START.match(part) for part in [text, *(claims or [])]):
         return False
     if value_missing(query, claims if claims is not None else [text], typed, focus, contexts):
         return False

@@ -9,6 +9,57 @@ from reception_tables import ClassGroup, Lesson, ReceptionAnswerPath, ReceptionT
 import rule_selector
 
 
+def setUpModule():
+    import answer_types
+    answer_types._today = lambda: date(2026, 1, 1)
+
+
+class ContactFallbackTests(unittest.TestCase):
+    """12/20 (wrong-value hunt, R4): the contact block answers questions about contacts, not any question."""
+
+    def test_a_contact_block_is_no_answer_to_another_question(self):
+        from rule_selector import relevant_to_question
+        block = 'Хаяг: Улаанбаатар хот, Баянзүрх дүүрэг, 25-р хороо. Утас: 7577-7799. Имэйл: info@nmct.edu.mn'
+        self.assertFalse(relevant_to_question('Бямба гарагт сургууль ажилладаг уу?', block))
+        self.assertFalse(relevant_to_question('Ирэх жил төлбөр хэд байх вэ?', block))
+        # a contact block joined to another paragraph is the same fallback
+        joined = 'Үнэт зүйлс: ажилладаг багш, ажилтан.\n' + block
+        self.assertFalse(relevant_to_question('Бямба гарагт сургууль ажилладаг уу?', joined,
+                                              claims=['Үнэт зүйлс: ажилладаг багш, ажилтан.', block]))
+        self.assertTrue(relevant_to_question('Сургуулийн хаяг хаана вэ?', block))
+        self.assertTrue(relevant_to_question('Сургуулийн имэйл хаяг юу вэ?', block))
+
+
+class PastDateTests(unittest.TestCase):
+    """12/20: an event still to come is not told by a text whose every full date is already past."""
+
+    def setUp(self):
+        import answer_types
+        self.module = answer_types
+        self.original = answer_types._today
+        answer_types._today = lambda: date(2026, 12, 20)
+
+    def tearDown(self):
+        self.module._today = self.original
+
+    def test_month_day_pairs_are_read_in_the_year_of_their_page(self):
+        from answer_types import event_to_come_is_past
+        table = 'Үе шат 1 Бүртгэл хаагдах 8/13 16:00 цаг Цахим бүртгэл 08/03-08/13 Үе шат 2 Бичгийн шалгалт 08/15 10:00 цаг'
+        self.assertTrue(event_to_come_is_past('Шалгалт хэзээ эхлэх вэ?', table, 'ШМТК — Элсэлт 2026'))
+        self.assertFalse(event_to_come_is_past('Шалгалт хэзээ эхлэх вэ?', table, 'ШМТК — Элсэлт 2027'))
+        self.assertFalse(event_to_come_is_past('Шалгалт хэзээ эхлэх вэ?', table, ''))       # no year anywhere: not judged
+        self.assertFalse(event_to_come_is_past('Шалгалт хэзээ эхэлсэн бэ?', table, 'ШМТК — Элсэлт 2026'))
+
+    def test_a_past_date_does_not_answer_a_question_about_what_comes(self):
+        past = 'БИЧГИЙН ШАЛГАЛТ 2026.08.15 ӨДӨР 10:00 ЦАГААС ЭХЛЭХ ТУЛ 09:30 МИНУТАД ИРСЭН БАЙНА.'
+        self.assertFalse(value_supported('Шалгалт хэзээ эхлэх вэ?', past))
+        self.assertFalse(value_supported('Бүртгэл хэзээ дуусах вэ?', 'Бүртгэл 2026.08.20 өдөр хаагдсан.'))
+        # a past-tense or recurring question, a future date, an undated day keep their answers
+        self.assertTrue(value_supported('Шалгалт хэзээ эхэлсэн бэ?', 'Шалгалт 2026.08.15 өдөр эхэлсэн.'))
+        self.assertTrue(value_supported('Шалгалт хэзээ эхлэх вэ?', 'Шалгалт 2027.08.15 өдөр эхэлнэ.'))
+        self.assertTrue(value_supported('Шалгалт хэзээ эхлэх вэ?', 'Шалгалт 2026.08.15 эсвэл 4 дүгээр сард эхэлнэ.'))
+
+
 class ExpectedValueTests(unittest.TestCase):
     def test_question_kinds(self):
         self.assertEqual(expected_value('Hub Center өдөр бүр хэдэн цаг хүртэл нээлттэй вэ?')[0], 'time')

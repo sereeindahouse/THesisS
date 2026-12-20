@@ -373,6 +373,14 @@ class PostInsteadOfNameTests(unittest.TestCase):
         self.assertEqual(normalize_wording('Сургууль хэд цагаас хэд цаг хүртэл ажилладаг вэ'), 'Сургууль хэдэн цагаас хэдэн цаг хүртэл ажилладаг вэ')
         self.assertEqual(normalize_wording('төлбөр хэд вэ'), 'төлбөр хэд вэ')
 
+    def test_floor_room_and_where_wordings_reach_the_table(self):
+        # 12/20 (Latin bank, P1-P2): each was «олдсонгүй» although the room is recorded.
+        for wording in ('Зохиомол алба хэд дугаар өрөөнд байдаг вэ', 'Зохиомол алба хэд дэх давхарт байдаг вэ',
+                        'Зохиомол алба хаана байгаа юу', 'Зохиомол алба хэд дугаар өрөөнд суудаг вэ'):
+            result = self.ask(wording) or {}
+            self.assertTrue(result.get('answer'), wording)
+            self.assertIn('4-р давхар', result['answer'], wording)
+
     def test_lunch_closing_time_a_holiday_and_a_weekend(self):
         self.assertIn('12:50 нь сургуулийн цайны цагт (12:40–13:20) таарна.', self.ask('захирал 12:50-д завтай юу')['answer'])
         self.assertIn('19:00 нь сургуулийн ажлын цагаас (08:00–17:00) гадуур.', self.ask('захирал 19 цагт байх уу')['answer'])

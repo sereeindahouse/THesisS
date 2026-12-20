@@ -12,6 +12,7 @@ the earlier screen (any digit for хэзээ/хэд questions, nothing otherwise
 only that a value of the asked type is present, not that it is the right value.
 """
 from bisect import bisect_right
+from datetime import date
 from functools import lru_cache
 import re
 
@@ -315,6 +316,52 @@ def _count_supported(stems, text, strict=False, stative=False, per_year=False):
     return False
 
 
+_FULL_DATE = re.compile(r'(?<!\d)((?:19|20)\d{2})[./-](\d{1,2})[./-](\d{1,2})(?!\d)')
+
+
+def _today():
+    """Today's date; a function so that a test can set it."""
+    return date.today()
+
+
+def _only_past_dates(text):
+    """True when the text holds full dates (year, month, day), every one already past, and no other date a reader
+    could place in the future («4 дүгээр сар», «баасан гараг»)."""
+    found = []
+    for year, month, day in _FULL_DATE.findall(text):
+        try:
+            found.append(date(int(year), int(month), int(day)))
+        except ValueError:
+            continue
+    if not found or not all(one < _today() for one in found):
+        return False
+    return not _DATE_FINER.search(_FULL_DATE.sub(' ', text))
+
+
+_SLASH_DATE = re.compile(r'(?<![\d./,])(0?[1-9]|1[0-2])/(0?[1-9]|[12]\d|3[01])(?![\d/,])')
+
+
+def event_to_come_is_past(query, claim, context=''):
+    """12/20: «Шалгалт хэзээ эхлэх вэ?» (an event to come, no year asked) and a claim whose dates are all past:
+    full dates («2026.08.15»), or month/day pairs («08/15») read in the year its text or its page's title names
+    («ШМТК — Элсэлт 2026»). False when no date can be placed in time."""
+    upcoming = _UPCOMING.search(normalise_units(query))
+    if not upcoming or upcoming.group(1) is None or re.search(_YEAR, query):
+        return False
+    if _only_past_dates(claim):
+        return True
+    years = [int(year) for year in re.findall(_YEAR, claim + ' ' + context)]
+    if not years or _FULL_DATE.search(claim):
+        return False
+    found = []
+    for month, day in _SLASH_DATE.findall(claim):
+        try:
+            found.append(date(max(years), int(month), int(day)))
+        except ValueError:
+            continue
+    return bool(found) and all(one < _today() for one in found)
+
+
 def value_supported(query, text, strict=False):
     """True when text holds a value of the type the question asks for (or no type is asked).
     ``strict``: the question has no anchor term of its own (see _count_supported)."""
@@ -352,6 +399,10 @@ def value_supported(query, text, strict=False):
         # («Шалгалтаа намар авдаг»), a past event («хэзээ байгуулагдсан») a year.
         upcoming = _UPCOMING.search(normalise_units(query))
         if upcoming:
+            # 12/20: «Шалгалт хэзээ эхлэх вэ?» was answered with «2026.08.15»: an event still to come is not told by
+            # a text whose every full date is already past (and none of whose other dates can be placed in time).
+            if upcoming.group(1) is not None and not asked_years and _only_past_dates(shown):
+                return False
             return bool(_DATE_FINER.search(shown) or (upcoming.group(1) is None and _SEASON.search(shown)))
         return bool(_DATE_VALUE.search(shown))
     if kind == 'name':

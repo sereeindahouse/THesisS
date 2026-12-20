@@ -309,6 +309,13 @@ def normalize_wording(text):
     text = re.sub(r'(?<!\w)ве(?=\s*[?!.]*$)', 'вэ', text, flags=re.I)
     text = re.sub(r'(?<!\w)бе(?=\s*[?!.]*$)', 'бэ', text, flags=re.I)
     text = re.sub(r'(?<!\w)хэд(?:эн)?\s+дүгээр(?!\w)', 'хэддүгээр', text, flags=re.I)
+    # 12/20 (Latin bank, P1-P2): «хэд дэх давхарт», «хэд дугаар өрөөнд байдаг вэ» ask the floor and the room the table holds;
+    # «хаана байгаа юу» asks where. The wordings were read as no desk question and the answer was «олдсонгүй».
+    text = re.sub(r'(?<!\w)хэд(?:эн)?\s+дэх(?!\w)', 'хэддүгээр', text, flags=re.I)
+    text = re.sub(r'(?<!\w)хэд(?:эн)?\s+дугаар\s+(?:өрөө|тоот)\w*\s+(?:байдаг|суудаг|ажилладаг|байрладаг|байна)(?!\w)',
+                  'хаана байдаг', text, flags=re.I)
+    text = re.sub(r'(?<!\w)хаана\s+байгаа\s+(?:юу|уу)(?!\w)', 'хаана байдаг вэ', text, flags=re.I)
+    text = re.sub(r'(?<!\w)(хэддүгээр\s+давхарт)\s+суудаг(?!\w)', r'\1 байдаг', text, flags=re.I)
     # 12/20 (Latin bank, P5): «хэд цагаас хэд цаг хүртэл ажилладаг вэ», «хэд жил» are «хэдэн цаг», «хэдэн жил»; the short
     # form reached no table and the website's exam date was shown as the school's hours.
     text = re.sub(r'(?<!\w)хэд(?=\s+(?:цаг|жил)\w*)', 'хэдэн', text, flags=re.I)
