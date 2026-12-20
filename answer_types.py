@@ -54,7 +54,8 @@ _DATE_VALUE = re.compile(r'(?<!\d)(?:19|20)\d{2}(?!\d)|' + _DATE_DAY + r'|(?<!\w
 _DATE_FINER = re.compile(r'(?<!\d)(?:19|20)\d{2}[./-]\d{1,2}[./-]\d{1,2}(?!\d)|' + _DATE_DAY, re.I)
 # «Бүртгэл хэзээ дуусах вэ?», «… хэзээ эхэлнэ вэ?» (group 1: an event to come) or «… хэзээ болдог вэ?» (one
 # that recurs).
-_UPCOMING = re.compile(r'(?<!\w)хэзээ\s+(?:\w+\s+){0,2}?\w+(?:([аэоөиу]х|н[аэоө])|д[аэоө]г)(?!\w)', re.I)
+# 12/21: «Ярилцлага хэзээ байх юм?» — «байх» (й before х) is an event to come as well.
+_UPCOMING = re.compile(r'(?<!\w)хэзээ\s+(?:\w+\s+){0,2}?\w+(?:([аэоөиуй]х|н[аэоө])|д[аэоө]г)(?!\w)', re.I)
 _SEASON = re.compile(r'(?<!\w)(?:хавар|намар|өвөл|зун)\w*', re.I)
 _YEAR = r'(?<!\d)(?:19|20)\d{2}(?!\d)'
 _STOP_AFTER_COUNT = frozenset('вэ бэ уу үү юу юм нийт ба болон эсвэл'.split())
@@ -178,9 +179,19 @@ def expected_value(query):
         stems = tuple(light_stem(word) for word in words if len(word) >= 2)
         if stems:
             return 'count', stems
+    # 12/21 (wrong-value plan R3): «Элсэлтийн шалгалтын төлбөр хэд вэ?» was answered with the exam's score table
+    # (any digit passed), «Хоолны төлбөр хэд вэ?» with the canteen's 400 м²: a fee needs an amount of money.
+    if _MONEY_ASK.search(q):
+        return 'money', ()
     if NUMERIC_QUESTION.search(q):
         return 'number', ()
     return None
+
+
+_MONEY_ASK = re.compile(r'(?<!\w)(?:төлбөр|үнэ|хураамж|зардал)\w*\s+(?:нь\s+)?(?:хэд|хэдэн\s+(?:төгрөг|₮|иен|доллар))(?!\w)'
+                        r'|(?<!\w)ямар\s+үнэтэй(?!\w)', re.I)
+_MONEY_VALUE = re.compile(r'₮|төгрөг|иен|доллар|\$|¥|(?<!\w)(?:сая|мянга|мянган)(?!\w)|\d{1,3}(?:[ ,.]\d{3}){1,3}(?!\d)'
+                          r'|(?<!\w)(?:үнэгүй|төлбөргүй)(?!\w)', re.I)
 
 
 _CLASSIFIERS = frozenset(('ширхэг', 'ш'))
@@ -346,10 +357,13 @@ def event_to_come_is_past(query, claim, context=''):
     full dates («2026.08.15»), or month/day pairs («08/15») read in the year its text or its page's title names
     («ШМТК — Элсэлт 2026»). False when no date can be placed in time."""
     upcoming = _UPCOMING.search(normalise_units(query))
-    if not upcoming or upcoming.group(1) is None or re.search(_YEAR, query):
+    if not upcoming or re.search(_YEAR, query):
         return False
     if _only_past_dates(claim):
         return True
+    if upcoming.group(1) is None:
+        # A recurring event («хэзээ эхэлдэг») may be told by last round's month/day; only full past dates refuse it.
+        return False
     years = [int(year) for year in re.findall(_YEAR, claim + ' ' + context)]
     if not years or _FULL_DATE.search(claim):
         return False
@@ -376,6 +390,8 @@ def value_supported(query, text, strict=False):
         return bool(_RANK_VALUE.search(shown))
     if kind == 'floor':
         return bool(_FLOOR_VALUE.search(shown))
+    if kind == 'money':
+        return bool(_MONEY_VALUE.search(shown))
     if kind == 'place':
         return bool(_PLACE_VALUE.search(shown))
     if kind == 'date':
@@ -401,7 +417,9 @@ def value_supported(query, text, strict=False):
         if upcoming:
             # 12/20: «Шалгалт хэзээ эхлэх вэ?» was answered with «2026.08.15»: an event still to come is not told by
             # a text whose every full date is already past (and none of whose other dates can be placed in time).
-            if upcoming.group(1) is not None and not asked_years and _only_past_dates(shown):
+            # 12/21: so is one that recurs («Давтан шалгалт хэзээ авдаг вэ?», «Сургуулийн өдөр хэзээ тэмдэглэдэг вэ?»):
+            # one full past date is a single past occasion, not when it happens.
+            if not asked_years and _only_past_dates(shown):
                 return False
             return bool(_DATE_FINER.search(shown) or (upcoming.group(1) is None and _SEASON.search(shown)))
         return bool(_DATE_VALUE.search(shown))
@@ -416,6 +434,9 @@ def value_supported(query, text, strict=False):
         # Only the profession itself: not «мэргэжилтэн» (a specialist) nor «мэргэжлийн багш» (review, 12/04).
         if re.search(r'хэдэн\s+мэргэж(?:ил(?!тэн|тн)\w*|л(?:ээр|ээс|ийг|үүд\w*))(?!\w)', normalise_units(query).casefold()):
             stems = tuple(stems) + ('хөтөлбөр',)
+        if stems and stems[0].startswith('цаг'):
+            # 12/21: «Өдөрт хэдэн цаг хичээл орох вэ?» counts hours; a clock time («13:30 цагаас») is not a count.
+            shown = re.sub(r'(?<!\d)\d{1,2}[:.]\d{2}(?!\d)(?:\s*цаг\w*)?', ' ', shown)
         return _count_supported(stems, shown, strict=strict, stative=_stative_count(query),
                                 per_year=_asks_per_year(query))
     return bool(re.search(r'\d', _LIST_NUMBER.sub(' ', shown)))
@@ -452,7 +473,7 @@ def _name_supported(query, stems, text):
 
 VALUE_LABELS = {'time': 'цаг', 'rank': 'эзэлсэн байр', 'floor': 'давхар', 'place': 'байршил (өрөө, давхар)',
                 'date': 'огноо, хугацаа', 'name': 'нэр', 'person': 'хүний нэр',
-                'count': 'тоо', 'number': 'тоон утга'}
+                'count': 'тоо', 'number': 'тоон утга', 'money': 'үнэ, төлбөрийн дүн'}
 # Words that name the asked value itself, not the topic (excluded from the anchor terms).
 VALUE_WORDS = {'time': ('цаг',), 'rank': ('байр',), 'floor': ('давхар',), 'place': ('өрөө', 'давхар', 'байрла'),
                'date': ('сар', 'өдөр', 'хугаца', 'огноо'), 'name': ('нэр',), 'person': ('хэн',),

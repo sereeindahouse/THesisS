@@ -477,10 +477,111 @@ _CONTACT_ASK = re.compile(r'хаяг|утас|и-?мэйл|мэйл|холбог
                           re.I)
 
 
+# 12/21 (wrong-value plan R2, R5): yes/no questions answered with a text that does not say the asked thing.
+_YES_NO = re.compile(r'(?:уу|үү|юу|юү)\s*[?？.!]*\s*$', re.I)
+# «… байдаг уу?», «… бий юу?», «… болох уу?», «… боломжтой юу?»: whether a service exists or is allowed.
+_STANDING_ASK = re.compile(r'(?<!\w)(?:байдаг|бий|байгаа|байна|болох|болно|боломжтой)\s+(?:уу|үү|юу|юү)\s*[?？.!]*\s*$', re.I)
+# The content verb before «болох уу / боломжтой юу» («суралцаж болох уу», «эзэмших боломжтой юу») or the question's own
+# habitual verb («заадаг уу», «тэмдэглэдэг үү»).
+_MODAL_VERB = re.compile(r'(?<!\w)(\w{3,}?)(?:[аэоөиу]?[жч]|[аэоөиу]х)\s+(?:болох|болно|боломжтой)\s+(?:уу|үү|юу|юү)', re.I)
+_HABIT_VERB = re.compile(r'(?<!\w)(\w{3,}?)д[аэоө]г\s+(?:уу|үү|юу|юү)\s*[?？.!]*\s*$', re.I)
+# Roots that say nothing of their own (be, become, enter, take, give, do, go, come, work) and the existence verbs.
+_LIGHT_ROOTS = frozenset('бай бол ор ав өг хий яв ир ажилла гар оч өгө байр'.split())
+_SPOKEN_LANGUAGES = ('монгол', 'англи', 'япон', 'орос', 'хятад', 'солонгос', 'герман', 'франц')
+_LANGUAGE_OF_TEACHING = re.compile(r'(?<!\w)\w+\s+хэлээр\s+(?:\w+\s+){0,2}?(?:хичээл|заа|сур|суралц)', re.I)
+
+
+def _asked_verb_root(query):
+    """The content verb's root a yes/no question asks about, or None (12/21, plan R5 rule C)."""
+    asked = query.casefold()
+    if not _YES_NO.search(asked):
+        return None
+    match = _MODAL_VERB.search(asked) or _HABIT_VERB.search(asked)
+    if not match:
+        return None
+    root = match.group(1)
+    # «суралц-», «эзэмш-», «тэмдэглэ-», «заа-»: a stem of at least three letters that is not a light verb.
+    return None if len(root) < 3 or root in _LIGHT_ROOTS else root
+
+
+_CASE_ENDING = re.compile(r'(?:[аэоө]{2}р|[ыи]йн|ын|ний|ны|[аэоө]{2}с|[тд]ай|[тд]эй|[тд]ой|[ыи]йг|ыг|[тд]|[аэоө]{2}|руу|рүү|[жчх])$')
+_CONVERB_OR_VERB = re.compile(r'(?:[жч]|[аэоөиу]х|д[аэоө]г|н[аэоө]|с[аэоө]н)$')
+
+
+def _adjacent_terms(query):
+    """Pairs of neighbouring question words whose first is an uninflected modifier («онлайн хөтөлбөр», «академик
+    чөлөө», «дахь мэргэжил»): a text that names both apart («хөтөлбөрийн онлайн танилцуулга», «академик эрх чөлөө»)
+    is about something else (12/21, plan R5 rule F)."""
+    from answer_types import normalise_units
+    terms = key_terms(query)
+    words = re.findall(r'\w+', normalise_units(query, numerals=True).casefold())
+    pairs = []
+    for first, second in zip(words, words[1:]):
+        if len(first) < 3 or first.isdigit() or _GENITIVE.fullmatch(first) or first in REQUEST_WORDS:
+            continue
+        # An uninflected modifier and a noun after it, not a verb («мэргэжил эзэмшиж», «тэтгэлэг авч»).
+        if _CASE_ENDING.search(first) or _CONVERB_OR_VERB.search(second):
+            continue
+        left = next((term for term in terms if _has_term(term, {first})), None)
+        right = next((term for term in terms if term != left and _has_term(term, {second})), None)
+        if left and right:
+            pairs.append((left, right))
+    return pairs
+
+
+def _in_order(text, first, second):
+    from answer_types import normalise_units
+    words = re.findall(r'\w+', normalise_units(text, numerals=True))
+    return any(_has_term(first, {one}) and _has_term(second, {two}) for one, two in zip(words, words[1:]))
+
+
+def _says_asked_thing(query, text, contexts=None):
+    """False when a yes/no question's text does not say the asked thing (12/21 wrong-value plan R2, R5)."""
+    from answer_types import normalise_units
+    root = _asked_verb_root(query)
+    if root and not re.search(r'(?<!\w)' + _root_pattern(root) + '[аэоөиу]?' + _VERB_FORM, text.casefold()):
+        # «Хоёр дахь мэргэжил эзэмшиж болох уу?» shown «Хоёр дахь жилдээ амжилттай хэрэгжиж байна».
+        return False
+    language = _LANGUAGE_OF_TEACHING.search(query)
+    if language:
+        # «Англи хэлээр хичээл орох уу?» shown a placement exam «Англи хэл, Япон хэлний хичээлүүдээр»; «Ямар хэлээр
+        # хичээл заадаг вэ?» a contest's «C/C++ хэлээр»: the text must name a spoken language (the asked one) «хэлээр».
+        named = re.match(r'\s*(\w+)', language.group()).group(1).casefold()
+        spoken = named if named in _SPOKEN_LANGUAGES else '|'.join(_SPOKEN_LANGUAGES)
+        if not re.search(r'(?<!\w)(?:' + spoken + r')\w*\s+хэл(?:ээр|\s+дээр)', text, re.I):
+            return False
+    words = _words(text)
+    # Only for a yes/no question: «Номын сан спорт заал» (a keyword list) or «имэйл хаяг» beside «Имэйл: …» name
+    # their words apart in a correct text.
+    for first, second in (_adjacent_terms(query) if _YES_NO.search(query.casefold()) else ()):
+        if _has_term(first, words) and _has_term(second, words) and not _in_order(text, first, second):
+            return False
+    # «Намрын улирал хэзээ эхэлдэг вэ?» shown «Алтан намар – мод тарих улирал»: a genitive pair stands within two words
+    # in one paragraph too (the joined-paragraph check, pair_split, covers two paragraphs).
+    # Only for a date question: a summary block («Элсэлт 2026 … Шалгалт: 2») keeps «элсэлтийн шалгалт» apart.
+    from answer_types import expected_value
+    for first, second in (genitive_pairs(query) if (expected_value(query) or (None,))[0] == 'date' else ()):
+        if _has_term(first, words) and _has_term(second, words) and not _near(text, first, second, distance=2):
+            return False
+    if _STANDING_ASK.search(query.casefold()):
+        # A standing offer is not told by news: «Цэцэрлэг байдаг уу?» shown an anniversary's «… цэцэрлэгээс».
+        addresses = [re.search(r'https?://\S+', context or '') for context in contexts or []]
+        if addresses and all(address and re.match(r'/(?:news|events)(?:/|$)', urlsplit(address.group()).path or '')
+                             for address in addresses):
+            return False
+        # «Солонгос хэлний курс байдаг уу?»: the genitive pair stands together («хэлний курс»), not «Англи хэл … курсийн».
+        for first, second in genitive_pairs(query):
+            if _has_term(first, words) and _has_term(second, words) and not _near(text, first, second, distance=1):
+                return False
+    return True
+
+
 def relevant_to_question(query, text, typed=True, claims=None, focus=(), contexts=None, titles=''):
     if _heading_only(text):
         return False
     if not _CONTACT_ASK.search(query) and any(_CONTACT_START.match(part) for part in [text, *(claims or [])]):
+        return False
+    if not _says_asked_thing(query, text, contexts):
         return False
     if value_missing(query, claims if claims is not None else [text], typed, focus, contexts):
         return False

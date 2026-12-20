@@ -67,7 +67,8 @@ class ExpectedValueTests(unittest.TestCase):
         self.assertEqual(expected_value('Номын сан хэддүгээр давхарт байдаг вэ?')[0], 'floor')
         self.assertEqual(expected_value('Шалгалт хэзээ болох вэ?')[0], 'date')
         self.assertEqual(expected_value('Сургууль анх хэдэн оюутантай хичээллэж эхэлсэн бэ?'), ('count', ('оюута',)))
-        self.assertEqual(expected_value('Сургалтын төлбөр хэд вэ?')[0], 'number')
+        # 12/21 (wrong-value plan R3): a fee asks for an amount of money, not any digit.
+        self.assertEqual(expected_value('Сургалтын төлбөр хэд вэ?')[0], 'money')
         self.assertIsNone(expected_value('Сургуулийн эрхэм зорилго юу вэ?'))
         # «хэдэн оноо» is points, not a year.
         self.assertEqual(expected_value('Бичгийн шалгалт хэдэн оноотой вэ?')[0], 'count')
@@ -1443,6 +1444,56 @@ class ReceptionWordingTests(unittest.TestCase):
         result = self.path.answer('Энэ улирлын хичээл хэзээ дуусах вэ?')
         self.assertEqual(result['reason_code'], 'reception_term_dates')
         self.assertIn('2026-12-25', result['answer'])
+
+
+
+class WrongValuePlanTests(unittest.TestCase):
+    """12/21: the rest of the 12/20 wrong-value plan (R2, R3, R5, R8; R1 for recurring events). FAKE texts only."""
+
+    def test_a_past_date_is_no_answer_to_a_recurring_or_coming_event(self):
+        past = 'Ярилцлагын шалгалт 2025.08.15 өдөр 13:30 цагаас эхэлнэ.'
+        self.assertFalse(value_supported('Давтан шалгалт хэзээ авдаг вэ?', past))
+        self.assertFalse(value_supported('Ярилцлага хэзээ байх юм?', past))
+        # a past event asked in the past tense still takes it
+        self.assertTrue(value_supported('Ярилцлага хэзээ болсон бэ?', past))
+
+    def test_a_fee_needs_an_amount_and_hours_are_no_clock_time(self):
+        self.assertEqual(expected_value('Элсэлтийн шалгалтын төлбөр хэд вэ?')[0], 'money')
+        self.assertFalse(value_supported('Элсэлтийн шалгалтын төлбөр хэд вэ?', 'Математик 40 оноо, Физик 20 оноо'))
+        self.assertTrue(value_supported('Элсэлтийн шалгалтын төлбөр хэд вэ?', 'Бүртгэлийн хураамж: 20,000₮'))
+        self.assertFalse(value_supported('Хоолны төлбөр хэд вэ?', '400 м² талбай, 360 хүний суудал'))
+        self.assertFalse(value_supported('Өдөрт хэдэн цаг хичээл орох вэ?', 'Шалгалт 13:30 цагаас эхэлнэ.'))
+        self.assertTrue(value_supported('Өдөрт хэдэн цаг хичээл орох вэ?', 'Өдөрт 6 цаг хичээл орно.'))
+
+    def test_a_yes_no_question_needs_its_own_verb_phrase_and_language(self):
+        says = rule_selector._says_asked_thing
+        self.assertFalse(says('Хоёр дахь мэргэжил эзэмшиж болох уу?', 'Хоёр дахь жилдээ амжилттай хэрэгжиж байна.'))
+        self.assertTrue(says('Хоёр дахь мэргэжил эзэмшиж болох уу?', 'Хоёр дахь мэргэжил эзэмших боломжтой.'))
+        self.assertFalse(says('Онлайн хөтөлбөрөөр суралцаж болох уу?', 'Дадлага хөтөлбөрийн онлайн танилцуулга болно.'))
+        self.assertTrue(says('Онлайн хөтөлбөрөөр суралцаж болох уу?', 'Оюутнууд онлайн хөтөлбөрөөр суралцана.'))
+        self.assertFalse(says('Академик чөлөө авах боломжтой юу?', 'Багш нарын академик эрх чөлөөг хүндэтгэнэ.'))
+        self.assertFalse(says('Англи хэлээр хичээл орох уу?', 'Англи хэл, Япон хэлний хичээлүүдээр шалгалт өгнө.'))
+        self.assertFalse(says('Ямар хэлээр хичээл заадаг вэ?', 'Оюутнууд C/C++ хэлээр бодлого бодсон.'))
+        self.assertTrue(says('Ямар хэлээр хичээл заадаг вэ?', 'Хичээлийг монгол хэлээр заадаг.'))
+        # not a yes/no question: words may stand apart («Номын сан спорт заал», «имэйл хаяг» beside «Имэйл:»)
+        self.assertTrue(says('Сургуулийн имэйл хаяг юу вэ?', 'Хаяг: Зохиомол хот. Имэйл: info@school.example'))
+
+    def test_a_standing_offer_is_not_told_by_news_alone(self):
+        says = rule_selector._says_asked_thing
+        text = 'Тэрээр үүсгэн байгуулсан цэцэрлэгээс их сургууль хүртэл ажилласан.'
+        self.assertFalse(says('Цэцэрлэг байдаг уу?', text, ['Мэдээ\nhttps://school.example/news/7']))
+        self.assertTrue(says('Цэцэрлэг байдаг уу?', text, ['Бидний тухай\nhttps://school.example/about']))
+        self.assertFalse(says('Солонгос хэлний курс байдаг уу?', 'Англи хэл, 2-4 курсийн оюутнууд. Солонгос Улс.'))
+
+    def test_a_stored_answer_must_name_what_the_question_qualifies(self):
+        from faq_intent import FaqIntents
+        fee = 'Сургалтын төлбөр хэд вэ? Сургалтын төлбөр жилд 1,000,000 төгрөг.'
+        self.assertFalse(FaqIntents._aspects_fit('Ах дүү хоёр хамт сурвал хэдэн хувь хөнгөлөх вэ?', fee))
+        self.assertFalse(FaqIntents._aspects_fit('Сургалтын төлбөрийн урьдчилгаа хэд хувь вэ?', fee))
+        self.assertFalse(FaqIntents._aspects_fit('Нэг хичээл хэдэн кредиттэй вэ?', 'Нийт 167 кредит судална.'))
+        # «хүүхэд» and «дүүрэг» are no qualifier of their own
+        self.assertTrue(FaqIntents._aspects_fit('Миний хүүхэд элсэж болох уу?', 'Элсэлтийн журам'))
+        self.assertTrue(FaqIntents._aspects_fit('Сургууль аль дүүрэгт байдаг вэ?', 'Хаяг: Зохиомол дүүрэг'))
 
 
 if __name__ == '__main__':
