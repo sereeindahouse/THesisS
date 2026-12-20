@@ -656,6 +656,9 @@ _OFFICE_AT = re.compile(
     r'\d{1,2}(?:[:.]\d{2})?\s*цаг(?:ийн\s+(?:үед|үеэр|орчимд?|хавьд|алдад)|т|аас|ээс)?|\d{1,2}:\d{2}(?:-?д)?)\s+)+)'
     r'(?:хүн(?:тэй)?\s+)?(?:ажиллах|ажилладаг|ажиллана|ажиллаж\s+(?:байгаа|байна|байх)|нээлттэй(?:\s+(?:байгаа|байна|байх|байдаг))?|'
     r'онгорхой(?:\s+(?:байгаа|байна|байх))?|нээх|онгойх|үйлчлэх|үйлчилдэг|байгаа|байна|байх)\s+(?:уу|юу|үү)')
+# 12/21: a weekday said with an office's hours question («Пүрэвт номын сан …», «Номын сан пүрэв гарагт …»).
+_OFFICE_DAY = re.compile(r'(?:^|(?<=\s))(даваа|мягмар|лхагва|пүрэв|баасан|бямба|ням)(?:\s+гар[аи]гт|\s+гар[аи]г|д|т|нд)?(?=\s|$)',
+                         re.I)
 # Who works in an office, said as a post: «сургалтын албаны дарга», «оюутны албаны хүн», «номын сангийн ажилтан».
 _OFFICE_PERSON = re.compile(r'(.{3,60}?)(?:гийн|ийн|ний|ын|ны|ий)\s+(?:(дарга|эрхлэгч|хариуцагч)|хүн|хүмүүс|ажилтан|ажилчид|'
                             r'ажилтнууд|мэргэжилтэн)(тай|тэй|той)?')
@@ -1401,6 +1404,10 @@ class ReceptionAnswerPath:
             # Round 12: «Б.Сэлмаа багш ямар хичээл заадаг вэ?» — the subjects in the published timetable.
             ('teacher_subjects', r'(.{1,120}?) багш (?:(?:ямар(?: ямар)?|юу) хичээл (?:заадаг|ордог|заах|орох)|юу заадаг) (?:вэ|бэ)'),
             ('teacher_email', r'(.{1,120}?) багшийн (?:и-?мэйл|имэйл|мэйл|цахим шуудан)(?:ийн)?(?: хаяг)?(?: (?:юу|хэд|ямар) (?:вэ|бэ))?'),
+            # 12/21 (board A1209-2): «Т.Оюунжаргалийн имэйл хаяг юу вэ?» (an initial, the name, a genitive in either vowel)
+            # got the school's general e-mail; without «багшийн», only a name written with its initial.
+            ('teacher_email', r'([А-ЯӨҮЁ]{1,2}\.\s?[А-ЯӨҮЁ][а-яөүё-]+) (?:и-?мэйл|имэйл|мэйл|цахим шуудан)'
+                              r'(?:ийн)?(?: хаяг)?(?: (?:юу|ямар) (?:вэ|бэ))?'),
             ('teacher_room', r'(.{1,120}?) багшийн өрөө хаана (?:байдаг |байна )?вэ'),
             ('teacher_hours', r'(.{1,120}?) багш хэзээ оюутантай уулздаг вэ'),
             # 11/25: «… багштай яаж уулзах вэ?» — where the teacher sits, the timetable now, how to arrange it.
@@ -1501,6 +1508,16 @@ class ReceptionAnswerPath:
                                  + ('' if intent.startswith('office_') or intent in ('place_where', 'place_exists') else '|,'),
                                  match[1], re.I):
                         return None
+                    # 12/21 (board A1209-2): «Пүрэвт номын сан хэдэн цагт ажилладаг вэ?» said «олдсонгүй»: a weekday
+                    # before or after the office is the same confirmed weekday hours; Saturday or Sunday is the
+                    # weekend note, as for «… бямба гарагт ажилладаг уу?».
+                    if intent == 'office_hours':
+                        day = _OFFICE_DAY.search(match[1])
+                        if day:
+                            rest = (match[1][:day.start()] + ' ' + match[1][day.end():]).strip()
+                            if rest:
+                                return ('office_weekend' if day.group(1).casefold() in ('бямба', 'ням') else 'office_hours',
+                                        ' '.join(rest.split()))
                     # A day question carries its group or teacher and its day.
                     if intent in ('class_day', 'teacher_day', 'teacher_day_rooms', 'room_day'):
                         return intent, (match[1], next(group for group in match.groups()[1:] if group))
@@ -2984,7 +3001,8 @@ class ReceptionAnswerPath:
         return self._result(query, text, 'reception_department_staff', source_table='staff')
 
     # «508 тоот ямар өрөө вэ?», «1005 тоотод юу байдаг вэ?» — every room answered «олдсонгүй».
-    _ROOM_WHAT = re.compile(r'\s*(?P<room>[0-9А-ЯӨҮЁа-яөүёA-Za-z]{1,6})\s+(?:тоот(?:\s+өрөө)?|тоот\s+нь|тоотод|өрөө)\s+'
+    # 12/21 (board A1209-2): also «В7 өрөөнд юу байдаг вэ?» (it was asked back «Яг аль хүний … тодруулна уу»).
+    _ROOM_WHAT = re.compile(r'\s*(?P<room>[0-9А-ЯӨҮЁа-яөүёA-Za-z]{1,6})\s+(?:тоот(?:\s+өрөө(?:нд)?)?|тоот\s+нь|тоотод|өрөө(?:нд)?)\s+'
                             r'(?:(?:ямар|юуны|ямар\s+зориулалттай)\s+өрөө|юу|юу\s+байдаг|ямар\s+зориулалттай'
                             r'|(?P<who>хэн(?:\s+хэн)?\s+(?:суудаг|байдаг|ажилладаг)))\s+(?:вэ|бэ)\s*[?？.!]*\s*', re.I)
 
@@ -3709,6 +3727,14 @@ class ReceptionAnswerPath:
                          + '. Хуваарь өөрчлөгдсөн байж болно.', 'timetable', 'reception_teacher_subjects')
         if intent.startswith('teacher_'):
             person = next((person for person in self.tables.staff if _key(person.name) == _key(value)), None)
+            if person is None and isinstance(value, str):
+                # 12/21: «Ш.Оюунчимэгийн», «М.Солонгогийн», «Т.Оюунжаргалийн» — the name with its genitive, either vowel.
+                for ending in ('гийн', 'ийн', 'ын', 'ний', 'ны', 'н'):
+                    if _key(value).endswith(ending):
+                        person = next((person for person in self.tables.staff
+                                       if _key(person.name) == _key(value)[:-len(ending)]), None)
+                        if person is not None:
+                            break
             if person is None and intent == 'teacher_room' and self._subject_teachers(value):
                 # «Англи хэлний багшийн өрөө хаана вэ?» names a subject, not a teacher (round 19).
                 return reply(self._subject_rooms(value), 'staff', 'reception_subject_teacher_rooms')

@@ -160,7 +160,12 @@ class UnsupportedAttributeTests(unittest.TestCase):
         self.assertEqual(requested_detail(question), 'library_opening_hours')
         values = [source('Номын сан 900 номтой.'), source('Ажлын цаг\nНям: 10:00 - 14:00.', name='office')]
         result, generator = chat_result(question, values)
-        self.assertEqual(result['reason_code'], 'requested_attribute_not_supported')
+        # 12/21: with the school's rooms table the reception path answers first, as for «… бямба гарагт ажилладаг уу?»:
+        # the library's own weekday hours and that Sunday hours are not known — never the other source's Sunday hours.
+        self.assertIn(result['reason_code'], ('requested_attribute_not_supported', 'reception_office_note'))
+        if result['reason_code'] == 'reception_office_note':
+            self.assertIn('Бямба, ням гарагийн ажлын цагийн мэдээлэл алга', result['message'])
+        self.assertNotIn('10:00', (result.get('answer') or '') + (result.get('message') or ''))
         self.assertEqual(generator.calls, 0)
 
     def test_explicit_library_day_and_hours_are_supported(self):

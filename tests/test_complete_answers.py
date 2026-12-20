@@ -761,5 +761,29 @@ class SchoolOverviewTests(unittest.TestCase):
         self.assertEqual(result['reason_code'], 'clarify_topic')
 
 
+class WeakAnswerBoardTests(unittest.TestCase):
+    """12/21 (board A1209-2): a weekday with an office's hours, «В7 өрөөнд юу байдаг вэ?», an initial name's e-mail."""
+
+    def test_a_weekday_with_an_office_hours_question_is_its_weekday_hours(self):
+        for query in ('Пүрэвт зохиомол алба хэдэн цагт ажилладаг вэ?', 'Зохиомол алба пүрэв гарагт хэдэн цагт ажилладаг вэ?'):
+            result = path().answer(query, now=NOW)
+            self.assertEqual(result['reason_code'], 'reception_service_lookup', query)
+            self.assertIn('08:00–17:00', result['answer'])
+        weekend = path().answer('Бямба гарагт зохиомол алба хэдэн цагт ажилладаг вэ?', now=NOW)
+        self.assertEqual(weekend['reason_code'], 'reception_office_note')
+        self.assertIn('Бямба, ням гарагийн ажлын цагийн мэдээлэл алга', weekend['message'])
+
+    def test_what_is_in_a_room_said_with_onroo_nd(self):
+        result = path().answer('612 өрөөнд юу байдаг вэ?', now=NOW)
+        self.assertEqual(result['reason_code'], 'reception_room_purpose')
+        self.assertIn('Анги', result['answer'])
+
+    def test_an_initial_name_with_a_genitive_gets_that_persons_email(self):
+        for query in ('З.Наранийн имэйл хаяг юу вэ?', 'З.Наранын имэйл хаяг юу вэ?', 'З.Саран имэйл'):
+            result = path().answer(query, now=NOW)
+            self.assertEqual(result['reason_code'], 'reception_teacher_email', query)
+        self.assertIn('naran@school.example', path().answer('З.Наранийн имэйл хаяг юу вэ?', now=NOW)['answer'])
+
+
 if __name__ == '__main__':
     unittest.main()
