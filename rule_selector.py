@@ -535,9 +535,34 @@ def _in_order(text, first, second):
     return any(_has_term(first, {one}) and _has_term(second, {two}) for one, two in zip(words, words[1:]))
 
 
+_MONTH_WORDS = ('нэг', 'хоёр', 'гурав', 'дөрөв', 'тав', 'зургаа', 'долоо', 'найм', 'ес', 'арав', 'арван нэг', 'арван хоёр')
+_ASKED_MONTH = re.compile(r'(?<!\d)(1[0-2]|0?[1-9])\s*(?:-?\s*(?:р|дугаар|дүгээр)\s+)?сар(?:ын|д)?(?!\w)', re.I)
+
+
+def _months_in(text):
+    """The months a text names: «12 сарын», «12-р сар», «арванхоёрдугаар сар», «12/25», «2026.12.25»."""
+    from answer_types import normalise_units
+    text = normalise_units(text).casefold()
+    found = {int(month) for month in _ASKED_MONTH.findall(text)}
+    found |= {int(month) for month in re.findall(r'(?<![\d.])(?:19|20)\d{2}[./-](\d{1,2})[./-]\d{1,2}(?!\d)', text)}
+    found |= {int(month) for month in re.findall(r'(?<![\d./])(1[0-2]|0?[1-9])/\d{1,2}(?![\d/])', text)}
+    for number, word in enumerate(_MONTH_WORDS, 1):
+        if re.search(r'(?<!\w)' + word.replace(' ', r'\s?') + r'\s?(?:дугаар|дүгээр)\s+сар', text):
+            found.add(number)
+    if re.search(r'(?<!\w)арван\s?(?:нэг|хоёр)', text):
+        found.discard(1); found.discard(2)       # «арван нэгдүгээр» is November, not January
+        found |= {number for number, word in ((11, 'нэг'), (12, 'хоёр'))
+                  if re.search(r'(?<!\w)арван\s?' + word + r'\s?(?:дугаар|дүгээр)\s+сар', text)}
+    return found
+
+
 def _says_asked_thing(query, text, contexts=None):
     """False when a yes/no question's text does not say the asked thing (12/21 wrong-value plan R2, R5)."""
     from answer_types import normalise_units
+    asked_months = {int(month) for month in _ASKED_MONTH.findall(normalise_units(query).casefold())}
+    if asked_months and not asked_months & _months_in(text):
+        # 12/21: «12 сарын 25-28-нд юу болох вэ?» shown a September tree-planting item («9-р сарын 25-наас»).
+        return False
     root = _asked_verb_root(query)
     if root and not re.search(r'(?<!\w)' + _root_pattern(root) + '[аэоөиу]?' + _VERB_FORM, text.casefold()):
         # «Хоёр дахь мэргэжил эзэмшиж болох уу?» shown «Хоёр дахь жилдээ амжилттай хэрэгжиж байна».

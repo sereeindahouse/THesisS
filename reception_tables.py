@@ -1883,6 +1883,16 @@ class ReceptionAnswerPath:
             asked = plain(value)
             found = [room for room in self.tables.rooms
                      if any(plain(part)[-len(asked):] == asked for part in (room.purpose or '').split('/'))]
+            if not found and asked[-1] == 'өрөө':
+                # 12/21: «Компьютерийн өрөө» is the table's «Компьютерын лаборатори» (or a «… кабинет», «… танхим», «Хурлын заал»).
+                kinds = ('лаборатори', 'кабинет', 'танхим', 'заал')
+                for kind in kinds:
+                    # «Химийн лабораторийн өрөө»: the kind already said before «өрөө».
+                    other = asked[:-1] if asked[-2:-1] == [kind] else asked[:-1] + [kind]
+                    found = [room for room in self.tables.rooms
+                             if any(plain(part)[-len(other):] == other for part in (room.purpose or '').split('/'))]
+                    if found:
+                        break
         # Round 19: «Багш нарын өрөө хаана вэ?» — seven rooms, most of them a department's; up to eight when
         # the rooms name at least two departments, which then tell them apart («Анги» names none).
         return (found if 1 <= len(found) <= 3 or len(found) <= 8 and len({room.department for room in found if room.department}) >= 2

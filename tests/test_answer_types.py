@@ -1485,6 +1485,13 @@ class WrongValuePlanTests(unittest.TestCase):
         self.assertTrue(says('Цэцэрлэг байдаг уу?', text, ['Бидний тухай\nhttps://school.example/about']))
         self.assertFalse(says('Солонгос хэлний курс байдаг уу?', 'Англи хэл, 2-4 курсийн оюутнууд. Солонгос Улс.'))
 
+    def test_an_asked_month_must_be_named_in_the_text(self):
+        says = rule_selector._says_asked_thing
+        self.assertEqual(rule_selector._months_in('2026 оны есдүгээр сарын 28, 9-р сарын 25-наас'), {9})
+        self.assertEqual(rule_selector._months_in('арван хоёрдугаар сарын 25; 12/26; 2026.12.27'), {12})
+        self.assertFalse(says('12 сарын 25-28-нд юу болох вэ?', 'Мод тарих аян 9-р сарын 25-наас 10-р сарын 25 хүртэл.'))
+        self.assertTrue(says('12 сарын 25-нд юу болох вэ?', 'Арванхоёрдугаар сарын 25-нд Шинэ жилийн үдэшлэг болно.'))
+
     def test_a_stored_answer_must_name_what_the_question_qualifies(self):
         from faq_intent import FaqIntents
         fee = 'Сургалтын төлбөр хэд вэ? Сургалтын төлбөр жилд 1,000,000 төгрөг.'

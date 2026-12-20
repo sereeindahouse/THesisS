@@ -778,6 +778,14 @@ class WeakAnswerBoardTests(unittest.TestCase):
         self.assertEqual(result['reason_code'], 'reception_room_purpose')
         self.assertIn('Анги', result['answer'])
 
+    def test_a_generic_room_word_finds_the_labelled_lab_or_hall(self):
+        rooms = (Room(floor=4, name='410', purpose='Компьютерын лаборатори'), Room(floor=8, name='809', purpose='Хурлын заал'))
+        reception = ReceptionAnswerPath(ReceptionTables(rooms=rooms, staff=(), classes=(), timetable=(),
+                                                        dataset_label='FAKE only'), enabled=True, complete=True)
+        self.assertEqual([room.name for room in reception._purpose_rooms('Компьютерийн өрөө')], ['410'])
+        self.assertEqual([room.name for room in reception._purpose_rooms('Хурлын өрөө')], ['809'])
+        self.assertEqual(reception._purpose_rooms('Номын өрөө'), [])
+
     def test_an_initial_name_with_a_genitive_gets_that_persons_email(self):
         for query in ('З.Наранийн имэйл хаяг юу вэ?', 'З.Наранын имэйл хаяг юу вэ?', 'З.Саран имэйл'):
             result = path().answer(query, now=NOW)
