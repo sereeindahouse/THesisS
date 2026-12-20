@@ -32,6 +32,16 @@ class SpellAssistTests(unittest.TestCase):
         self.assertTrue(has_staff_cue('захирал хэн бэ'))
         self.assertIsNone(fix_names('билгэн багш хэн бэ', names))               # two names equally near: no guess
 
+    def test_a_name_that_begins_with_a_site_word_is_still_a_slipped_name(self):
+        # 12/20: «алтанзол» begins with the site's word «алтан», «оюунжагал» with «оюун»; the long tail makes them names.
+        names = {'Алтанзул', 'Оюунжаргал', 'Соронзонболд'}
+        general = SpellAssist(Counter({'алтан': 5, 'оюун': 4, 'хаана': 9, 'байдаг': 9}))
+        self.assertEqual(fix_names('алтанзол багш хаана байдаг вэ', names, general), 'алтанзул багш хаана байдаг вэ')
+        self.assertEqual(fix_names('оюунжагал захирлын имэйл', names, general), 'оюунжаргал захирлын имэйл')
+        # an ordinary word and its short inflection stay as they are
+        self.assertIsNone(fix_names('алтан багш хаана байдаг вэ', names, general))
+        self.assertIsNone(fix_names('багш хаанаас ирсэн', names, general))
+
 
 if __name__ == '__main__':
     unittest.main()

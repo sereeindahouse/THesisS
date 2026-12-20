@@ -1143,6 +1143,9 @@ class ReceptionWordingTests(unittest.TestCase):
         path = ReceptionAnswerPath(ReceptionTables(rooms=(), staff=(), classes=(), timetable=timetable, timetable_complete=True),
                                    enabled=True)
         self.assertEqual(path.answer('Ням гарагт хичээл ордог уу?')['answer'], 'Үгүй. Ням гарагт хуваарьт хичээл байхгүй.')
+        # 12/20: «байх уу» is read like «ордог уу» («12 сарын 24-нд хичээл байх уу» was «олдсонгүй»).
+        self.assertEqual(path.answer('Ням гарагт хичээл байх уу?')['answer'], 'Үгүй. Ням гарагт хуваарьт хичээл байхгүй.')
+        self.assertEqual(path.answer('Даваа гарагт хичээл байх уу?')['reason_code'], 'reception_weekday_lessons')
         self.assertEqual(path.answer('Даваа гарагт хичээлтэй юу?')['answer'],
                          'Тийм. Даваа гарагт хуваарьт 1 анги хичээлтэй. Амралт, баярын өдөр өөр байж болно.')
         # A partial timetable never says a day has no lessons.

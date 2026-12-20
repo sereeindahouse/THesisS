@@ -116,7 +116,7 @@ def for_root(root):
     return SpellAssist.from_root(root)
 
 
-_STAFF_CUE = re.compile(r'багш|захирал|эрхлэгч|менежер|ахлагч|мэргэжилтэн|ажилтан|нягтлан|номын\s+санч|сэтгэл\s+зүйч|эмч',
+_STAFF_CUE = re.compile(r'багш|захир|эрхлэгч|менежер|ахлагч|мэргэжилтэн|ажилтан|нягтлан|номын\s+санч|сэтгэл\s+зүйч|эмч',
                         re.IGNORECASE)
 
 
@@ -137,13 +137,26 @@ def fix_names(query, names, general=None):
     for piece in re.split(r'(\s+)', query):
         token = piece.casefold().strip('.,?!:;«»"()')
         if (len(token) >= MIN_LENGTH and _WORD.fullmatch(token) and token not in words
-                and not (general is not None and general._known(token))):
+                and not _STAFF_CUE.match(token)
+                and not (general is not None and _is_plain_word(general, token))):
             fix = assist.nearest(token)
             if fix:
                 piece = piece.casefold().replace(token, fix)
                 changed = True
         parts.append(piece)
     return ''.join(parts) if changed else None
+
+
+def _is_plain_word(general, token):
+    """A word of the school's texts or its short inflection («хаанаас»): not a slipped name.
+
+    A longer tail is no inflection: «алтанзол» begins with the site's word «алтан» and «оюунжагал» with «оюун»,
+    yet both are names with a slip, so a name is looked for before the word is called known.
+    """
+    if token in general.words:
+        return True
+    return any(token.startswith(stem) and len(token) - len(stem) <= 2
+               for stem in general.by_first.get(token[0], ()))
 
 
 def has_staff_cue(query):

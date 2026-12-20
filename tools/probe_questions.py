@@ -48,8 +48,10 @@ def main():
     pairs = []
     for pair in bank.get('followup', []):
         previous = ask(args.port, pair['previous'])
+        # The page sends the `context_query` the server returned with the previous answer (chat_server.py).
         context = None if args.no_context else (
-            ((previous.get('question_plan') or {}).get('followup') or {}).get('rewritten') or pair['previous'])
+            previous.get('context_query') or ((previous.get('question_plan') or {}).get('followup') or {}).get('rewritten')
+            or pair['previous'])
         pairs.append(dict(pair, previous_reason=previous.get('reason_code'),
                           **row(pair['query'], ask(args.port, pair['query'], context))))
     args.out.parent.mkdir(parents=True, exist_ok=True)

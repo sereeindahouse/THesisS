@@ -469,6 +469,9 @@ class PostInsteadOfNameTests(unittest.TestCase):
         school = self.reception.answer('Сургууль даваа гарагт 19 цагт ажиллах уу', now=self.NOW)
         self.assertEqual(school['reason_code'], 'reception_school_hours')
         self.assertIn('19:00 нь сургуулийн ажлын цагаас (08:00–17:00) гадуур.', school['answer'])
+        # 12/20 (A1210-7): «Ажлын цаг хэдээс хэдэн хүртэл вэ?» is the school's own hours.
+        for hours in ('Ажлын цаг хэдээс хэдэн хүртэл вэ?', 'Ажлын цаг хэдээс хэд хүртэл вэ'):
+            self.assertEqual(self.reception.answer(hours, now=self.NOW)['reason_code'], 'reception_school_hours', hours)
         # Without a day or an hour the office-hours wordings answer as before.
         self.assertIsNone(self.reception._office_at('Зохиомол алба хэдэн цагт ажилладаг вэ'))
         self.assertIsNone(self.reception._office_at('Дотуур байр одоо нээлттэй юу'))
