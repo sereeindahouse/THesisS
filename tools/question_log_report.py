@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from answer_feedback import AnswerFeedback  # noqa: E402
 from question_log import ULAANBAATAR, QuestionLog  # noqa: E402
 
 SECTIONS = (('day', 'Өдрөөр'), ('weekday', 'Гарагаар (1 = Даваа)'), ('hour', 'Цагаар (Улаанбаатар)'),
@@ -36,6 +37,29 @@ def _access(log, purpose, action, rows, now):
         file.write(json.dumps(line, ensure_ascii=False) + '\n')
 
 
+VERDICTS = {'helpful': 'Тус болсон', 'not_helpful': 'Тус болоогүй'}
+REASONS = {'': '', 'wrong': ' — буруу', 'incomplete': ' — дутуу', 'other': ' — асуусан зүйл биш'}
+
+
+def _feedback(root, out):
+    """2026-12-21 (board U1214-2, U1214-3): the «Тус болсон уу?» counts by week; they hold no text."""
+    try:
+        rating = AnswerFeedback.for_report(root)
+    except (OSError, ValueError):
+        rating = None
+    rows = rating.counts() if rating is not None else []
+    if not rows:
+        print('\n«Тус болсон уу?» үнэлгээ: алга.', file=out)
+        return
+    print('\n«Тус болсон уу?» үнэлгээ, долоо хоногоор (асуулт, хариултын текстгүй):', file=out)
+    totals = {}
+    for row in rows:
+        key = (row['week'], VERDICTS.get(row['verdict'], row['verdict']) + REASONS.get(row['reason'], ' — ' + row['reason']))
+        totals[key] = totals.get(key, 0) + row['n']
+    for (week, label), n in sorted(totals.items()):
+        print(f'  {week} {label}: {n}', file=out)
+
+
 def main(argv=None, out=None, now=None):
     out = out or sys.stdout
     parser = argparse.ArgumentParser(description='Асуултын бүртгэлийн нэгтгэсэн тоо (асуултын текстгүй).')
@@ -47,6 +71,7 @@ def main(argv=None, out=None, now=None):
     log = QuestionLog.for_report(args.root, now=clock)     # opening past delete_by already deletes the file
     if log is None:
         print('Бүртгэлийн файл алга (унтраалттай, эсвэл устгагдсан).', file=out)
+        _feedback(args.root, out)
         return 0
     if args.purge and log.path.is_file():
         removed = log.purge()
@@ -72,6 +97,7 @@ def main(argv=None, out=None, now=None):
             print(f'  {row["day"]}: {row["n"]}', file=out)
     # B2 text is read only in the manual review, never here: only how many rows wait.
     print(f'\nХяналт хүлээж буй мөр (текстийг энд харуулахгүй): {log.review_count()}', file=out)
+    _feedback(args.root, out)
     _access(log, args.purpose, 'report', total, clock())
     return 0
 

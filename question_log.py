@@ -439,6 +439,27 @@ class QuestionLog:
         except (OSError, sqlite3.Error, ValueError, TypeError):
             return False
 
+    def flag(self, question, kind):
+        """A question the visitor marked «Хариулт буруу / дутуу» (answer_feedback.py), masked into the B2 queue only;
+        no main-table row (the question was counted when asked). Nothing unless review_queue is on. True if written."""
+        if not self.recording or not self.review_queue or not isinstance(question, str) or not question.strip():
+            return False
+        try:
+            local = self._local_now()
+            if self._expired(local):
+                self.recording = False
+                return False
+            question = ' '.join(question.split())[:1000]
+            if sensitive_topics(question):
+                return False
+            text, kinds = mask(question)
+            self._write([('INSERT INTO review_queue (key, asked_week, question, masked, outcome, flagged_by_visitor, '
+                          'notice_version) VALUES (?,?,?,?,?,1,NULL)',
+                          (secrets.token_hex(12), _week(local), text, ','.join(kinds), str(kind or 'not_found')))])
+            return True
+        except (OSError, sqlite3.Error, ValueError, TypeError):
+            return False
+
     def _read(self, sql, params=()):
         if not self.enabled or not self.path.is_file():
             return []

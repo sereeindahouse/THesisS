@@ -172,7 +172,7 @@ class ChatServerTests(ServerCase):
         value = json.loads(body)
         self.assertEqual(value['service'], 'nmct-assistant-chat')
         self.assertEqual(set(value), {'service', 'voice', 'content', 'reception_tables', 'retrieval', 'generated', 'llm_calls',
-                                      'content_updated', 'public', 'question_log'})
+                                      'content_updated', 'public', 'question_log', 'feedback'})
         # 2026-12-09: the public profile and the question log are off by default; the page then shows nothing new.
         self.assertEqual(value['public'], {'enabled': False})
         self.assertEqual(value['question_log'], {'enabled': False})

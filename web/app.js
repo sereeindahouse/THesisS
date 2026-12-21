@@ -133,6 +133,29 @@ function optionButtons(texts, onPick) {
   }
   return options;
 }
+// 2026-12-21 (board U1214-2, U1214-3): «Тус болсон уу?» under an answer; «Үгүй» asks what was wrong. The server
+// counts one choice per answer by week, without the question or the reply (answer_feedback.py).
+const RATE_REASONS = [["wrong", "Хариулт буруу"], ["incomplete", "Хариулт дутуу"], ["other", "Миний асуусан зүйл биш"]];
+function rateBox(token) {
+  const box = el("div", undefined, "rate"), label = el("span", "Тус болсон уу?"), buttons = el("span", undefined, "rate-buttons");
+  box.append(label, buttons);
+  const send = async choice => {
+    box.querySelectorAll("button").forEach(button => { button.disabled = true; });
+    try {
+      const reply = await api("/api/feedback", { token, choice }, 15000);
+      label.textContent = !reply.counted ? "Энэ хариултын үнэлгээг аль хэдийн авсан эсвэл хугацаа нь өнгөрсөн байна."
+        : choice === "helpful" ? "Баярлалаа!" : "Баярлалаа. Хариултыг засахад ашиглана. Яаралтай бол сургуулийн ресепшнд хандана уу.";
+      buttons.replaceChildren();
+    } catch (error) { label.textContent = "Үнэлгээг илгээж чадсангүй: " + error.message; box.querySelectorAll("button").forEach(button => { button.disabled = false; }); }
+  };
+  const button = (text, onClick) => { const b = el("button", text); b.type = "button"; b.addEventListener("click", onClick); buttons.append(b); return b; };
+  button("Тийм", () => send("helpful"));
+  button("Үгүй", () => {
+    label.textContent = "Юу нь болоогүй вэ?"; buttons.replaceChildren();
+    for (const [choice, text] of RATE_REASONS) button(text, () => send(choice));
+  });
+  return box;
+}
 function hasReply(result) { return [result?.answer, result?.clarification?.question, result?.message].some(v => typeof v === "string" && v.trim()); }
 
 function renderTurn(turn, result) {
@@ -182,6 +205,7 @@ function renderTurn(turn, result) {
     const actions = el("div", undefined, "actions"), button = el("button", undefined, "listen"); button.type = "button"; button.innerHTML = SVG_SPEAKER + "<span>Сонсох</span>";
     button.addEventListener("click", () => speak(turn)); actions.append(button); target.append(actions);
   }
+  if (typeof result.feedback_token === "string" && /^[0-9a-f]{32}$/.test(result.feedback_token)) target.append(rateBox(result.feedback_token));
   refresh(); scrollDown();
 }
 // ---- the knowledge tree beside the chat (11/26) ----------------------------------------------------------
@@ -357,6 +381,7 @@ function fillLogDetails() {
   const box = $("logDetailsBody"); box.replaceChildren();
   const section = (title, lines) => { const list = el("ul"); for (const line of lines) list.append(el("li", line)); box.append(el("h3", title), list); };
   section("Юу бүртгэдэг", ["асуусан огноо, цаг (минутгүй), гараг;", "туслах хариулсан, хүн рүү илгээсэн, тодруулсан, эсвэл хариулт олоогүй эсэх;", "ямар төрлийн хариулт өгсөн, хэр удаан хариулсан;", "өмнөх асуултын үргэлжлэл эсэх."]
+    .concat(questionLog.feedback ? ["хариултын доорх «Тус болсон уу?»-д дарсан эсэхийг долоо хоногоор тоолно (асуулт, хариултын текстгүй);"] : [])
     .concat(questionLog.review_queue ? ["хариулт олдоогүй асуултын текстийг регистр, утас, имэйл, урт дугаарыг нуусны дараа " + (questionLog.review_days || 14) + " хоног хүртэл."] : []));
   section("Юу хадгалдаггүй", [(questionLog.review_queue ? "бусад асуултын текст" : "асуултын текст") + ", таны нэр, IP хаяг, хөтөч, төхөөрөмж, байршил, cookie, дууны бичлэг, хариултын текст.", "Нэг хүний асуултуудыг хооронд нь холбох дугаар хадгалахгүй."]);
   section("Хэр удаан", [questionLog.delete_by ? questionLog.delete_by + " хүртэл, дараа нь бүгдийг устгана." : "Сургуулийн тогтоосон огноо хүртэл, дараа нь бүгдийг устгана."]);
@@ -628,7 +653,7 @@ window.addEventListener("pagehide", () => {
   try {
     const status = await api("/api/status"); voice = { ...(status.voice || {}), gemini: voice.gemini || status.voice?.gemini };
     profile = status.public?.enabled === true ? status.public : null; applyProfile();
-    if (status.question_log?.enabled === true) questionLog = status.question_log;
+    if (status.question_log?.enabled === true) questionLog = { ...status.question_log, feedback: status.feedback?.enabled === true };
     showUpdated(status.content_updated); showLogLine(); showFollowupBar();
   }
   catch (error) { $("status").textContent = "Сервертэй холбогдож чадсангүй: " + error.message; }

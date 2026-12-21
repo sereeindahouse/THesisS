@@ -35,7 +35,7 @@ sys.path.insert(0, str(ROOT))
 ENTRY = 'chat_server'
 # The chat reads the published databases directly, so the release tooling is not part of the copy.
 EXCLUDED_MODULES = frozenset({'content_release'})
-CONFIG = ('answer-selection.json', 'content-use.json', 'faq-intents.json', 'knowledge-domains.json',
+CONFIG = ('answer-feedback.json', 'answer-selection.json', 'content-use.json', 'faq-intents.json', 'knowledge-domains.json',
           'knowledge-topics.json', 'question-log.json', 'question-planner.json', 'reception-tables.json', 'referral.json',
           'retrieval-morphology.json', 'stt-audio-cleanup.json', 'stt-development.json',
           'stt-text-normalization.json', 'stt-vocabulary.json',
@@ -74,6 +74,8 @@ PUBLIC_SITE_FORCED = {'enabled': True, 'hosts': [], 'origins': [], 'voice': Fals
                       'teacher_media': False, 'dataset_tab': False}
 VOICE_LIMITS_DEFAULTS = {'enabled': False, 'stt_per_day': 0, 'tts_per_day': 0}
 QUESTION_LOG_FORCED = {'enabled': False, 'review_queue': False, 'count_opt_outs': False, 'delete_by': None}
+# 2026-12-21 (board U1214-2, U1214-3): the «Тус болсон уу?» counts, too, start off in the school's copy.
+FEEDBACK_FORCED = {'enabled': False, 'delete_by': None}
 # Libraries that open a connection to another computer (website report 3.4-1: «grep urllib.request ...»).
 OUTBOUND_MODULES = ('urllib.request', 'http.client', 'websockets', 'edge_tts', 'requests', 'socket', 'httpx',
                     'aiohttp', 'urllib3', 'smtplib')
@@ -331,6 +333,8 @@ def plan(root=ROOT, *, with_model=True, public=False):
         # travel with it.
         log = read_settings(root / 'config/question-log.json', {})
         items['config/question-log.json'] = settings_bytes({**log, **QUESTION_LOG_FORCED})
+        rating = read_settings(root / 'config/answer-feedback.json', {})
+        items['config/answer-feedback.json'] = settings_bytes({**rating, **FEEDBACK_FORCED})
         # 2026-12-09 (website report 3.3 H): the web server's release folder is read-only, so the semantic search
         # cannot write its cache there; the current one goes with the copy.
         cache = e5_cache_file(root)

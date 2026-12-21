@@ -20,6 +20,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from answer_contract import private_spoken_text
+from answer_feedback import AnswerFeedback
 from clarification_context import ClarificationConflict, ClarificationContext
 from knowledge_view import KnowledgeView
 from latin_query import to_cyrillic, vocabulary_from
@@ -64,7 +65,8 @@ PAGE = 'web/index.html'
 # 2026-12-09 (website report 3.4-8): the page script lives in its own file so the CSP can drop 'unsafe-inline'.
 SCRIPT = 'web/app.js'
 POST_PATHS = frozenset({'/api/route', '/api/conversation/reset', '/api/voice/transcribe', '/api/voice/speak',
-                        '/api/voice/reset', '/api/voice/gemini/configure', '/api/voice/gemini/clear'})
+                        '/api/voice/reset', '/api/voice/gemini/configure', '/api/voice/gemini/clear',
+                        '/api/feedback'})
 
 
 def _content_length(headers):
@@ -123,7 +125,7 @@ def public_allows(method, path, public):
         if re.fullmatch(r'/api/voice/audio/[A-Za-z0-9_-]{1,64}', path):
             return public['listen']             # the spoken reply «Сонсох» plays
         return False
-    if path in {'/api/route', '/api/conversation/reset'}:
+    if path in {'/api/route', '/api/conversation/reset', '/api/feedback'}:
         return True
     if path == '/api/voice/transcribe':
         return public['voice']
@@ -172,7 +174,7 @@ def content_databases(root):
 
 
 def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service=None, teacher_service=None,
-                public_site=None, question_log_service=None):
+                public_site=None, question_log_service=None, feedback_service=None):
     """Bind loopback only, also with the public profile (website report 3.4-14: a proxy in front, never 0.0.0.0);
     the content databases are opened read-only for each request."""
     root = Path(project_root or ROOT).resolve()
@@ -203,6 +205,14 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             question_log = QuestionLog.from_config(root)
         except (OSError, ValueError):
             question_log = QuestionLog(root / 'runtime/question-log/questions.sqlite3', enabled=False)
+    # 2026-12-21 (board U1214-2, U1214-3): «Тус болсон уу?» and «буруу / дутуу» under an answer, a week's count only.
+    if feedback_service is not None:
+        feedback = feedback_service
+    else:
+        try:
+            feedback = AnswerFeedback.from_config(root)
+        except (OSError, ValueError, sqlite3.Error):
+            feedback = AnswerFeedback(root / 'runtime/question-log/feedback.sqlite3', enabled=False)
 
     def question_log_state():
         """What the page needs for its notice line (question log report 3.5 (a)); nothing when the log is off."""
@@ -425,7 +435,7 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                     'retrieval': retrieval, 'generated': False, 'llm_calls': 0,
                     # 2026-12-09 (website report 3.4-12): «Мэдээллийг шинэчилсэн: <огноо>» — when the website copy was taken.
                     'content_updated': _date_only(retrieval.get('retrieved_at') if isinstance(retrieval, dict) else None),
-                    'public': public_state(), 'question_log': question_log_state()})
+                    'public': public_state(), 'question_log': question_log_state(), 'feedback': feedback.state()})
             if path == '/api/knowledge':
                 return self.send_json(200, knowledge_payload)
             if path.startswith('/api/dataset/'):
@@ -720,7 +730,25 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                                     no_log=no_log, notice_version=public['notice_version'])
             except TypeError:
                 pass    # a log without the no_log switch records nothing rather than ignore a visitor's «Хадгалуулахгүй»
+            # A visitor who chose «Хадгалуулахгүй» is not asked for a rating either. The question itself is held (in
+            # memory, until the rating or token_minutes) only for the school's B2 review queue when that is on.
+            shown = any(isinstance(value, str) and value.strip() for value in (
+                result.get('answer'), (result.get('clarification') or {}).get('question'), result.get('message')))
+            if not no_log and shown and not (result.get('clarification') or {}).get('options'):
+                held = raw_query if getattr(question_log, 'review_queue', False) is True else None
+                token = feedback.issue(result, held)
+                if token:
+                    result['feedback_token'] = token
             return result
+
+        def rate_answer(self, body):
+            """«Тус болсон уу?» / «буруу / дутуу» for one shown answer: a week's count, no text (answer_feedback.py)."""
+            if set(body) != {'token', 'choice'}:
+                raise ValueError('Зөвхөн token, choice өгнө.')
+            counted, flagged = feedback.mark(body['token'], body['choice'])
+            if flagged:
+                question_log.flag(*flagged)
+            return self.send_json(200, {'counted': counted})
 
         def speak(self, body):
             """The reply the page shows, read aloud; the stored answer is looked up again, not trusted from the page."""
@@ -785,6 +813,8 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                     return self.send_json(200, voice.reset(body['ids']))
                 if path == '/api/voice/speak':
                     return self.speak(body)
+                if path == '/api/feedback':
+                    return self.rate_answer(body)
                 return self.send_json(200, self.answer_question(body))
             except VoiceRuntimeError as error:
                 self.close_connection = True

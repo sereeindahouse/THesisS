@@ -787,3 +787,7 @@ thesis/archive-*/
 **/__pycache__/
 *.pyc
 /CORE/seminar-2026-11-03/*.pptx
+# 2026-12-21 (board U1214-2, U1214-3): «Тус болсон уу?» weekly counts without text, its switch and tests.
+!/answer_feedback.py
+!/config/answer-feedback.json
+!/tests/test_answer_feedback.py
