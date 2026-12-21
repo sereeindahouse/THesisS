@@ -105,6 +105,10 @@ def _spoken_number(words):
     return total + (unit or 0) or None
 
 
+# A room said after its number: «410 тоот», «410 тоотод», «410 тоот өрөөнд», «410 өрөөнд», «410 өрөө».
+_ROOM_WORD = r'(?:тоот(?:од| өрөөнд)?|өрөө(?:нд)?)'
+
+
 def _spoken_room(match):
     words = match.group(1).casefold().split()
     if not any(word in ('зуу', 'зуун', 'мянга', 'мянган') for word in words):
@@ -1454,11 +1458,22 @@ class ReceptionAnswerPath:
             ('teacher_day_rooms', r'(.{1,120}?) багш (өнөөдөр|маргааш|даваа|мягмар|лхагва|пүрэв|баасан|бямба|ням)'
                                   r'(?: гарагт)? хаана (?:хичээл (?:заах|заадаг|орох|ордог)|хичээллэх|хичээллэдэг) (?:вэ|бэ)'),
             # Round 15: a room's timetable now or on a day («612 тоотод одоо хичээл орж байна уу?»).
-            ('room_now', r'([^\s?!,;/]{0,20}\d[^\s?!,;/]{0,20}) тоот(?:од| өрөөнд)? одоо (?:хичээл(?: орж)? (?:байна|байгаа)|'
+            # 12/21 (g3): the room said as «410 өрөөнд» (not only «410 тоот»), «одоо» before the room, and «410 өрөөнд ямар
+            # хичээл орох вэ?» with no day (today's lessons) or the day before the room («Маргааш 410 өрөөнд …») got the
+            # website's «олдсонгүй» although the timetable holds them.
+            ('room_now', r'([^\s?!,;/]{0,20}\d[^\s?!,;/]{0,20}) ' + _ROOM_WORD + r' одоо (?:хичээл(?: орж)? (?:байна|байгаа)|'
                          r'хичээлтэй|сул) (?:уу|юу|үү)'),
-            ('room_day', r'([^\s?!,;/]{0,20}\d[^\s?!,;/]{0,20}) тоот(?:од| өрөөнд)? (даваа|мягмар|лхагва|пүрэв|баасан|бямба|ням|'
+            ('room_now', r'одоо ([^\s?!,;/]{0,20}\d[^\s?!,;/]{0,20}) ' + _ROOM_WORD + r' (?:хичээл(?: орж)? (?:байна|байгаа)|'
+                         r'хичээлтэй|сул) (?:уу|юу|үү)'),
+            ('room_day', r'([^\s?!,;/]{0,20}\d[^\s?!,;/]{0,20}) ' + _ROOM_WORD + r' (даваа|мягмар|лхагва|пүрэв|баасан|бямба|ням|'
                          r'өнөөдөр|маргааш)(?: гарагт)? (?:ямар хичээл (?:ордог|орох|байдаг|байх|орно)(?: (?:вэ|бэ))?|'
                          r'хичээлтэй юу|хичээл (?:байна|байгаа) юу|хичээл орох уу)'),
+            ('room_day_lead', r'(өнөөдөр|маргааш|даваа|мягмар|лхагва|пүрэв|баасан|бямба|ням)(?: гарагт)? '
+                              r'([^\s?!,;/]{0,20}\d[^\s?!,;/]{0,20}) ' + _ROOM_WORD + r' (?:ямар хичээл (?:ордог|орох|байдаг|байх|орно|байна)'
+                              r'(?: (?:вэ|бэ))?|хичээлтэй юу|хичээл (?:байна|байгаа) юу|хичээл орох уу)'),
+            ('room_today', r'([^\s?!,;/]{0,20}\d[^\s?!,;/]{0,20}) ' + _ROOM_WORD + r' ямар хичээл (?:орох|байх|орно|байна)(?: (?:вэ|бэ))?'),
+            # 12/21 (g3): which classes have a lesson now.
+            ('now_classes', r'(одоо) (?:ямар|аль|хэдэн) анги(?:ууд)? (?:хичээл дээр|хичээлтэй|хичээллэж)(?: (?:байна|байгаа))?(?: (?:вэ|бэ))?'),
             ('teacher_now', r'(.{1,120}?) багш одоо хичээлтэй юу'),
             ('class_room', r'(.{1,120}?) анги хаана хичээллэдэг вэ'),
             ('course_today', r'([1-9]|10)-р курс өнөөдөр хэдэн цагт хичээлтэй вэ'),
@@ -1554,6 +1569,12 @@ class ReceptionAnswerPath:
                                 return ('office_weekend' if day.group(1).casefold() in ('бямба', 'ням') else 'office_hours',
                                         ' '.join(rest.split()))
                     # A day question carries its group or teacher and its day.
+                    if intent == 'room_day_lead':
+                        return 'room_day', (match[2], match[1])
+                    if intent == 'room_today':
+                        return 'room_day', (match[1], 'өнөөдөр')
+                    if intent == 'now_classes':
+                        return intent, ''
                     if intent in ('class_day', 'teacher_day', 'teacher_day_rooms', 'room_day'):
                         return intent, (match[1], next(group for group in match.groups()[1:] if group))
                     if intent == 'class_at':
@@ -2283,8 +2304,14 @@ class ReceptionAnswerPath:
             return reply(label + ' хуваарьт ' + str(len(groups)) + ' анги хичээлтэй; хамгийн эрт хичээл ' + _clock(first)
                          + '-д эхэлнэ. Эхлэх цаг ангиас хамаарна: ангийн кодоо хэлбэл тухайн ангийн хуваарийг харуулна.',
                          'timetable', 'reception_day_start')
-        if intent == 'time_classes':
-            word, clock = value
+        if intent in ('time_classes', 'now_classes'):
+            if intent == 'now_classes':
+                # 12/21 (g3): «Одоо ямар анги хичээл дээр байна?» — the lessons at this minute, worded as the room's «одоо (…)».
+                if not isinstance(now, datetime):
+                    return missing('reception_date_required')
+                word, clock = 'өнөөдөр', now.strftime('%H:%M')
+            else:
+                word, clock = value
             day, reason = self._day_from_word(word, now)
             if day is None or reason in ('reception_calendar_unknown', 'reception_date_required'):
                 return missing(reason or 'reception_lookup_missing')
@@ -2296,6 +2323,7 @@ class ReceptionAnswerPath:
                 return reply(label + ' хичээлийн улирлаас (' + tables.term_start.isoformat() + ' – ' + tables.term_end.isoformat()
                              + ') гадуур.', 'timetable', 'reception_outside_term')
             hour, minute_text = clock.split(':')
+            said = 'Одоо (' + _MN_DAYS[day.weekday()] + ')' if intent == 'now_classes' else label
             minute = int(hour) * 60 + int(minute_text)
             rows = {}
             for lesson in tables.timetable:
@@ -2304,10 +2332,10 @@ class ReceptionAnswerPath:
             if not rows:
                 if not tables.timetable_complete:
                     return missing('reception_timetable_incomplete')
-                return reply(label + ' ' + _clock(minute) + '-д хуваарьт хичээлтэй анги алга.', 'timetable', 'reception_time_classes')
+                return reply(said + ' ' + _clock(minute) + '-д хуваарьт хичээлтэй анги алга.', 'timetable', 'reception_time_classes')
             shown = '; '.join(group + (' (' + ', '.join(dict.fromkeys(room for room in rooms if room)) + ' тоот)'
                                        if any(rooms) else '') for group, rooms in sorted(rows.items()))
-            return reply(label + ' ' + _clock(minute) + '-д хуваарьт хичээлтэй ' + str(len(rows)) + ' анги: ' + shown
+            return reply(said + ' ' + _clock(minute) + '-д хуваарьт хичээлтэй ' + str(len(rows)) + ' анги: ' + shown
                          + '. Хуваарь өөрчлөгдсөн байж болно; бодит байршлыг батлахгүй.', 'timetable', 'reception_time_classes')
         # class_at
         name, day_word, clock, period = value
@@ -4277,7 +4305,7 @@ class ReceptionAnswerPath:
             for gap, earlier, later in long[:1]:
                 text += '; ' + _clock(slots[earlier][1]) + '–' + _clock(slots[later][0]) + ' хооронд ' + str(gap) + ' минут'
             return reply(text + ' (' + ', '.join(common) + ').', 'timetable', 'reception_lesson_length')
-        if intent in ('term_calendar', 'school_day_end', 'school_open', 'day_start', 'class_at', 'time_classes'):
+        if intent in ('term_calendar', 'school_day_end', 'school_open', 'day_start', 'class_at', 'time_classes', 'now_classes'):
             return self._school_time_reply(query, intent, value, now, reply, missing)
         if intent == 'term_break':
             if not (self.tables.calendar_bound and self.tables.term_start and self.tables.term_end):

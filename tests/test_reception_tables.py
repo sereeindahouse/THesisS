@@ -859,6 +859,34 @@ class SchoolTimeTests(unittest.TestCase):
         self.assertIn('хичээлтэй 1 анги: ЗХ-2 (514 тоот)', text)
         self.assertIn('мягмар, 12/22', text)
 
+    def test_the_classes_with_a_lesson_now(self):
+        tuesday = datetime(2026, 12, 22, 10, 0)
+        for query in ('Одоо ямар анги хичээл дээр байна?', 'Одоо аль анги хичээлтэй байна?', 'Одоо хэдэн анги хичээлтэй вэ?'):
+            text = self.ask(query, now=tuesday)['answer']
+            self.assertIn('Одоо (мягмар) 10:00-д хуваарьт хичээлтэй 1 анги: ЗХ-1 (513 тоот)', text, query)
+        self.assertIn('Одоо (даваа) 10:48-д хуваарьт хичээлтэй анги алга', self.ask('Одоо ямар анги хичээл дээр байна?')['answer'])
+        # A holiday is not told as a lesson hour.
+        self.assertNotIn('хичээлтэй 1 анги', self.ask('Одоо ямар анги хичээл дээр байна?',
+                                                      now=datetime(2026, 12, 19, 10, 0))['answer'])
+        # Only the lesson question: another «одоо ямар анги …» is not the timetable's.
+        self.assertFalse(self.path.recognizes('Одоо ямар анги элсэлт авч байна вэ?'))
+
+    def test_a_room_said_as_oroo_gives_its_lessons_today_or_on_the_asked_day(self):
+        tuesday = datetime(2026, 12, 22, 10, 0)
+        text = self.ask('513 өрөөнд ямар хичээл орох вэ?', now=tuesday)['answer']
+        self.assertIn('513 тоот — өнөөдөр (мягмар) хичээл: 08:00-09:30 ЗХ-1 (Геометр); 09:35-11:05 ЗХ-1 (Физик)', text)
+        text = self.ask('Маргааш 513 өрөөнд ямар хичээл байна?')['answer']
+        self.assertIn('маргааш (мягмар)', text)
+        self.assertIn('09:35-11:05 ЗХ-1 (Физик)', text)
+        self.assertIn('баасан гарагт хичээл: 09:35-11:05 ЗХ-1 (Физик)',
+                      self.ask('Баасан гарагт 513 өрөөнд ямар хичээл орох вэ?')['answer'])
+        text = self.ask('513 өрөөнд одоо хичээл байна уу?', now=tuesday)['answer']
+        self.assertIn('хуваариар одоо (мягмар 10:00): 09:35-11:05 ЗХ-1 (Физик)', text)
+        self.assertIn('хичээл бүртгэгдээгүй (сул)', self.ask('Одоо 514 өрөөнд хичээл байна уу?', now=tuesday)['answer'])
+        # A room the tables do not hold, or another thing asked about a room, is not the timetable's.
+        self.assertFalse(self.path.recognizes('999 өрөөнд ямар хичээл орох вэ?'))
+        self.assertFalse(self.path.recognizes('513 өрөөнд ямар төлбөр төлөх вэ?'))
+
     def test_the_first_lesson_of_a_day_and_the_last_of_a_weekday(self):
         text = self.ask('Маргааш хичээл хэдэн цагт эхлэх вэ?')['answer']
         self.assertIn('хамгийн эрт хичээл 08:00-д эхэлнэ', text)
