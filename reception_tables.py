@@ -42,7 +42,7 @@ _DAYS = ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')
 _MN_DAYS = ('даваа', 'мягмар', 'лхагва', 'пүрэв', 'баасан', 'бямба', 'ням')
 _DAY_LOOKUP = {**{day: i for i, day in enumerate(_DAYS)},
                **{day: i for i, day in enumerate(_MN_DAYS)}}
-_RELATIVE_DAYS = {'өнөөдөр': 'өнөөдрийн', 'маргааш': 'маргаашийн'}
+_RELATIVE_DAYS = {'өнөөдөр': 'өнөөдрийн', 'маргааш': 'маргаашийн', 'нөгөөдөр': 'нөгөөдрийн'}
 
 
 def _floor_number(word):
@@ -1323,6 +1323,9 @@ class ReceptionAnswerPath:
                              r'(?:ажилладаг|ажиллах|нээлттэй(?: байдаг)?|үйлчилдэг|үйлчлэх) (?:уу|юу|үү)'),
             ('office_payment_hours', r'(.{1,120}?) (?:хэдэн цаг хүртэл|хэдэн цагаас(?: хэдэн цаг хүртэл)?|хэдэн цагт|'
                                      r'хэдээс хэд хүртэл) (?:төлбөр|мөнгө)(?: хүлээн)? (?:авдаг|авах|төлүүлдэг) (?:вэ|бэ)'),
+            # 12/21 (board followup-6): «Т.Оюунжаргал багш хэдэн цагт ажилладаг вэ?» — the working hours of a person in the table.
+            ('teacher_work_hours', r'(.{1,120}?) багш (?:хэдэн цагт|хэдэн цагаас(?: хэдэн цаг хүртэл)?|хэдээс хэд хүртэл) '
+                                   r'ажилладаг (?:вэ|бэ)'),
             # 11/18: with the offices' hours recorded, the other wordings of the same question too.
             # Round 25: opening and closing are the same hours («Сургалтын алба хэдэн цагт хаадаг вэ?»).
             ('office_hours', r'(.{1,120}?) (?:хэдэн цагт|хэдэн цагаас(?: хэдэн цаг хүртэл)?|хэдэн цаг хүртэл|хэдээс хэд хүртэл) '
@@ -1335,6 +1338,11 @@ class ReceptionAnswerPath:
             # recorded office answers (a person's hours are not recorded: recognizes() leaves those to other paths).
             ('office_hours', r'(.{1,120}?)(?:тай|тэй|той) (?:хэдэн цагт|хэдэн цагаас|хэзээ) (?:очиж )?'
                              r'уулз(?:аж|ах) (?:болох|болно|боломжтой) (?:вэ|бэ)'),
+            # 12/21 (board followup-2, -3): «Сургалтын албаны утас?», «Номын сангийн имэйл?» — an office's phone or e-mail
+            # (the follow-up rewrite of «Утас нь?» after an office); before post_phone and role_email, which read the office as a post.
+            ('office_phone', r'(.{1,80}?(?:алба|сан|төв))(?:ны|гийн|ийн|ын) (?:гар )?утас(?:ны дугаар)?(?: (?:нь )?(?:юу|хэд|ямар) (?:вэ|бэ))?'),
+            ('office_email', r'(.{1,80}?(?:алба|сан|төв))(?:ны|гийн|ийн|ын) (?:и-?мэйл|имэйл|мэйл|цахим шуудан)(?: хаяг)?'
+                             r'(?: (?:нь )?(?:юу|хэд|ямар) (?:вэ|бэ))?'),
             # A department's contact is its head (department_contact below), not an office's.
             ('office_contact', r'(?!.*тэнхим)(.{1,120}?)(?:тай|тэй|той) (?:яаж|хэрхэн) холбогдох (?:вэ|бэ)'),
             # 11/23 (check set Q38): «Химийн инженерийн тэнхимийн багш нар хаана суудаг вэ?» — the department's
@@ -1367,10 +1375,10 @@ class ReceptionAnswerPath:
             # 11/25: «КУ-2 анги одоо хаана байна вэ?» (the planner's wording): the lesson in progress and the next one.
             ('class_now', r'(.{1,120}?) анги одоо хаана хичээлтэй вэ'),
             ('class_day', r'(.{1,120}?) анги(?:йн)? (?:(даваа|мягмар|лхагва|пүрэв|баасан|бямба|ням) гарагт|'
-                          r'(өнөөдөр|маргааш)) хэдэн цагт хичээлтэй вэ'),
+                          r'(өнөөдөр|маргааш|нөгөөдөр)) хэдэн цагт хичээлтэй вэ'),
             # 11/23 (check set Q36): a class code alone, without «анги» («КУ-4 мягмар гарагт хэдэн цагаас хичээлтэй вэ?»).
             ('class_day', r'([А-ЯӨҮЁ]{2,3}-\d) (?:(даваа|мягмар|лхагва|пүрэв|баасан|бямба|ням) гарагт|'
-                          r'(өнөөдөр|маргааш)) хэдэн цагт хичээлтэй вэ'),
+                          r'(өнөөдөр|маргааш|нөгөөдөр)) хэдэн цагт хичээлтэй вэ'),
             ('term_dates', r'(?:(?:энэ|сургуулийн) )?(?:улирал|улирлын хичээл|хичээлийн улирал) хэзээ (дуус\w*|эхл\w*|эхэл\w*)(?: (?:вэ|бэ))?'),
             # Round 16: «Хичээл хэзээ эхэлсэн бэ?» showed a unit's founding in 2014. Only the past: «Хичээл
             # хэзээ дуусах вэ?» may ask about today's lessons.
@@ -1624,6 +1632,10 @@ class ReceptionAnswerPath:
             return any(self._match(query)) or self._phone_owner(*extra) is not None
         if extra is not None and extra[0] == 'post_phone':
             return self._post_holder(extra[1]) is not None
+        if extra is not None and extra[0] in ('office_phone', 'office_email'):
+            return self._service(extra[1]) is not None or bool(self._office_staff(extra[1]))
+        if extra is not None and extra[0] == 'teacher_work_hours':
+            return self._staff_named(extra[1]) is not None
         if extra is not None and extra[0] in _OFFICE_NOTES:
             return self._service(extra[1]) is not None
         return any(self._match(query)) or extra is not None
@@ -2051,6 +2063,13 @@ class ReceptionAnswerPath:
             return []
         # «Захирал дээр хэн ажилладаг вэ?», «Эмч дээр …» (11/28 sweep: a news sentence about the director's trip was shown): a
         # recorded post, then who shares its holder's room (the director and the director's assistant).
+        # 12/21 (board followup-4): «Нягтлан бодогчийн өрөөнд хэн ажилладаг вэ?» — who sits in the room of a recorded post.
+        # A post said in the genitive («Нягтлан бодогчийн хэн ажилладаг вэ?», the follow-up's wording) is that post too.
+        in_room = re.fullmatch(r'(.+?)\s+өрөө(?:нд)?', key) or re.fullmatch(r'(.+?(?:ийн|ын|ний|ны))', key)
+        if in_room and not any(word.startswith(('багш', 'ажилт')) for word in in_room[1].split()):
+            post = self._role_holders(in_room[1])
+            if len(post) == 1:
+                return post
         holders = [person for person in self.tables.staff if person.role and _key(person.role) == key]
         if holders:
             rooms = {_key(person.room) for person in holders if person.room}
@@ -3679,6 +3698,33 @@ class ReceptionAnswerPath:
                              'rooms', 'reception_service_lookup')
             return reply(first.group + ' — бүртгэсэн үндсэн өрөө: ' + first.room
                          + '. Тухайн хичээлийн өрөө хуваариар өөр байж болно.', 'classes', 'reception_class_room')
+        if intent in ('office_phone', 'office_email'):
+            found = self._service(value)
+            people = self._office_staff(value)
+            if found is None and not people:
+                return None
+            if intent == 'office_phone':
+                # No office phone is recorded and staff phones are never shown: where the office is, then the school's
+                # general phone (added to a note like this one).
+                text = ((found[1].name + ' — тусдаа утасны дугаар бүртгэлд алга. ' + self._office_text(found[1], found[0]))
+                        if found else (people[0].department + ' — тусдаа утасны дугаар бүртгэлд алга.'))
+                result = self._result(query, None, 'reception_office_phone', source_table='rooms')
+                result['message'] = prefix + text
+                return result
+            mailed = [person for person in people if person.email]
+            if not mailed:
+                text = ((found[1].name + ' — албаны имэйл бүртгэлд алга. ' + self._office_text(found[1], found[0]))
+                        if found else (people[0].department + ' — албаны имэйл бүртгэлд алга.'))
+                result = self._result(query, None, 'reception_office_email_unknown', source_table='rooms')
+                result['message'] = prefix + text
+                return result
+            unit = people[0].department or (found[1].name if found else 'Алба')
+            # The first person on the heading's own line: the page moves the line holding an e-mail to the top, and a
+            # heading alone would be left under its first item.
+            items = [person.name + ' — ' + (re.sub(r'\s*\(хуваариас\)', '', person.role or '') or 'ажилтан')
+                     + ', ' + person.email for person in mailed[:8]]
+            lines = [unit + ' — ажилтнуудын сургуулийн имэйл: ' + items[0]] + ['• ' + item for item in items[1:]]
+            return reply('\n'.join(lines), 'staff', 'reception_office_email')
         if intent.startswith('office_'):
             found = self._service(value)
             rooms = self._purpose_rooms(value) if found is None and intent == 'office_floor' else []
@@ -3691,6 +3737,12 @@ class ReceptionAnswerPath:
                            if _key(value) in _key(person.role) or _key(person.role) in _key(value)]
                 if len(holders) == 1:
                     return self._email_reply(holders[0], missing, reply, 'reception_role_contact')
+            if found is None and intent == 'office_hours' and self.tables.school_hours and 'уулз' not in query.casefold():
+                # 12/21 (board followup-6): «Нягтлан бодогч хэдэн цагт ажилладаг вэ?» — a post one person holds, no hours of its own.
+                holder = self._post_holder(value)
+                if holder is not None:
+                    return reply(holder.role + ' ' + holder.name + ' — тусдаа ажлын цаг бүртгэгдээгүй; сургуулийн ажлын цаг '
+                                 + self.tables.school_hours + '.' + self._workplace(holder), 'staff', 'reception_teacher_work_hours')
             if found is None:
                 code = re.fullmatch(r'(.{1,40}?)\s+өрөө', value.strip())
                 if intent == 'office_floor' and code:
@@ -3707,6 +3759,11 @@ class ReceptionAnswerPath:
                     # meeting question better (the holder's room and e-mail, the centre's counselling hours), 12/08.
                     if 'уулз' in query.casefold():
                         return None
+                    if self.tables.school_hours and self._role_holders(service.name, True):
+                        # 12/21 (board followup-6): «Захирал хэдэн цагт ажилладаг вэ?» — a post with no hours of its own works the school's (an office does not).
+                        return reply(service.name + ' — тусдаа ажлын цаг бүртгэгдээгүй; сургуулийн ажлын цаг '
+                                     + self.tables.school_hours + ' (' + floor_text(room.floor) + ', ' + room.name + ' тоот).',
+                                     'rooms', 'reception_service_lookup')
                     return missing('reception_hours_unknown')
                 text = (service.name + ' ' + service.office_hours + ' цагийн хооронд ажилладаг ('
                         + floor_text(room.floor) + ', ' + room.name + ' тоот).')
@@ -3823,6 +3880,16 @@ class ReceptionAnswerPath:
                 if schedule and isinstance(made.get('reception'), dict):
                     made['reception']['schedule_shown'] = True     # no second line about today (_completed)
                 return made
+            if intent == 'teacher_work_hours':
+                # The person's own hours when recorded, else the school's confirmed working hours, said as the school's.
+                if _recorded(person.office_hours):
+                    return reply(person.name + ' — бүртгэсэн уулзах цаг: ' + person.office_hours + '.' + self._workplace(person),
+                                 'staff', 'reception_teacher_hours')
+                if not self.tables.school_hours:
+                    return missing('reception_hours_unknown')
+                return reply(person.name + ' — ' + (re.sub(r'\s*\(.*?\)\s*$', '', self._role_text(person) or '') or 'ажилтан')
+                             + '. Тусдаа ажлын цаг бүртгэгдээгүй; сургуулийн ажлын цаг ' + self.tables.school_hours + '.' + self._workplace(person),
+                             'staff', 'reception_teacher_work_hours')
             if intent == 'teacher_hours':
                 if not _recorded(person.office_hours):
                     return missing('reception_hours_unknown')

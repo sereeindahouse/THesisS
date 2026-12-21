@@ -165,9 +165,9 @@ def expected_value(query):
             return ('person', (light_stem(before[-1])[:4],)) if before else None
         return 'person', (light_stem(noun),)
     deed = re.search(r'(?<!\w)хэн\s+([^\W\d_]{3,})', q)
-    # «Олимпиадад хэн оролцож болох вэ?» asks who is allowed (a group), not a person's name (12/21).
+    # «Олимпиадад хэн оролцож болох вэ?», «Тэтгэлэг хэн авах эрхтэй вэ?» ask who is allowed (a group), not a person's name (12/21).
     if deed and not re.fullmatch(r'бэ|вэ|нь', deed.group(1)) and not re.search(
-            r'(?<!\w)(?:болох|болно|болдог|боломжтой)(?!\w)', q[deed.end():]):
+            r'(?<!\w)(?:болох|болно|болдог|боломжтой|эрхтэй)(?!\w)', q[deed.end():]):
         # «Сургуулийг хэн үүсгэн байгуулсан бэ?»: a name in the sentence of the deed (review, round 5).
         return 'person', (light_stem(deed.group(1))[:4],)
     match = re.search(r'(?<!\w)хэдэн\s+([^?!.,;]+)', q)

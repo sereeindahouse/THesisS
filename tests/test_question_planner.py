@@ -696,5 +696,52 @@ class WeakAnswerFollowupTests(unittest.TestCase):
                          ['parts'][1]['query'], 'КУ-2 ангийн багшийн өрөө хаана вэ?')
 
 
+class FollowupTopicTests(unittest.TestCase):
+    """12/21 (board followup-2, -3, -4, -6, -7, -11, -12, -13, time-6): a short follow-up keeps what was asked about."""
+
+    def parts(self, text, previous):
+        plan = QuestionPlanner(enabled=True, split_compound=True, class_groups=True, staff_names=True, given_names={},
+                               offices=['Номын сан', 'Сургалтын алба', 'Захирал'],
+                               topic_keywords=['төлбөр', 'имэйл', 'өрөө', 'давхар', 'анги', 'багш', 'хаяг', 'утас', 'хичээл'],
+                               staff=['Б.Тест'], class_names=['КУ-2'])
+        return [part['query'] for part in plan.plan(text, previous=previous)['parts']]
+
+    def test_an_offices_phone_email_and_head_are_said_with_its_genitive(self):
+        self.assertEqual(self.parts('Утас нь?', 'Сургалтын алба'), ['Сургалтын албаны утас?'])
+        self.assertEqual(self.parts('Имэйл нь?', 'Номын сан хэдэн цагт нээгддэг вэ?'), ['Номын сангийн имэйл?'])
+        self.assertEqual(self.parts('Эрхлэгч нь хэн бэ?', 'Сургалтын алба'), ['Сургалтын албаны эрхлэгч хэн бэ?'])
+
+    def test_a_post_survives_a_rewritten_followup_that_has_no_question_word(self):
+        self.assertEqual(self.parts('Имэйл нь?', 'Захирлын утас?'), ['Захирлын имэйл?'])
+        self.assertEqual(self.parts('Утас нь?', 'Нягтлан бодогчийн өрөө хаана вэ?'), ['Нягтлан бодогчийн утас?'])
+        self.assertEqual(self.parts('Хэн ажилладаг вэ?', 'Нягтлан бодогчийн өрөө хаана вэ?'),
+                         ['Нягтлан бодогчийн өрөө хэн ажилладаг вэ?'])
+
+    def test_a_fee_followup_after_admission_or_an_office_asks_the_tuition(self):
+        for previous in ('Элсэлт хэзээ эхлэх вэ?', 'Сургалтын албаны утас?', 'Компьютерын ухааны тэнхимийн талаар тайлбарлана уу.'):
+            with self.subTest(previous=previous):
+                self.assertEqual(self.parts('Төлбөр нь хэд вэ?', previous), ['Сургалтын төлбөр хэд вэ?'])
+
+    def test_the_previous_questions_own_attribute_is_not_the_thing(self):
+        self.assertEqual(self.parts('Хаана байдаг вэ?', 'Дотуур байр төлбөр хэд вэ?'), ['Дотуур байр хаана байдаг вэ?'])
+        # Not a fee-after-admission rule: the dormitory's own fee stays its own.
+        self.assertEqual(self.parts('Төлбөр нь хэд вэ?', 'Дотуур байр байдаг уу?'), ['Дотуур байр төлбөр хэд вэ?'])
+
+    def test_a_day_alone_changes_only_the_day_of_the_lesson_question(self):
+        self.assertEqual(self.parts('Баасан гарагт?', 'Б.Тест багш мягмар гарагт хичээлтэй юу?'),
+                         ['Б.Тест багш баасан гарагт хичээлтэй юу?'])
+        self.assertEqual(self.parts('Маргааш?', 'Б.Тест багш одоо хичээлтэй юу?'), ['Б.Тест багш маргааш хичээлтэй юу?'])
+        self.assertEqual(self.parts('Тэгвэл нөгөөдөр?', 'КУ-2 ангийн мягмар гарагт хэдэн цагт хичээлтэй вэ?'),
+                         ['КУ-2 ангийн нөгөөдөр хэдэн цагт хичээлтэй вэ?'])
+        self.assertEqual(self.parts('Бямба гарагт?', 'Баасан гарагт хичээл байх уу?'), ['Бямба гарагт хичээл байх уу?'])
+        # No lesson in the question before: a day alone is not a follow-up of it.
+        self.assertEqual(self.parts('Маргааш?', 'Номын сан хаана байдаг вэ?'), ['Маргааш?'])
+
+    def test_a_new_full_question_drops_the_old_topic(self):
+        self.assertEqual(self.parts('Сургалтын төлбөр хэд вэ?', 'Номын сан хаана байдаг вэ?'), ['Сургалтын төлбөр хэд вэ?'])
+        self.assertEqual(self.parts('Номын сан хэдэн цагт ажилладаг вэ?', 'Сургалтын албаны утас?'),
+                         ['Номын сан хэдэн цагт ажилладаг вэ?'])
+
+
 if __name__ == '__main__':
     unittest.main()

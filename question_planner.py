@@ -128,6 +128,18 @@ WHO_TO_ASK = re.compile(r'(?:(?:за|тэгвэл|тэгэхээр|тэгээд|
                         r'(?:(?:очиж\s+|биечлэн\s+)?(?:уулзъя|уулзая|уулзмаар|уулзах|асуух|лавлах|очъё|очих)\s+(?:гэвэл|бол|гэсэн\s+юм|гэж\s+байна)\s*,?\s+)?'
                         r'(?:хэнтэй\s+уулз\w*|хэнд\s+ханд\w*|хэнээс\s+асуу\w*|хаашаа\s+оч\w*|хаана\s+оч\w*|хаана\s+ханд\w*)'
                         r'\s+(?:вэ|бэ)\s*[?？.!]*\s*', re.I)
+# 12/21 (board time-6): «Баасан гарагт?», «Маргааш?», «Харин нөгөөдөр?» after a lesson or availability question change
+# only its day.
+DAY_SWAP = re.compile(r'(?:харин\s+)?(?:(даваа|мягмар|лхагва|пүрэв|баасан|бямба|ням)(?:\s+гар[аи]г(?:т|аар)?)?|(өнөөдөр|маргааш|нөгөөдөр))'
+                      r'\s*(?:ямар\s+байна|ямар\s+вэ|вэ|бэ)?\s*[?？.!]*', re.I)
+DAY_IN_PREVIOUS = re.compile(r'(?<!\w)(?:(?:даваа|мягмар|лхагва|пүрэв|баасан|бямба|ням)(?:\s+гар[аи]гт?)?|өнөөдөр|маргааш|нөгөөдөр|одоо)(?!\w)', re.I)
+LESSON_PREVIOUS = re.compile(r'хичээл|завтай|чөлөөтэй', re.I)
+# 12/21 (board followup-11, -12): «Төлбөр нь хэд вэ?» after admission, a programme or an office asks the tuition.
+FEE_FOLLOWUP = re.compile(r'(?:сургалтын\s+|хичээлийн\s+жилийн\s+)?(?:төлбөр|үнэ)(?:\s+нь)?\s+(?:хэд|хэдэн\s+төгрөг)(?:\s+(?:вэ|бэ))?\s*[?？.!]*', re.I)
+FEE_TOPIC = re.compile(r'элсэлт|бүртгэл|тэнхим|хөтөлбөр|мэргэжил|бичиг\s+баримт|шалгалт|(?<!\w)алба(?!\w)|(?<!\w)албаны', re.I)
+# The previous question's own attribute is no part of the thing a follow-up points at («Дотуур байр төлбөр хэд вэ?»).
+OWN_ATTRIBUTE_WORDS = ('төлбөр', 'утас', 'имэйл', 'хаяг', 'цаг')
+OFFICE_GENITIVE = {'алба': 'албаны', 'сан': 'сангийн', 'төв': 'төвийн'}
 WEEKDAY = re.compile(r'(?<!\w)(даваа|мягмар|лхагва|пүрэв|баасан|бямба|ням)(?!\w)', re.I)
 DAY_WORD = re.compile(r'(?<!\w)(өнөөдөр|маргааш|даваа|мягмар|лхагва|пүрэв|баасан|бямба|ням)(?!\w)', re.I)
 TEACHER = re.compile(r'(?<![\w.])([А-ЯӨҮЁ])\.\s*([А-ЯӨҮЁ][а-яөүё-]{2,})\s+багш', re.I)
@@ -1148,6 +1160,16 @@ class QuestionPlanner:
             if len(posts) == 1:
                 return dict(rule='followup_context', previous=previous.strip(), entity=posts[0],
                             rewritten=posts[0] + ' хэн бэ?')
+        if isinstance(previous, str) and previous.strip():
+            swap = DAY_SWAP.fullmatch(text.strip())
+            if swap and LESSON_PREVIOUS.search(previous) and DAY_IN_PREVIOUS.search(previous):
+                new_day = (swap.group(1).casefold() + ' гарагт') if swap.group(1) else swap.group(2).casefold()
+                rewritten = DAY_IN_PREVIOUS.sub(new_day, previous.strip(), count=1)
+                return dict(rule='followup_context', previous=previous.strip(), entity=new_day,
+                            rewritten=rewritten[:1].upper() + rewritten[1:])
+            if FEE_FOLLOWUP.fullmatch(text.strip()) and FEE_TOPIC.search(previous):
+                return dict(rule='followup_context', previous=previous.strip(), entity='сургалтын төлбөр',
+                            rewritten='Сургалтын төлбөр хэд вэ?')
         if (not isinstance(previous, str) or not previous.strip() or len(_words(text)) > max_words
                 or not (QUESTION_WORD.search(text) or re.search(r'(?<!\w)нь\s*\?*$', lowered)
                         # 11/30: «тэдэнтэй уулзмаар байна» after «хүүхэд маань МИ-3 ангид сурдаг»
@@ -1162,6 +1184,11 @@ class QuestionPlanner:
         entity = self._named(previous)
         if entity is None:
             subject = self._subject(previous)
+            # 12/21 (board followup-7): the earlier follow-up's rewrite («Захирлын утас?») has no question word, so no subject:
+            # the thing is what stands before its attribute.
+            bare = re.fullmatch(r'(.+?)\s+(?:утас(?:ны\s+дугаар)?|и-?мэйл|имэйл|мэйл|хаяг)\s*[?？.!]*', previous.strip(), re.I)
+            if not subject and bare and len(bare.group(1).split()) <= 3:
+                subject = bare.group(1)
             # 11/30: «Цахилгаан электроникийн инженерийн тэнхимийн эрхлэгч» is five words; a department head or a
             # department's people may be one word longer than other subjects.
             longest = 6 if re.search(r'тэнхим', subject or '', re.I) else 4
@@ -1209,6 +1236,19 @@ class QuestionPlanner:
             words[-1] = _comitative(words[-1])
             return dict(rule='followup_context', previous=previous, entity=entity,
                         rewritten=' '.join(words) + ' яаж уулзах вэ?')
+        words = entity.split()
+        following = rest.split()[0].casefold() if rest.split() else ''
+        # Only for a question about where, when or how to reach the thing: «Сургалтын төлбөр» + «Хэрхэн төлөх вэ?» keeps the fee.
+        if (len(words) > 1 and words[-1].casefold() in OWN_ATTRIBUTE_WORDS
+                and re.match(r'(?:хаана|хэдэн\s+цаг|хэзээ|байршил|давхар|өрөө|утас|и-?мэйл|имэйл|мэйл|хаяг|эрхлэгч|хэн(?:\s|$))', following)):
+            words = words[:-1]
+        if (len(words) > 1 and words[-1].casefold() == 'өрөө'
+                and re.match(r'(?:утас|и-?мэйл|имэйл|мэйл|цахим|эрхлэгч|нэр)', following)):
+            words = words[:-1]     # «Нягтлан бодогчийн өрөө» + «Утас нь?»: the post's phone, not the room's
+        if words and words[-1].casefold() in OFFICE_GENITIVE and re.match(
+                r'(?:утас|и-?мэйл|имэйл|мэйл|цахим|эрхлэгч|дарга|нэр)', following):
+            words = words[:-1] + [OFFICE_GENITIVE[words[-1].casefold()]]     # «Сургалтын алба» + «Утас нь?» -> «Сургалтын албаны утас»
+        entity = ' '.join(words)
         head = entity.split()
         # «Өрөө нь?», «Давхар нь?» alone (round 8): the whole location question about the thing.
         bare = re.fullmatch(r'(өрөө|байршил|давхар)(?:\s+(?:хаана|хэд|хэдэн|хэддүгээр|юу)(?:\s+(?:вэ|бэ))?)?\s*\??',

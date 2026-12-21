@@ -775,5 +775,47 @@ class BigBankTableTests(unittest.TestCase):
         self.assertIn('Б.Мөнх', path.answer('карьерын төвийн ажилтан хэн бэ')['answer'])
 
 
+class FollowupContactTests(unittest.TestCase):
+    """12/21 (board followup-2, -3, -4, -6): the phone, e-mail, staff and hours of an office or a post (constructed records)."""
+
+    def setUp(self):
+        from reception_tables import ReceptionTables, Room, Service, Staff
+        self.path = ReceptionAnswerPath(tables=ReceptionTables(
+            rooms=(Room(floor=4, name='406', services=(Service(name='Зохиомол алба', office_hours='08:00–17:00', contact=''),)),
+                   Room(floor=5, name='508', services=(Service(name='Захирал', office_hours='', contact=''),)),
+                   Room(floor=8, name='804', services=(Service(name='Зохиомол сан', office_hours='08:00–18:00', contact=''),))),
+            timetable=(), classes=(),
+            staff=(Staff(name='З.Алба', department='Зохиомол алба', room='406', role='Менежер', email='z.alba@nmct.edu.mn'),
+                   Staff(name='Б.Захирал', department='Захиргаа', room='508', role='Захирал', email='b.zakhiral@nmct.edu.mn'),
+                   Staff(name='С.Сан', department='Зохиомол сан', room='804', role='Номын санч')),
+            school_hours='08:00–17:00'), enabled=True, complete=True)
+
+    def ask(self, query):
+        self.assertTrue(self.path.recognizes(query), query)
+        return self.path.answer(query)
+
+    def test_office_phone_is_a_note_with_the_place_not_a_mobile(self):
+        result = self.ask('Зохиомол албаны утас?')
+        self.assertIsNone(result['answer'])
+        self.assertIn('406 тоот', result['message'])
+        self.assertIn('тусдаа утасны дугаар бүртгэлд алга', result['message'])
+        self.assertIn('Зохиомол сан', self.ask('Зохиомол сангийн утас хэд вэ?')['message'])
+
+    def test_office_email_lists_the_staff_school_emails_or_says_none_recorded(self):
+        self.assertIn('z.alba@nmct.edu.mn', self.ask('Зохиомол албаны имэйл?')['answer'])
+        self.assertIn('албаны имэйл бүртгэлд алга', self.ask('Зохиомол сангийн имэйл?')['message'])
+
+    def test_post_room_and_genitive_post_ask_who_works_there(self):
+        self.assertIn('Б.Захирал', self.ask('Захирлын өрөөнд хэн ажилладаг вэ?')['answer'])
+        self.assertIn('Б.Захирал', self.ask('Захирлын хэн ажилладаг вэ?')['answer'])
+
+    def test_working_hours_of_a_post_or_a_person_fall_back_to_the_school_hours(self):
+        for query in ('Захирал хэдэн цагт ажилладаг вэ?', 'Б.Захирал багш хэдэн цагт ажилладаг вэ?'):
+            text = self.ask(query)['answer']
+            self.assertIn('сургуулийн ажлын цаг 08:00–17:00', text)
+            self.assertIn('508', text)
+        self.assertIn('08:00–18:00', self.ask('Зохиомол сан хэдэн цагт ажилладаг вэ?')['answer'])
+
+
 if __name__ == '__main__':
     unittest.main()
