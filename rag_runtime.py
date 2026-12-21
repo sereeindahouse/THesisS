@@ -1515,7 +1515,9 @@ class ChatRAG:
     # 12/04: «Танайх японы хэр олон сургуулиудтай хамтын ажиллагаатай вэ» (the training office's question 24) was asked
     # back «Аль хамтын ажиллагааны тухай асууж байна вэ?». After that clarification only the stored list of partner
     # schools may answer; any other question about «хамтын ажиллагаа» is still asked back (review, 12/04).
-    MISSING_ENTITY_FAQS = frozenset({"faq.career.japan_transfer"})
+    # 12/21: a wording that names Sakura or ARC in Cyrillic («Сакура Интернэттэй …») is not the stored English name, so the
+    # router asked «Аль хамтын ажиллагааны тухай …?» although the own-wording mapping names the one partner.
+    MISSING_ENTITY_FAQS = frozenset({"faq.career.japan_transfer", "faq.sakura", "faq.arc.courses"})
     # 11/25: outcomes that only say «nothing matching was found»; after them a page section that the question
     # names may answer (website_sections.py). A refusal with a reason of its own — a future admission round, a
     # personal record, a staff mobile, two companies in one question — is never replaced.
@@ -1857,6 +1859,26 @@ class ChatRAG:
                              source='reception_tables')
         return result
 
+    def _single_year_answer(self, database, result, allow_draft):
+        """12/21 (board «ARC-тай хамтраад ямар хичээл заадаг вэ?»): the router asks «Аль он?» for a stored answer that is
+        bound to one term, offering that one year's question. When the stored answer names that year itself the
+        visitor needs no year to be asked: the answer is that year's, said with its year. None when several
+        years, no stored answer or an answer that does not name its year."""
+        clarification = result.get('clarification') or {}
+        options = clarification.get('options') or []
+        if (result.get('reason_code') != 'missing_year' or clarification.get('kind') != 'missing_year'
+                or len(options) != 1 or options[0].get('binding') != 'explicit_year_literal_base'
+                or not options[0].get('question')):
+            return None
+        asked = options[0]['question']
+        answered = self.policy.route(database, asked, allow_draft=allow_draft)
+        years = options[0].get('supplied_years') or []
+        if not answered.get('answer') or not years or any(year not in answered['answer'] for year in years):
+            return None
+        answered.update(query=result.get('query', asked), related_sources=[], suggestions=[], understood_as=asked,
+                        message='Таны асуултыг «' + asked + '» гэж ойлгож хариуллаа.')
+        return answered
+
     def _faq_intent_answer(self, database, query, result, allow_draft):
         """The stored FAQ a visitor's own wording names, answered through the router with all its guards, or None."""
         if (not getattr(self.faq_intents, 'enabled', False) or database is None or result.get('answer')
@@ -1876,6 +1898,8 @@ class ChatRAG:
                               and mapped['faq_id'] not in self.MISSING_ENTITY_FAQS):
             return None
         answered = self.policy.route(database, mapped['question'], allow_draft=allow_draft)
+        if not answered.get('answer'):
+            answered = self._single_year_answer(database, answered, allow_draft) or answered
         if not answered.get('answer') or answered.get('answer_faq_id') != mapped['faq_id']:
             return None
         # The stored question or alias closest to the visitor's words (12/15): «Нийт хэдэн кредит судалдаг вэ?», not
@@ -2143,6 +2167,10 @@ class ChatRAG:
                           suggestions=[], exact_matches=[], reason_code='foreign_applicant_admission_not_published',
                           message='Гадаадын иргэн элсэх тухай мэдээлэл олдсонгүй.')
             return self._remember(result, allow_draft)
+        bound = self._single_year_answer(database, result, allow_draft)
+        if bound is not None:
+            bound['query'] = query
+            return self._remember(bound, allow_draft)
         mapped = self._faq_intent_answer(database, query, result, allow_draft)
         if mapped is not None:
             return mapped

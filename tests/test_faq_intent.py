@@ -160,6 +160,36 @@ class ConfigTests(unittest.TestCase):
         for query in ('Элсэлтийн бүртгэлийн хураамж хэд вэ?', 'Бүртгүүлэхэд хураамж хэд вэ?'):
             self.assertIn('faq.admission.registration_fee.2026', gated(query))
 
+    def test_project_config_maps_reworded_questions_to_their_stored_answers(self):
+        # 12/21 (board stored-wording): the wordings that missed the stored partnership, department, admission-rule and
+        # programme answers.
+        intents = FaqIntents.from_config(ROOT)
+
+        def gated(query):
+            return {intent['faq_id'] for intent, _ in intents.gated(query)}
+        for query, faq_id in (
+                ('Sakura-тай хамтарч юу хийдэг юм бэ?', 'faq.sakura'),
+                ('Сакура Интернэттэй хамтын ажиллагаа гэж юу вэ?', 'faq.sakura'),
+                ('ARC-тай хамтраад ямар хичээл заадаг вэ?', 'faq.arc.courses'),
+                ('Тэнхимүүдийн нэрийг хэлээч', 'faq.departments.list'),
+                ('Гадаадад дунд сургууль төгссөн бол ямар бичиг өгөх вэ?', 'faq.admission.foreign_school.2026_2027'),
+                ('Хоёр дахь сонголт заавал хийх үү?', 'faq.admission.second_choice.2026_2027'),
+                ('Элсэх эрхээ найздаа өгч болох уу?', 'faq.admission.transfer_right.2026_2027'),
+                ('Гэрээ байгуулахгүй бол юу болох вэ?', 'faq.admission.missed_contract.2026_2027'),
+                ('Цахилгааны мэргэжил байдаг уу?', 'faq.admission.programs.2026')):
+            with self.subTest(query=query):
+                self.assertIn(faq_id, gated(query))
+        # A foreign-school graduate's documents are not the Japan study answer; a retake is not the admission steps.
+        self.assertNotIn('faq.career.study_in_japan', gated('Гадаадад дунд сургууль төгссөн бол ямар бичиг өгөх вэ?'))
+        self.assertNotIn('faq.admission.overview', gated('Давтан суралцах хэрхэн бүртгүүлэх вэ?'))
+        # Another question about the same partner or department is not mapped to the stored answer.
+        self.assertNotIn('faq.sakura', gated('Sakura-д бүртгүүлж болох уу?'))
+        # «Сакура Сайэнс» is the Japan study programme, not the Sakura Internet partnership.
+        self.assertNotIn('faq.sakura', gated('Сакура хөтөлбөр гэж юу вэ?'))
+        self.assertNotIn('faq.sakura', gated('Sakura Science хөтөлбөр гэж юу вэ?'))
+        self.assertNotIn('faq.departments.list', gated('Механик тэнхимийн нэрийг хэн өгсөн бэ?'))
+        self.assertNotIn('faq.admission.programs.2026', gated('Цахилгааны мэргэжлийн төлбөр хэд вэ?'))
+
 
 if __name__ == '__main__':
     unittest.main()

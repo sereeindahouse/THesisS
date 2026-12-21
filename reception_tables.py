@@ -1107,7 +1107,8 @@ _WEEKEND_HOURS = re.compile(
 _LUNCH_BREAK = re.compile(
     r'(?:(?:(?:(?:манай|танай|энэ) )?(?:сургууль|сургуулийн|коллеж(?:ийн)?|шмтк(?:-?ийн)?)|танай|албадын|ажилчдын'
     r'|ажилтнуудын|багш нарын|оюутны|оюутнуудын|хичээлийн) )?'
-    r'(?:(?:(?:өдрийн|үдийн) )?(?:цайны цаг|цайны завсарлага)|(?:өдрийн|үдийн) завсарлага|их завсарлага)'
+    r'(?:(?:(?:өдрийн|үдийн) )?(?:цайны цаг|хоолны цаг|цайны завсарлага|хоолны завсарлага)'
+    r'|(?:өдрийн|үдийн) завсарлага|их завсарлага)'
     r'(?: (?:хэдээс хэд хүртэл|хэдэн цагаас хэдэн цаг хүртэл|хэдэн цагт|хэдэн цагаас|хэдээс|хэзээ|хэд))?'
     r'(?: (?:байдаг|болдог|эхэлдэг))?(?: (?:вэ|бэ))?')
 
@@ -1384,6 +1385,9 @@ class ReceptionAnswerPath:
             ('bell_schedule', r'(?:хичээл(?:үүд)?|сургууль) (?:хэдэн цаг(?:т|аас)|хэдэн цаг хүртэл|хэдээс) '
                               r'(эхэл\w*|эхл\w*|дуус\w*|тар\w*|ордог)(?: вэ)?'),
             ('bell_schedule', r'эхний (?:цаг|хичээл|пар) (?:хэдэн цаг(?:т|аас)|хэдээс) (эхэл\w*|эхл\w*)(?: вэ)?'),
+            # 12/21 (board time-11): «Хоёр дахь цаг хэдэн цагаас эхлэх вэ?» — the n-th shared lesson time of the day.
+            ('bell_period', r'(нэг|хоёр|гурав|дөрөв|тав|[1-5])(?:-р|-р| дахь| дэх|дугаар|дүгээр)? (?:цаг|хичээл|пар) '
+                            r'(?:хэдэн цаг(?:т|аас)|хэдээс)(?: (?:эхэл\w*|эхл\w*|дуус\w*))?(?: (?:вэ|бэ))?'),
             ('bell_schedule', r'(?:сүүлийн|сүүлчийн) (?:цаг|хичээл|пар) (?:хэдэн цагт|хэдэн цаг хүртэл) (дуус\w*|тар\w*)(?: вэ)?'),
             # Round 25: the midday break between lessons, read from the timetable. Only when the question says
             # midday, long or lessons: a bare «цайны цаг» at the desk may ask when the staff are away, which is
@@ -1859,7 +1863,20 @@ class ReceptionAnswerPath:
         if len(exact) == 1:
             return exact[0]
         partial = [pair for pair in pairs if len(name) >= 6 and name in _key(pair[1].name)]
-        return partial[0] if len(partial) == 1 else None
+        if len(partial) == 1:
+            return partial[0]
+        # 12/21: «Карьерын төв байдаг уу?» — the asked words, each a genitive ending aside, in the name's word order.
+        stems = [re.sub(r'(?:ийн|ын|ний|ны)$', '', word) for word in re.findall(r'[а-яөүё]+', name)]
+        if len(stems) < 2 or any(len(stem) < 3 for stem in stems):
+            return None
+
+        def in_order(service_name):
+            words = iter(re.findall(r'[а-яөүё]+', _key(service_name)))
+            return all(any(word == stem or word.startswith(stem) and len(word) - len(stem) <= 3 for word in words)
+                       for stem in stems)
+
+        loose = [pair for pair in pairs if in_order(pair[1].name)]
+        return loose[0] if len(loose) == 1 else None
 
     def _purpose_rooms(self, value):
         """Rooms whose recorded purpose ends with the asked place word for word, at most three:
@@ -3941,6 +3958,16 @@ class ReceptionAnswerPath:
             return reply('Ангийн хичээлийн хуваарийг энд харуулна: ангийн кодоо хэлнэ үү'
                          + (', жишээ нь «' + example[0] + ' анги маргааш хэдэн цагт хичээлтэй вэ?»' if example else '')
                          + '. Хуваарь өөрчлөгдсөн байж болно.', 'timetable', 'reception_timetable_where')
+        if intent == 'bell_period':
+            if not self.tables.timetable or not self.tables.timetable_complete:
+                return missing('reception_timetable_incomplete')
+            _, slots, common = self._common_slots()
+            number = {'нэг': 1, 'хоёр': 2, 'гурав': 3, 'дөрөв': 4, 'тав': 5}.get(value.casefold()) or int(value)
+            if not 1 <= number <= len(common):
+                return missing('reception_lookup_missing')
+            return reply('Ресепшний хуваарийн хүснэгтээр ' + str(number) + '-р цаг ' + common[number - 1]
+                         + '. Анги, өдөр бүрийн хуваарь өөр байж болно; тухайн ангийн хуваарийг асууж болно.',
+                         'timetable', 'reception_bell_period')
         if intent == 'bell_schedule':
             lessons = list(self.tables.timetable)
             if not lessons or not self.tables.timetable_complete:

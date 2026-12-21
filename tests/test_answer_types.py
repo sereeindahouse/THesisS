@@ -951,6 +951,14 @@ class ReceptionWordingTests(unittest.TestCase):
                       'Эхний цаг хэдэн цагаас эхэлдэг вэ?'):
             with self.subTest(query=query):
                 self.assertEqual(path.answer(query)['reason_code'], 'reception_bell_schedule')
+        # 12/21 (board time-11): the n-th shared lesson time of the day.
+        for query, times in (('Хоёр дахь цаг хэдэн цагаас эхлэх вэ?', '09:35-11:05'), ('2-р цаг хэдэн цагт вэ?', '09:35-11:05'),
+                             ('Нэгдүгээр цаг хэдэн цагт эхэлдэг вэ?', '08:00-09:30')):
+            with self.subTest(query=query):
+                result = path.answer(query)
+                self.assertEqual(result['reason_code'], 'reception_bell_period')
+                self.assertIn(times, result['answer'])
+        self.assertNotEqual((path.answer('Зургадугаар цаг хэдэн цагт вэ?') or {}).get('reason_code'), 'reception_bell_period')
         # The day's first start and last end do not answer the first lesson's end or the last one's start.
         for query in ('Эхний цаг хэдэн цагт дуусдаг вэ?', 'Сүүлийн хичээл хэдэн цагт эхэлдэг вэ?'):
             with self.subTest(query=query):
@@ -1284,12 +1292,29 @@ class ReceptionWordingTests(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ReceptionDataError):
                 _corrected(tables, {'school_hours': bad})
 
+    def test_a_shorter_office_name_in_the_genitive_finds_its_office(self):
+        # 12/21 (board readable-12): «Карьерын төв байдаг уу?» — the office is «Гадаад харилцаа, карьер хөгжлийн төв».
+        tables = ReceptionTables(rooms=(Room(10, '1007', services=(Service('Гадаад харилцаа, карьер хөгжлийн төв', '08:00–17:00', ''),)),
+                                        Room(4, '406', services=(Service('Сургалтын алба', '08:00–17:00', ''),))),
+                                 staff=(), classes=(), timetable=())
+        path = ReceptionAnswerPath(tables, enabled=True)
+        for query in ('Карьерын төв байдаг уу?', 'Карьер хөгжлийн төв байдаг уу?'):
+            with self.subTest(query=query):
+                result = path.answer(query)
+                self.assertEqual(result['reason_code'], 'reception_service_exists')
+                self.assertIn('1007', result['answer'])
+        self.assertNotEqual((path.answer('Төвийн алба байдаг уу?') or {}).get('reason_code'), 'reception_service_exists')
+
     def test_the_lunch_break_confirmed_by_the_user(self):
         # 2026-11-20: the user confirmed with the school that the lunch break is always 12:40–13:20.
         from reception_tables import ReceptionDataError, _corrected
         tables = ReceptionTables(rooms=(Room(4, '406', services=(Service('Сургалтын алба', '08:00–17:00', ''),)),),
                                  staff=(), classes=(), timetable=())
         fixed = ReceptionAnswerPath(_corrected(tables, {'lunch_break': '12:40–13:20'}), enabled=True)
+        # 12/21 (board followup-9): «хоолны цаг» is the same break.
+        for query in ('Хоолны цаг хэзээ вэ?', 'Хоолны цаг хэдэн цагт вэ?', 'Хичээлийн хоолны завсарлага хэзээ вэ?'):
+            with self.subTest(query=query):
+                self.assertEqual(fixed.answer(query)['reason_code'], 'reception_lunch_break')
         for query in ('Цайны цаг хэдээс хэд хүртэл вэ?', 'Цайны цаг хэдэн цагт вэ?', 'Сургуулийн цайны цаг хэзээ вэ?',
                       'Өдрийн цайны цаг хэдэн цагаас вэ?', 'Их завсарлага хэзээ вэ?', 'Албадын цайны цаг хэдэн цагт вэ?',
                       'цайны цаг'):

@@ -1225,5 +1225,45 @@ class FaqIntentRouteTests(unittest.TestCase):
         self.assertEqual(result['reason_code'], 'future_admission_round_not_published')
         self.assertIsNone(result['answer'])
 
+class SingleYearAnswerTests(unittest.TestCase):
+    """12/21 (board meaning-02): «ARC-тай хамтраад ямар хичээл заадаг вэ?» was asked back «Аль он?» although the one stored
+    answer names its own year."""
+    class FakePolicy:
+        enabled = True
+
+        def __init__(self, answer):
+            self.reply = answer
+
+        def route(self, database, query, **_):
+            return dict(answer=self.reply, query=query, route='A', clarification=None)
+
+    def chat(self, answer):
+        chat = object.__new__(ChatRAG)
+        chat.policy = self.FakePolicy(answer)
+        return chat
+
+    def missing_year(self, options):
+        return dict(reason_code='missing_year', query='ARC хичээл',
+                    clarification=dict(kind='missing_year', options=options))
+
+    def test_one_year_bound_question_is_answered_when_the_answer_names_the_year(self):
+        option = dict(question='2025–2026 оны ARC хичээл', binding='explicit_year_literal_base',
+                      supplied_years=['2025', '2026'])
+        answered = self.chat('2025–2026 оны намрын улирлын хичээл.')._single_year_answer(
+            None, self.missing_year([option]), False)
+        self.assertEqual(answered['answer'], '2025–2026 оны намрын улирлын хичээл.')
+        self.assertEqual(answered['understood_as'], '2025–2026 оны ARC хичээл')
+        self.assertEqual(answered['query'], 'ARC хичээл')
+
+    def test_a_year_is_still_asked_when_it_cannot_be_chosen_or_the_answer_does_not_name_it(self):
+        option = dict(question='2025–2026 оны ARC хичээл', binding='explicit_year_literal_base',
+                      supplied_years=['2025', '2026'])
+        chat = self.chat('Гурван хичээл.')
+        self.assertIsNone(chat._single_year_answer(None, self.missing_year([option]), False))
+        chat = self.chat('2025–2026 оны хичээл.')
+        self.assertIsNone(chat._single_year_answer(None, self.missing_year([option, dict(option)]), False))
+        self.assertIsNone(chat._single_year_answer(None, self.missing_year([]), False))
+        self.assertIsNone(chat._single_year_answer(None, dict(reason_code='select_supported_question'), False))
+
 if __name__=='__main__':
     unittest.main()

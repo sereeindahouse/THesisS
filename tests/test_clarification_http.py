@@ -8,6 +8,7 @@ import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from unittest.mock import patch
 
 from clarification_context import ClarificationContext
 from content_store import ContentStore
@@ -96,6 +97,10 @@ class Voice:
 
 class ClarificationHTTPTests(unittest.TestCase):
     def setUp(self):
+        # 12/21: a single stored year is answered without asking; these tests are about the asked-back year's mechanics.
+        patcher = patch.object(ChatRAG, '_single_year_answer', return_value=None)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
         (self.root / 'config').mkdir()
