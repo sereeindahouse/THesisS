@@ -334,6 +334,8 @@ def normalize_wording(text):
     # 12/17 audit: «… ямар цагаар ажилладаг вэ», «… ажлын цаг?» said «not found» although the hours are recorded.
     text = re.sub(r'(?<!\w)ямар\s+цаг(?:аар|т)(?=\s+(?:' + _OPEN_VERB + r'))', 'хэдэн цагт', text, flags=re.I)
     text = re.sub(r'(?<=\S)(\s+ажлын\s+цаг)(?:\s+нь)?(?=\s*[?!.]*$)', r'\1 хэд вэ', text, flags=re.I)
+    # 12/21 (names-8): «Номын сан хэдэн цагт хаалгаа нээдэг вэ?» opens and closes like «… нээдэг вэ?»; its own hours were recorded.
+    text = re.sub(r'(?<!\w)хаалгаа\s+(?=' + _OPEN_VERB + r'(?!\w))', '', text, flags=re.I)
     # … and «багш хаана байх вэ», «багшийг хаанаас олох вэ» did not reach the teacher's office. With a day word
     # «хаана байх вэ» asks about that day, which the timetable reads as «өрөөндөө байх уу».
     text = re.sub(r'(?<!\w)багшийг(?=\s+хаана)', 'багш', text, flags=re.I)

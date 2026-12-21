@@ -1001,10 +1001,11 @@ class QuestionPlanner:
     def _name_after_post(self, text):
         """«Англи хэлний багш А.Даваа одоо хичээлтэй юу?» -> «А.Даваа багш одоо хичээлтэй юу?» (12/21, time-1): the name written
         after its post is the same teacher, when the name is a recorded one."""
-        match = re.match(r'\s*(?:[А-ЯӨҮЁа-яөүё-]+\s+){0,3}?багш\s+([А-ЯӨҮЁ])\.\s*([А-ЯӨҮЁ][а-яөүё-]{2,})(?=\s)(.*)$', text, re.S)
+        match = re.match(r'\s*(?:[А-ЯӨҮЁа-яөүё-]+\s+){0,3}?багш\s+([А-ЯӨҮЁ])\.\s*([А-ЯӨҮЁ][а-яөүё-]{2,})(?=\s)(.*)$', text, re.S | re.I)
         if not match or (match.group(1) + '.' + match.group(2)).casefold() not in self.staff:
             return text, None
-        canonical = match.group(1) + '.' + match.group(2) + ' багш' + match.group(3)
+        # The table's own spelling (a Latin question is read in lower case, 12/21 names-5).
+        canonical = self.staff[(match.group(1) + '.' + match.group(2)).casefold()] + ' багш' + match.group(3)
         return canonical, dict(rule='staff_name', text=text, value=canonical)
 
     def _post_subject(self, text):
@@ -1025,6 +1026,26 @@ class QuestionPlanner:
     def _staff_name(self, text):
         # A given name typed in lower case («сэлмаа багш») is the same teacher (round 8); only names in
         # the staff table are read, so ordinary words before «багш» are not.
+        # 12/21 (names-5): the title said before the name — «Багш Номин-Эрдэнэ хаана суудаг вэ?» — is the same teacher as
+        # «Номин-Эрдэнэ багш …»; only a given name of the staff table, so «багш нар», «багш гэж хэн бэ» are left alone.
+        # Not after a name already before «багш» («Сэлмаа багш даваа гарагт …»: «даваа» is the day) and not before «гараг».
+        def title_first(m):
+            earlier = re.findall(r'[А-ЯӨҮЁа-яөүё-]+\.?', m.string[:m.start()])
+            if earlier and self.given_names.get(earlier[-1].casefold()):
+                return m.group(0)
+            return (m.group(1) + ' багш') if self.given_names.get(m.group(1).casefold()) else m.group(0)
+        before = re.sub(r'(?<![\w.])багш\s+([А-ЯӨҮЁа-яөүё][а-яөүё-]{2,})(?=\s)(?!\s+(?:гараг|өдөр))', title_first, text, flags=re.I)
+        if before != text:
+            changed, rewrite = self._staff_name(before)
+            if rewrite:
+                return changed, rewrite
+        # 12/21 (names-5): a recorded initial and surname without the title («Н.Соронзонболд хэд дугаар тоот байдаг вэ») asked
+        # a question about a person is that teacher asked, not the word «хаана» of a place.
+        match = re.match(r'\s*([А-ЯӨҮЁ])\.\s*([А-ЯӨҮЁ][а-яөүё-]{2,})\s+(\S.*)$', text, re.I)
+        if match and (match.group(1) + '.' + match.group(2)).casefold() in self.staff \
+                and (PERSON_FOLLOWUP.match(match.group(3)) or MEET_ASK.match(match.group(3))):
+            full = self.staff[(match.group(1) + '.' + match.group(2)).casefold()]
+            return (full + ' багш ' + match.group(3), dict(rule='staff_name', text=match.group(0), value=full))
         for match in re.finditer(r'(?<![\w.])([А-ЯӨҮЁа-яөүё][а-яөүё-]{2,})(?:\s+' + NAME_PARTICLE + r')?(?=\s+багш)', text, re.I):
             full = self.given_names.get(match.group(1).casefold())
             if full:

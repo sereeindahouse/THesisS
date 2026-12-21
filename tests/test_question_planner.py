@@ -819,6 +819,28 @@ class RoomsAndNamesWordingTests(unittest.TestCase):
         self.assertEqual(self.parts('номин эрдэнэ багш хаана байдаг вэ')[0].split()[0], 'Номин-Эрдэнэ')
         self.assertEqual(self.parts('IT лаборатори хаана байдаг вэ?'), ['Компьютерын лаборатори хаана байдаг вэ?'])
 
+    def named(self, text):
+        planner = QuestionPlanner(enabled=True, split_compound=True, class_groups=True, staff_names=True, offices=['Номын сан'],
+                                  staff=['Н.Соронзонболд', 'А.Даваа'], given_names={'соронзонболд': 'Н.Соронзонболд', 'даваа': 'А.Даваа'},
+                                  topic_keywords=['өрөө'])
+        return [part['query'] for part in planner.plan(text)['parts']]
+
+    def test_a_title_before_the_name_and_an_initial_name_ask_the_teacher(self):
+        # 12/21 (names-5): «Багш Соронзонболд хаана суудаг вэ?» is «Соронзонболд багш хаана суудаг вэ?»; a recorded initial and
+        # surname asked where they are is that teacher, Latin lower case included.
+        want = self.named('Соронзонболд багш хаана суудаг вэ?')
+        self.assertEqual(want, ['Н.Соронзонболд багшийн өрөө хаана вэ?'])
+        self.assertEqual(self.named('Багш Соронзонболд хаана суудаг вэ?'), want)
+        self.assertEqual(self.named('Н.Соронзонболд хаана байдаг вэ'), want)
+        self.assertEqual(self.named('багш н.соронзонболд хаана байдаг вэ'), want)
+
+    def test_a_title_before_a_word_that_is_no_staff_name_stays(self):
+        # Negative: «багш нар», an unrecorded name, a day word after a name («Даваа» is a teacher and a day), no question about a person.
+        self.assertEqual(self.named('Багш Дорж хаана суудаг вэ'), ['Багш Дорж хаана байдаг вэ'])
+        self.assertEqual(self.named('Н.Соронзонболд Улаанбаатарт төрсөн'), ['Н.Соронзонболд Улаанбаатарт төрсөн'])
+        self.assertEqual(self.named('Соронзонболд багш даваа гарагт хаана байна вэ?'), ['Н.Соронзонболд багш даваа гарагт хичээлтэй юу?'])
+        self.assertEqual(self.named('Багш нар хаана суудаг вэ'), self.parts('Багш нар хаана суудаг вэ'))
+
 
 class ReviewRegressionTests(unittest.TestCase):
     """12/21 review of the hunt fixes: two answers the fixes had made worse in the user-style chats."""

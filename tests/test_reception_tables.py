@@ -816,6 +816,12 @@ class FollowupContactTests(unittest.TestCase):
             self.assertIn('508', text)
         self.assertIn('08:00–18:00', self.ask('Зохиомол сан хэдэн цагт ажилладаг вэ?')['answer'])
 
+    def test_opening_the_door_asks_the_office_hours(self):
+        # 12/21 (names-8): «… хэдэн цагт хаалгаа нээдэг вэ?» is «… хэдэн цагт нээдэг вэ?»; a place with no hours stays unanswered.
+        self.assertIn('08:00–18:00', self.ask('Зохиомол сан хэдэн цагт хаалгаа нээдэг вэ?')['answer'])
+        self.assertIn('08:00–17:00', self.ask('Зохиомол алба хэдэн цагт хаалгаа хаадаг вэ?')['answer'])
+        self.assertFalse(self.path.recognizes('Цайны газар хэдэн цагт хаалгаа нээдэг вэ?'))
+
 
 
 class SchoolTimeTests(unittest.TestCase):
