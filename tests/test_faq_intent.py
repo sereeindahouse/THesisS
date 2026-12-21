@@ -200,5 +200,24 @@ class OlympiadExemptionConfigTests(unittest.TestCase):
         self.assertIn('faq.admission.olympiad_exemption.2026_2027', ids('Элсэлтийн шалгалтаас чөлөөлөгдөх боломж бий юу?'))
 
 
+class AdmissionExamPlaceAndTimeTests(unittest.TestCase):
+    def test_the_exams_hour_and_place_reach_the_stored_schedule(self):
+        # 12/21 (g4-readable): «Элсэлтийн шалгалт хэдэн цагт, хаана болох вэ?» printed a stage card and an olympiad rule.
+        intents = FaqIntents.from_config(ROOT)
+        ids = lambda q: [i['faq_id'] for i, _ in intents.gated(q)]
+        for query in ('Элсэлтийн шалгалт хэдэн цагт, хаана болох вэ?', 'Элсэлтийн шалгалт хаана болох вэ?',
+                      'Элсэлтийн шалгалт хэдэн цагт вэ?'):
+            with self.subTest(query=query):
+                self.assertIn('faq.admission.timeline.2026', ids(query))
+
+    def test_other_hours_and_places_do_not_reach_the_schedule(self):
+        intents = FaqIntents.from_config(ROOT)
+        ids = lambda q: [i['faq_id'] for i, _ in intents.gated(q)]
+        for query in ('Элсэлтийн алба хэдэн цагт нээгдэх вэ?', 'Элсэлтийн шалгалт хэдэн минут үргэлжлэх вэ?',
+                      'Сургалтын алба хаана байдаг вэ?', 'Шалгалтын чөлөөт долоо хоног хэзээ вэ?'):
+            with self.subTest(query=query):
+                self.assertNotIn('faq.admission.timeline.2026', ids(query))
+
+
 if __name__ == '__main__':
     unittest.main()

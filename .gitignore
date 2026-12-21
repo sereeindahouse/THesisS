@@ -660,6 +660,7 @@ __pycache__/
 # and the thesis language audit. The 40-question draft and its research note name school staff: local only.
 !/answer_presentation.py
 !/tests/test_answer_presentation.py
+!/tests/test_content_v13.py
 !/tools/answer_text_lint.py
 !/tools/build_content_v3.py
 !/tools/rebuild_reading_table.py

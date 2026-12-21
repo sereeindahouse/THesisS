@@ -1,7 +1,8 @@
 """answer_presentation.py: plain wording after the guards, no fact added (2026-11-22)."""
 import unittest
 
-from answer_presentation import clean_text, direct_first, drop_crumbs, plain_note, present
+from answer_presentation import (answering_sentences, clean_text, direct_first, drop_crumbs, expand_opening_acronym,
+                                 plain_note, present)
 
 DEPARTMENT = ('Нүүр Тэнхимүүд Химийн инженерийн тэнхим Тэнхим Химийн инженерийн тэнхим Тэнхимийн эрхлэгч : Д.Алтанзул '
               'Хөтөлбөр, төлөвлөгөө Холбоо барих 0 хөтөлбөр 8 багш Тэнхимийн тухай Хөтөлбөр, сургалтын төлөвлөгөө '
@@ -330,6 +331,55 @@ class CheckSetPresentationTests(unittest.TestCase):
                                        'Доорх албан эхийн огноог шалгах эсвэл сургуультай холбогдоорой. ' + referral),
                               referral=dict(text=referral, office_source='question')))
         self.assertEqual(result['message'], referral)
+
+
+class ReadableRagAnswerTests(unittest.TestCase):
+    """12/21 (g4-readable): menu titles inside a reply, a long paragraph for a yes/no question, an opening abbreviation."""
+    def test_each_passages_own_headings_go(self):
+        text = ('Вакаяма Коосэн сургуулийн оюутан солилцооны хөтөлбөр манай сургуульд амжилттай хэрэгжлээ.\n\n'
+                'Бэлтгэл хөтөлбөр\nГашшүкү хөтөлбөр\nЯпон улс руу дэвшин суралцах шаардлагыг хангасан төгсөгчдөд зориулсан бэлтгэл хөтөлбөр.')
+        self.assertEqual(drop_crumbs(text, 'Японд солилцооны хөтөлбөр байдаг уу?'),
+                         'Вакаяма Коосэн сургуулийн оюутан солилцооны хөтөлбөр манай сургуульд амжилттай хэрэгжлээ.\n\n'
+                         'Япон улс руу дэвшин суралцах шаардлагыг хангасан төгсөгчдөд зориулсан бэлтгэл хөтөлбөр.')
+
+    def test_a_cards_label_in_a_later_block_stays_with_its_value(self):
+        text = 'Бүртгэл 8-р сарын 13-нд хаагдсан.\n\nҮе шат 2\nБичгийн шалгалт\n08/15 10:00 цаг'
+        self.assertEqual(drop_crumbs(text), text)
+
+    def test_one_sentence_of_a_long_paragraph_answers_an_exists_question(self):
+        paragraph = ('Тэнхим байгалийн ухаан, гадаад хэл, биеийн тамир зэрэг хичээлүүдийг заана. '
+                     'Энэ хүрээнд олон талт үйл ажиллагаа зохион байгуулдаг. '
+                     'Үүнд, спортын тэмцээнүүд зэргийг дурдаж болно.')
+        shown = answering_sentences('Гадаад хэлний хичээл байдаг уу?', paragraph)
+        self.assertEqual(shown, 'Тэнхим байгалийн ухаан, гадаад хэл, биеийн тамир зэрэг хичээлүүдийг заана.')
+        # Not a yes/no question about existence: the paragraph stays whole.
+        self.assertEqual(answering_sentences('Гадаад хэлний хичээл хэзээ эхлэх вэ?', paragraph), paragraph)
+        # Fewer than three sentences, or no sentence that shares two words: nothing is cut.
+        two = 'Тэнхим гадаад хэл, биеийн тамир зэрэг хичээлүүдийг заана. Спортын тэмцээн болно.'
+        self.assertEqual(answering_sentences('Гадаад хэлний хичээл байдаг уу?', two), two)
+        self.assertEqual(answering_sentences('Номын сан байдаг уу?', paragraph), paragraph)
+
+    def test_an_opening_abbreviation_takes_the_pages_own_words(self):
+        quote = 'ШМТК-ийн Ерөнхий эрдмийн тэнхим (ЕЭТ) нь сургуулийн хөтөлбөрүүдийн зорилгыг хэрэгжүүлнэ.'
+        self.assertEqual(expand_opening_acronym('ЕЭТ нь гадаад хэлний хичээл заадаг.', [quote]),
+                         'Ерөнхий эрдмийн тэнхим нь гадаад хэлний хичээл заадаг.')
+        # The page does not say it, or the initials do not spell it: the text stays.
+        self.assertEqual(expand_opening_acronym('ЕЭТ нь хичээл заадаг.', ['Ерөнхий эрдмийн тэнхим хичээл заадаг.']),
+                         'ЕЭТ нь хичээл заадаг.')
+        self.assertEqual(expand_opening_acronym('ЕЭТ нь хичээл заадаг.', ['Математик физикийн тэнхим (ЕЭТ) байна.']),
+                         'ЕЭТ нь хичээл заадаг.')
+        self.assertEqual(expand_opening_acronym('Тэнхим ЕЭТ нь хичээл заадаг.', [quote]), 'Тэнхим ЕЭТ нь хичээл заадаг.')
+
+    def test_present_applies_them_to_a_rag_reply_only(self):
+        quote = 'ШМТК-ийн Ерөнхий эрдмийн тэнхим (ЕЭТ) нь сургуулийн хөтөлбөрүүдийн зорилгыг хэрэгжүүлнэ.'
+        long = ('ЕЭТ нь байгалийн ухаан, гадаад хэл, биеийн тамир зэрэг хичээлүүдийг заана. '
+                'Энэ хүрээнд олон талт үйл ажиллагаа зохион байгуулдаг. Үүнд, спортын тэмцээнүүд зэргийг дурдаж болно.')
+        rag = dict(answer=long, answer_kind='rag_generated', query='Гадаад хэлний хичээл байдаг уу?',
+                   rag=dict(claims=[dict(quote=quote)]))
+        self.assertEqual(present(dict(rag))['answer'], 'Ерөнхий эрдмийн тэнхим нь байгалийн ухаан, гадаад хэл, биеийн тамир зэрэг хичээлүүдийг заана.')
+        stored = dict(answer=long, answer_kind='official_website_snapshot', query='Гадаад хэлний хичээл байдаг уу?',
+                      rag=dict(claims=[dict(quote=quote)]))
+        self.assertEqual(present(stored)['answer'], long)
 
 
 class DropCrumbsTests(unittest.TestCase):

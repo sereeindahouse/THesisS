@@ -220,6 +220,10 @@ def drop_crumbs(text, query=''):
     if not isinstance(text, str) or '\n' not in text:
         return text
     body, tail = _split_tail(text)
+    if '\n\n' in body:
+        # 12/21 (g4-readable): the passages of one reply are separate blocks; each block's own headings go
+        # («Бэлтгэл хөтөлбөр / Гашшүкү хөтөлбөр» before the second passage of «Японд солилцооны хөтөлбөр байдаг уу?»).
+        return '\n\n'.join(drop_crumbs(block, query) for block in body.split('\n\n')) + tail
     lines = body.split('\n')
     start, end = 0, len(lines)
     asked = _stems(query) if isinstance(query, str) and query else set()
@@ -463,6 +467,52 @@ def focus(query, text):
     if start == 0 and end == len(lines):
         return text
     return '\n'.join(lines[start:end]).strip() + tail
+
+
+# «… байдаг уу?», «… байна уу?»: a question whether something exists, which one sentence of a passage settles.
+_EXISTS_ASKED = re.compile(r'(?<!\w)(?:байдаг|байна|байх|бий|байгаа)\s+(?:уу|үү)(?!\w)', re.I)
+_OPENING_ACRONYM = re.compile(r'(?P<abbr>[А-ЯӨҮЁ]{2,6})(?=\s+нь(?!\w))')
+
+
+def answering_sentences(query, text):
+    """12/21 (g4-readable, «Гадаад хэлний хичээл байдаг уу?»): a yes/no question about what exists is answered by the
+    one sentence of a long paragraph that names the asked thing, not by the whole paragraph. Only a block of three or
+    more sentences that is a single line, only when a sentence shares two or more words with the question; the first
+    best sentence stays, whole and in the source's words, and the other blocks are untouched."""
+    if not isinstance(text, str) or not isinstance(query, str) or not _EXISTS_ASKED.search(query.casefold()):
+        return text
+    asked = _stems(query)
+    if len(asked) < 2:
+        return text
+    body, tail = _split_tail(text)
+    blocks = body.split('\n\n')
+    for index, block in enumerate(blocks):
+        sentences = _sentences(block) if '\n' not in block else []
+        if len(sentences) < 3:
+            continue
+        scores = [len(asked & _stems(sentence)) for sentence in sentences]
+        best = max(scores)
+        if best >= 2 and best > min(scores):
+            blocks[index] = sentences[scores.index(best)]
+    return '\n\n'.join(blocks) + tail
+
+
+def expand_opening_acronym(text, sources):
+    """12/21 (g4-readable): a reply that opens with «ЕЭТ нь …» says what ЕЭТ is when the page it quotes does («Ерөнхий
+    эрдмийн тэнхим (ЕЭТ) нь …»): the page's own words in front of the bracket replace the abbreviation; the initials
+    of those words must spell it. Nothing is added from anywhere else."""
+    opened = _OPENING_ACRONYM.match(text) if isinstance(text, str) else None
+    if not opened:
+        return text
+    abbr = opened['abbr']
+    word = r'[А-ЯӨҮЁа-яөүё]+'
+    found = re.compile(r'((?:' + word + r'\s+){' + str(len(abbr) - 1) + r'}' + word + r')\s*\(' + abbr + r'\)')
+    for source in sources:
+        for named in found.finditer(source if isinstance(source, str) else ''):
+            words = named.group(1).split()
+            if ''.join(w[0] for w in words).upper() == abbr:
+                return _cap(named.group(1)) + text[opened.end():]
+    return text
 
 
 # --- a reply without an answer: one plain sentence instead of the guard's rule text ----------
@@ -764,6 +814,10 @@ def present(result, *, confirmed_school_hours=False):
             shown = focus(result.get('query'), shown)
         if result.get('answer_kind') == 'rag_generated':
             shown = drop_crumbs(shown, result.get('query'))
+            shown = answering_sentences(result.get('query'), shown)
+            rag = result.get('rag') if isinstance(result.get('rag'), dict) else {}
+            shown = expand_opening_acronym(shown, [claim.get('quote') for claim in rag.get('claims') or []
+                                                   if isinstance(claim, dict)])
         shown = direct_first(result.get('query'), shown)
         if result.get('answer_kind') == 'official_website_snapshot':
             # A stored answer under another wording of its question: no stray «Тийм.», the asked name first.
