@@ -219,5 +219,30 @@ class AdmissionExamPlaceAndTimeTests(unittest.TestCase):
                 self.assertNotIn('faq.admission.timeline.2026', ids(query))
 
 
+class FollowupFaqConfigTests(unittest.TestCase):
+    def test_a_grade_named_with_an_admission_verb_and_a_where_to_hand_in_reach_their_answers(self):
+        # 12/21 (g5-followups): «9-р ангиар элсэж болох уу?» and «Материалаа хаана өгөх вэ?» had no stored answer.
+        intents = FaqIntents.from_config(ROOT)
+        ids = lambda q: [i['faq_id'] for i, _ in intents.gated(q)]
+        for query in ('9-р ангиар элсэж болох уу?', '10-р ангиас элсэж болох уу?'):
+            with self.subTest(query=query):
+                self.assertIn('faq.admission.qualification.2026_2027', ids(query))
+        for query in ('Материалаа хаана өгөх вэ?', 'Бичиг баримтаа хаана өгөх вэ?'):
+            with self.subTest(query=query):
+                self.assertIn('faq.admission.documents', ids(query))
+
+    def test_other_papers_grades_and_scholarship_where_do_not_reach_them(self):
+        intents = FaqIntents.from_config(ROOT)
+        ids = lambda q: [i['faq_id'] for i, _ in intents.gated(q)]
+        for query in ('Хичээлийн материалаа хаана өгөх вэ?', 'Чөлөөний бичиг баримтаа хаана өгөх вэ?',
+                      'Тодорхойлолтын материалаа хаана өгөх вэ?'):
+            with self.subTest(query=query):
+                self.assertNotIn('faq.admission.documents', ids(query))
+        # A where-to-apply question is not the scholarship description: it has no place in it.
+        self.assertNotIn('faq.career.scholarship', ids('Тэтгэлэг хаана өгөх вэ?'))
+        self.assertIn('faq.career.scholarship', ids('Тэтгэлэг байдаг уу?'))
+        self.assertNotIn('faq.admission.qualification.2026_2027', ids('Давтлагын ангиар элсэж болох уу?'))
+
+
 if __name__ == '__main__':
     unittest.main()

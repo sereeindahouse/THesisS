@@ -722,6 +722,15 @@ class FollowupTopicTests(unittest.TestCase):
             with self.subTest(previous=previous):
                 self.assertEqual(self.parts('Төлбөр нь хэд вэ?', previous), ['Сургалтын төлбөр хэд вэ?'])
 
+    def test_which_is_longest_after_the_programmes_asks_the_programme_length(self):
+        # 12/21 (g5-followups): it was read as «Хөтөлбөрүүд аль хамгийн урт вэ?» and found a Japan exchange page.
+        for previous in ('Ямар хөтөлбөрүүд байдаг вэ?', 'Хөтөлбөрүүд юу байдаг вэ?', 'Ямар мэргэжлүүд байдаг вэ?'):
+            with self.subTest(previous=previous):
+                self.assertEqual(self.parts('Аль нь хамгийн урт вэ?', previous), ['Хөтөлбөр хэдэн жил вэ?'])
+        # Not after another topic, and not a full question of its own.
+        self.assertNotEqual(self.parts('Аль нь хамгийн урт вэ?', 'Ямар клубууд байдаг вэ?'), ['Хөтөлбөр хэдэн жил вэ?'])
+        self.assertEqual(self.parts('Аль хөтөлбөр хамгийн урт вэ?', 'Номын сан хаана байдаг вэ?'), ['Аль хөтөлбөр хамгийн урт вэ?'])
+
     def test_the_previous_questions_own_attribute_is_not_the_thing(self):
         self.assertEqual(self.parts('Хаана байдаг вэ?', 'Дотуур байр төлбөр хэд вэ?'), ['Дотуур байр хаана байдаг вэ?'])
         # Not a fee-after-admission rule: the dormitory's own fee stays its own.

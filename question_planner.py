@@ -137,6 +137,12 @@ LESSON_PREVIOUS = re.compile(r'хичээл|завтай|чөлөөтэй', re.I
 # 12/21 (board followup-11, -12): «Төлбөр нь хэд вэ?» after admission, a programme or an office asks the tuition.
 FEE_FOLLOWUP = re.compile(r'(?:сургалтын\s+|хичээлийн\s+жилийн\s+)?(?:төлбөр|үнэ)(?:\s+нь)?\s+(?:хэд|хэдэн\s+төгрөг)(?:\s+(?:вэ|бэ))?\s*[?？.!]*', re.I)
 FEE_TOPIC = re.compile(r'элсэлт|бүртгэл|тэнхим|хөтөлбөр|мэргэжил|бичиг\s+баримт|шалгалт|(?<!\w)алба(?!\w)|(?<!\w)албаны', re.I)
+# 12/21 (board followup-14): «Аль нь хамгийн урт вэ?» after the programmes asks which lasts longest: the programme length
+# («Хөтөлбөр хэдэн жил вэ?»: 5 years from the 1st course, 4 years for a transfer into the 2nd) — a «which» question has no
+# subject of its own and was read as «Хөтөлбөрүүд аль хамгийн урт вэ?», which found a Japan-exchange page.
+LENGTH_FOLLOWUP = re.compile(r'(?:аль\s+(?:нь|нэг\s+нь)\s+)?(?:хамгийн|илүү)\s+(?:урт|удаан|богино)'
+                             r'(?:\s+(?:хугацаатай|хугацаагаар|үргэлжилдэг|жилтэй))?(?:\s+(?:вэ|бэ))?\s*[?？.!]*', re.I)
+LENGTH_TOPIC = re.compile(r'хөтөлбөр|мэргэжл|мэргэжил|(?<!\w)курс', re.I)
 # The previous question's own attribute is no part of the thing a follow-up points at («Дотуур байр төлбөр хэд вэ?»).
 OWN_ATTRIBUTE_WORDS = ('төлбөр', 'утас', 'имэйл', 'хаяг', 'цаг')
 OFFICE_GENITIVE = {'алба': 'албаны', 'сан': 'сангийн', 'төв': 'төвийн'}
@@ -1290,6 +1296,9 @@ class QuestionPlanner:
                 rewritten = DAY_IN_PREVIOUS.sub(new_day, previous.strip(), count=1)
                 return dict(rule='followup_context', previous=previous.strip(), entity=new_day,
                             rewritten=rewritten[:1].upper() + rewritten[1:])
+            if LENGTH_FOLLOWUP.fullmatch(text.strip()) and LENGTH_TOPIC.search(previous):
+                return dict(rule='followup_context', previous=previous.strip(), entity='хөтөлбөрийн хугацаа',
+                            rewritten='Хөтөлбөр хэдэн жил вэ?')
             if FEE_FOLLOWUP.fullmatch(text.strip()) and FEE_TOPIC.search(previous):
                 return dict(rule='followup_context', previous=previous.strip(), entity='сургалтын төлбөр',
                             rewritten='Сургалтын төлбөр хэд вэ?')

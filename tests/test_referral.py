@@ -159,5 +159,14 @@ class OutOfScopeTests(unittest.TestCase):
         self.assertEqual(result['referral']['office'], 'Сургалтын алба (4-р давхар, 406 тоот)')
 
 
+    def test_a_scholarship_application_place_is_the_career_centre(self):
+        # 12/21 (g5-followups): «Тэтгэлэг хаана өгөх вэ?» — the scholarship page is the career centre's; no invented place.
+        office = lambda q: attach_referral({'answer': None, 'message': 'Олдсонгүй.', 'query': q}, load_referral(ROOT),
+                                           locate=lambda name: '10-р давхар')['referral']['office']
+        self.assertEqual(office('Тэтгэлэг хаана өгөх вэ?'), 'Гадаад харилцаа, карьер хөгжлийн төв (10-р давхар)')
+        # Another paper stays with the training office.
+        self.assertEqual(office('Чөлөөний материалаа хаана өгөх вэ?'), 'Сургалтын алба (10-р давхар)')
+
+
 if __name__ == '__main__':
     unittest.main()
