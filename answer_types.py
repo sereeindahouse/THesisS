@@ -19,7 +19,7 @@ import re
 from mongolian_morphology import light_stem
 
 NUMERIC_QUESTION = re.compile(r'(?<!\w)(?:хэзээ|хэдэн|хэд|хэдэд|хэдний|хэддүгээр)(?!\w)')
-_NUMERAL_WORDS = (r'нэг|хоёр|гурав|гурван|дөрөв|дөрвөн|тав|таван|зургаа|зургаан|долоо|долоон|найм|найман|'
+_NUMERAL_WORDS = (r'нэг|хоёр|гурав|гурван|дөрөв|дөрвөн|тав|таван|зургаа|зургаан|долоо(?!\s+хоног)|долоон|найм|найман|'
                   r'ес|есөн|арав|арван|хорь|хорин|гуч|гучин|дөч|дөчин|тавь|тавин|зуу|зуун|мянга|мянган')
 _NUMBER = r'(?:\d+(?:[.,]\d+)*\+?|(?:' + _NUMERAL_WORDS + r'))'
 # Units written in more than one way are compared in one form.
@@ -75,7 +75,9 @@ _LIST_NUMBER = re.compile(r'(?m)^\s*(\d{1,2})[.)](?=\s)')
 # with the interview's time, its «оройн» found in «шалгалтад орох үед». «оройтох» (to be late) is neither (review).
 _WORD_FAMILIES = (re.compile('хаягд'), re.compile('хаяг'), re.compile('хуваар'), re.compile('хуваа'),
                   re.compile('хуви|хувь'), re.compile('байр[лш]'), re.compile('байр'), re.compile('багш'),
-                  re.compile('хүсэлт'), re.compile('орой(?!т)'))
+                  re.compile('хүсэлт'), re.compile('орой(?!т)'),
+                  # 12/21 (rag-crumbs): «Ажлын цаг» found «цагдаагийн» (the police), «нийгмийн ажилтан» found «ажиллан».
+                  re.compile('цагдаа'), re.compile('ажил[тч]'))
 
 
 @lru_cache(maxsize=8192)
@@ -111,7 +113,9 @@ def normalise_units(text, numerals=False):
     if numerals:
         text = _COMPOUND_NUMERAL.sub(lambda match: str(_TENS[match.group(1)] + _UNITS[match.group(2)]), text)
         text = _TENS_WORD.sub(lambda match: str(_TENS[match.group(1)]), text)
-        text = _NUMERAL_WORD.sub(lambda match: _NUMERAL_DIGITS[match.group(1)], text)
+        # «долоо хоног» is a week, not «7 хоног» (12/21: «Хичээлийн жил хэдэн долоо хоног вэ?» counted «долоо хоногоос»).
+        text = _NUMERAL_WORD.sub(lambda match: match.group(0) if match.group(1) == 'долоо' and re.match(
+            r'\s+хоног', text[match.end():]) else _NUMERAL_DIGITS[match.group(1)], text)
     return text
 
 
@@ -161,7 +165,9 @@ def expected_value(query):
             return ('person', (light_stem(before[-1])[:4],)) if before else None
         return 'person', (light_stem(noun),)
     deed = re.search(r'(?<!\w)хэн\s+([^\W\d_]{3,})', q)
-    if deed and not re.fullmatch(r'бэ|вэ|нь', deed.group(1)):
+    # «Олимпиадад хэн оролцож болох вэ?» asks who is allowed (a group), not a person's name (12/21).
+    if deed and not re.fullmatch(r'бэ|вэ|нь', deed.group(1)) and not re.search(
+            r'(?<!\w)(?:болох|болно|болдог|боломжтой)(?!\w)', q[deed.end():]):
         # «Сургуулийг хэн үүсгэн байгуулсан бэ?»: a name in the sentence of the deed (review, round 5).
         return 'person', (light_stem(deed.group(1))[:4],)
     match = re.search(r'(?<!\w)хэдэн\s+([^?!.,;]+)', q)

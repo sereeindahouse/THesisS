@@ -1,7 +1,7 @@
 """answer_presentation.py: plain wording after the guards, no fact added (2026-11-22)."""
 import unittest
 
-from answer_presentation import clean_text, direct_first, plain_note, present
+from answer_presentation import clean_text, direct_first, drop_crumbs, plain_note, present
 
 DEPARTMENT = ('Нүүр Тэнхимүүд Химийн инженерийн тэнхим Тэнхим Химийн инженерийн тэнхим Тэнхимийн эрхлэгч : Д.Алтанзул '
               'Хөтөлбөр, төлөвлөгөө Холбоо барих 0 хөтөлбөр 8 багш Тэнхимийн тухай Хөтөлбөр, сургалтын төлөвлөгөө '
@@ -330,6 +330,37 @@ class CheckSetPresentationTests(unittest.TestCase):
                                        'Доорх албан эхийн огноог шалгах эсвэл сургуультай холбогдоорой. ' + referral),
                               referral=dict(text=referral, office_source='question')))
         self.assertEqual(result['message'], referral)
+
+
+class DropCrumbsTests(unittest.TestCase):
+    def test_leading_headings_and_numbers_go_when_a_sentence_stays(self):
+        self.assertEqual(drop_crumbs('Холбоо барих\nБидэнтэй холбоо барих\nАсуулт, санал, хүсэлтээ бидэнд илгээнэ үү. Бид ажлын 24 цагийн дотор хариулах болно.'),
+                         'Асуулт, санал, хүсэлтээ бидэнд илгээнэ үү. Бид ажлын 24 цагийн дотор хариулах болно.')
+        self.assertEqual(drop_crumbs('Дүрэм журам\n01\nГишүүн бүр ажил үүргээ хариуцлагатай хийх.'),
+                         'Гишүүн бүр ажил үүргээ хариуцлагатай хийх.')
+
+    def test_trailing_labels_go_after_a_closed_sentence_only(self):
+        self.assertEqual(drop_crumbs('Оюутан солилцооны хөтөлбөр амжилттай хэрэгжлээ.\nБэлтгэл хөтөлбөр\nГашшүкү хөтөлбөр'),
+                         'Оюутан солилцооны хөтөлбөр амжилттай хэрэгжлээ.')
+        listing = 'Дараах хөтөлбөрүүд байна:\nЦахилгаан\nМеханик'
+        self.assertEqual(drop_crumbs(listing), listing)
+
+    def test_a_cards_label_stays_with_its_value(self):
+        card = 'Үе шат 1\nБүртгэл хаагдах\n8/13 16:00 цаг\nҮе шат 2\nБичгийн шалгалт 08/15 10:00 цаг Сургууль дээр болно.'
+        self.assertEqual(drop_crumbs(card), card)
+        spots = 'Биеийн тамирын заал\n2 спорт заал + бүжгийн танхим\nДундын ашиглалтын заалнууд сургуулийн байранд байрладаг.'
+        self.assertEqual(drop_crumbs(spots), spots)
+
+    def test_a_trailing_number_is_a_value_and_stays(self):
+        hall = 'Үйлчилгээний танхим 400 м² талбайтай. Оюутан, багш нарт үйлчилдэг.\n360\nхүний суудал'
+        self.assertEqual(drop_crumbs(hall), hall)
+
+    def test_a_list_of_labels_alone_stays(self):
+        self.assertEqual(drop_crumbs('Цахилгаан\nМеханик\nБарилга'), 'Цахилгаан\nМеханик\nБарилга')
+
+    def test_the_asked_wifi_line_leads(self):
+        text = 'Сургуулийн орчин:\n• 25 анги танхим\n• Анги танхимд утасгүй интернэт суурилуулагдсан.\n• 13 лаборатори'
+        self.assertTrue(direct_first('Сургуульд wifi байдаг уу?', text).startswith('• Анги танхимд утасгүй интернэт'))
 
 
 if __name__ == '__main__':

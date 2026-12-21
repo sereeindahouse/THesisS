@@ -1503,5 +1503,44 @@ class WrongValuePlanTests(unittest.TestCase):
         self.assertTrue(FaqIntents._aspects_fit('Сургууль аль дүүрэгт байдаг вэ?', 'Хаяг: Зохиомол дүүрэг'))
 
 
+class RagCrumbsTests(unittest.TestCase):
+    """12/21 (rag-crumbs): a passage chosen by weak word overlap answers another question. FAKE texts only."""
+
+    def test_an_uninflected_pair_must_stand_together_for_any_question(self):
+        says = rule_selector._says_asked_thing
+        self.assertFalse(says('Академик чөлөө хэрхэн авах вэ?', 'Багш ажилтнуудын академик эрх чөлөөг хүндэтгэн ажилладаг.'))
+        self.assertTrue(says('Академик чөлөө хэрхэн авах вэ?', 'Академик чөлөө авахад өргөдөл бичнэ.'))
+
+    def test_a_genitive_modifier_stands_before_its_head(self):
+        says = rule_selector._says_asked_thing
+        text = 'Төгсөгчид мэргэжлээрээ ажиллан, нийгмийн хөгжилд хувь нэмэр оруулж байна.'
+        self.assertFalse(rule_selector.topic_covered('Сургуулийн нийгмийн ажилтан байдаг уу?', text))
+        self.assertFalse(says('Номын сангийн хуваарь байдаг уу?', 'Хуваарь байдаг. Номын сан нэг давхарт.'))
+
+    def test_police_and_staff_are_no_hours_or_social_workers(self):
+        from answer_types import same_family
+        self.assertFalse(same_family('цаг', 'цагдаагийн'))
+        self.assertTrue(same_family('цаг', 'цагийн'))
+        self.assertFalse(same_family('ажилтан', 'ажиллан'))
+
+    def test_a_where_question_needs_a_place_in_the_text(self):
+        asks = rule_selector._asks_where_without_place
+        self.assertTrue(asks('Шалгалтын хуваарь хаана байдаг вэ?', 'I–II сар: Бүртгэл. III–V сар: Өвлийн дадлага.'))
+        self.assertFalse(asks('Шалгалтын хуваарь хаана байдаг вэ?', 'Хуваарийг сургуулийн 1 давхарт байршуулна.'))
+        self.assertFalse(asks('Хичээлийн хуваарь хэзээ гарах вэ?', 'Дараа сар.'))
+
+    def test_a_scattered_topic_is_no_answer(self):
+        covered = rule_selector.topic_covered
+        scattered = ('Энэ мэргэжлийг сонгох болсон шалтгаан\nТайлбарлана уу.\nӨөрийн сонирхлын тухай\n'
+                     'Хобби, авъяас зэрэг товч өгүүлнэ.\nСурч, ажиллаж буй байдал')
+        self.assertFalse(covered('Хоёр мэргэжлээр зэрэг сурч болох уу?', scattered))
+
+    def test_a_week_is_not_seven_and_who_may_is_no_name(self):
+        self.assertEqual(normalise_units('долоо хоногт 7 хоног долоо цаг', numerals=True), 'долоо хоногт 7 хоног 7 цаг')
+        self.assertFalse(value_supported('Хичээлийн жил хэдэн долоо хоног вэ?', 'Ирэх долоо хоногоос дугуйлан эхэлнэ.'))
+        self.assertIsNone(expected_value('Олимпиадад хэн оролцож болох вэ?'))
+        self.assertEqual(expected_value('Олимпиадад хэн оролцсон бэ?')[0], 'person')
+
+
 if __name__ == '__main__':
     unittest.main()

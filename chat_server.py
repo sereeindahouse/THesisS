@@ -670,6 +670,11 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             elif not plan['compound']:
                 result = with_context(answer_one(plan['parts'][0]['query']), conversation['resolved_query'])
                 result['query'] = conversation['resolved_query']
+                if isinstance(result.get('answer'), str) and result.get('answer_kind') != 'rag_generated':
+                    # 12/21: the planner's wording («Сургалтын орчин ямар вэ?» for «Сургуульд wifi байдаг уу?») lost the asked
+                    # thing; the line that holds it (the wireless internet, an e-mail, a phone) comes first again.
+                    from answer_presentation import direct_first
+                    result['answer'] = direct_first(result['query'], result['answer'])
                 # Stored again under the visitor's own wording, which the page sends back to be spoken.
                 result = rag._remember(result, False)
             else:

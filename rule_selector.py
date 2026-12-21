@@ -326,7 +326,7 @@ def quantity_pair(query):
     for index, word in enumerate(words[:-1]):
         following = words[index + 1].casefold()
         if (re.fullmatch(r'[2-9]|1\d|20', word) and word in terms and re.fullmatch(r'[^\W\d_]+', following)
-                and not re.match(r'(?:жил|сар|өдөр|цаг|удаа|минут|хоног)', following)):
+                and not re.match(r'(?:жил|сар|өдөр|цаг|удаа|минут|хоног|долоо)', following)):
             noun = next((term for term in terms if term != word and _has_term(term, {words[index + 1]})), None)
             if noun:
                 return word, noun
@@ -342,11 +342,15 @@ def _quantity_together(text, number, noun):
                           normalise_units(text, numerals=True).casefold()))
 
 
-def _near(text, first, second, distance=2):
+def _near(text, first, second, distance=2, ordered=False):
+    """``first`` and ``second`` within ``distance`` words; with ``ordered`` the second after the first (a genitive
+    modifier before its head: «нийгмийн хөгжилд … ажиллан» says no «нийгмийн ажилтан», 12/21)."""
     from answer_types import normalise_units
     words = re.findall(r'\w+', normalise_units(text, numerals=True))
     left = [i for i, word in enumerate(words) if _has_term(first, {word})]
     right = [i for i, word in enumerate(words) if _has_term(second, {word})]
+    if ordered:
+        return any(0 < j - i <= distance for i in left for j in right)
     return any(abs(i - j) <= distance for i in left for j in right)
 
 
@@ -432,6 +436,26 @@ def topic_covered(query, text, titles='', typed=False):
     # answered with an internship text).
     if not terms or sum(_has_term(term, words, verb_stem=True) for term in terms) / len(terms) < required:
         return False
+    # 12/21 (rag-crumbs): a page's own heading («Дүрэм журам», «Жилийн хуваарь») is no proof that the text under it
+    # answers: when the topic words stand only in heading lines, the text is another subject's («Дүрэм журам / 01 /
+    # Гишүүн бүр манлайлагч …» for «Сургуулийн дүрэм журам хаана байна?»). A text that is the exact heading of the
+    # question («Эрхэм зорилго») or has no body line stays; a body that names at least one topic word under a heading
+    # naming the rest («Нийтийн хоолны газар / … хоолзүйч … танхим») stays too.
+    if (not kind and len(terms) >= 2 and not heading_match(query, text)
+            and _body_lines(text)):
+        body = _words('\n'.join(_body_lines(text)))
+        if not any(_has_term(term, body, verb_stem=True) for term in terms):
+            return False
+    # 12/21 (rag-crumbs): three or more topic words scattered over unrelated lines («Хоёр мэргэжлээр зэрэг сурч болох уу?»:
+    # «мэргэжил» in an essay topic, «зэрэг» in a hint, «Сурч» in a heading) say nothing together: some two neighbouring
+    # sentences or lines must hold the share the question asks. Only for a question without an asked value type.
+    if not kind and len(terms) >= 3:
+        pieces = [piece for piece in re.split(r'(?<=[.!?])\s+|\n+', text) if piece.strip()]
+        if len(pieces) >= 3:
+            sets = [{term for term in terms if _has_term(term, _words(piece), verb_stem=True)} for piece in pieces]
+            best = max(len(sets[i] | sets[i + 1]) for i in range(len(sets) - 1))
+            if best / len(terms) < required:
+                return False
     obtain = OBTAIN_QUESTION.search(query.casefold())
     if obtain and not _issued_together(query, text, ISSUE_VERB if obtain.group(1)
                                        else SEE_VERB if obtain.group(2) else SUBMIT_VERB):
@@ -455,6 +479,15 @@ def topic_covered(query, text, titles='', typed=False):
     # topic must stand together in the text too (11/17 (5)).
     pair = phrase_pair(query)
     return pair is None or _near(text, *pair)
+
+
+_BODY_LINE = re.compile(r'[.!?…:;,]|\d')
+
+
+def _body_lines(text):
+    """Lines that are not a page's heading or card number: more than four words, or closed/punctuated/numbered."""
+    return [line for line in text.splitlines()
+            if line.strip() and (len(line.split()) > 4 or _BODY_LINE.search(line))]
 
 
 def _heading_only(text):
@@ -529,6 +562,12 @@ def _adjacent_terms(query):
     return pairs
 
 
+def _apart_in_a_sentence(text, first, second):
+    """One sentence or line holds both words, though never one right after the other."""
+    return any(_has_term(first, _words(piece)) and _has_term(second, _words(piece))
+               for piece in re.split(r'(?<=[.!?])\s+|[\n:;]+', text))
+
+
 def _in_order(text, first, second):
     from answer_types import normalise_units
     words = re.findall(r'\w+', normalise_units(text, numerals=True))
@@ -556,6 +595,22 @@ def _months_in(text):
     return found
 
 
+_WHERE_ASK = re.compile(r'(?<!\w)хаана(?:\s+(?:байдаг|байна|байрладаг|олдох|харах|үзэх))?(?:\s+(?:вэ|бэ))?\s*[?？]?\s*$', re.I)
+_PLACE_CUE = re.compile(r'(?<!\w)(?:давхар|өрөө|тоот|байр(?!ш)|хаяг|https?:|www\.|сайт|цахим|вэб|портал|дүүрэг|хороо|гудамж|'
+                        r'хотхон|корпус|заал|танхим|руу|апп)', re.I)
+
+
+def _asks_where_without_place(query, text):
+    """12/21 (rag-crumbs): a «хаана … вэ?» question with no place word in the text is not answered by it
+    («Сургуулийн дүрэм журам хаана байна?» shown a student council's rule under the heading «Дүрэм журам»; «Шалгалтын
+    хуваарь хаана байдаг вэ?» a year plan of the internship). Only a question whose own asked value is not already a
+    typed place (that check holds its floor or room)."""
+    from answer_types import expected_value
+    if not _WHERE_ASK.search(query.casefold()) or expected_value(query) is not None:
+        return False
+    return _PLACE_CUE.search(text) is None
+
+
 def _says_asked_thing(query, text, contexts=None):
     """False when a yes/no question's text does not say the asked thing (12/21 wrong-value plan R2, R5)."""
     from answer_types import normalise_units
@@ -578,9 +633,14 @@ def _says_asked_thing(query, text, contexts=None):
     words = _words(text)
     # Only for a yes/no question: «Номын сан спорт заал» (a keyword list) or «имэйл хаяг» beside «Имэйл: …» name
     # their words apart in a correct text.
-    for first, second in (_adjacent_terms(query) if _YES_NO.search(query.casefold()) else ()):
+    yes_no = bool(_YES_NO.search(query.casefold()))
+    for first, second in _adjacent_terms(query):
         if _has_term(first, words) and _has_term(second, words) and not _in_order(text, first, second):
-            return False
+            # 12/21 (rag-crumbs): not only for yes/no: «Академик чөлөө хэрхэн авах вэ?» was shown a staff's «академик эрх чөлөө».
+            # Another question may name them in two labels («Хаяг: … Имэйл: …»), so only a sentence holding both words
+            # apart (and none holding them together) is another thing.
+            if yes_no or _apart_in_a_sentence(text, first, second):
+                return False
     # «Намрын улирал хэзээ эхэлдэг вэ?» shown «Алтан намар – мод тарих улирал»: a genitive pair stands within two words
     # in one paragraph too (the joined-paragraph check, pair_split, covers two paragraphs).
     # Only for a date question: a summary block («Элсэлт 2026 … Шалгалт: 2») keeps «элсэлтийн шалгалт» apart.
@@ -596,8 +656,11 @@ def _says_asked_thing(query, text, contexts=None):
             return False
         # «Солонгос хэлний курс байдаг уу?»: the genitive pair stands together («хэлний курс»), not «Англи хэл … курсийн».
         for first, second in genitive_pairs(query):
-            if _has_term(first, words) and _has_term(second, words) and not _near(text, first, second, distance=1):
+            if _has_term(first, words) and _has_term(second, words) and not _near(text, first, second, distance=1,
+                                                                                  ordered=True):
                 return False
+    if _asks_where_without_place(query, text):
+        return False
     return True
 
 
@@ -654,6 +717,24 @@ def _page_department(url):
     """The department whose own page an address is (its URL, not its title), or None."""
     match = _DEPARTMENT_PAGE.search(url or '')
     return None if match is None else 'general' if match.group(1) == 'general-department' else match.group(1)
+
+
+def _each_unit_on_topic(query, ids, texts_by_id, titles, source_of, typed, focus):
+    """Every paragraph of a joined selection holds at least half of the question's topic words (with its page's title),
+    or the asked value next to the anchor (the join the 11/17 (5) rule allows)."""
+    from answer_types import expected_value, value_supported
+    terms = key_terms(query)
+    if len(terms) < 2:
+        return True
+    for unit_id in ids:
+        text = texts_by_id[unit_id]
+        words = _words(text + '\n' + titles.get(source_of.get(unit_id), ''))
+        if sum(_has_term(term, words, verb_stem=True) for term in terms) * 2 >= len(terms):
+            continue
+        if typed and expected_value(query) is not None and value_supported(query, text, strict=not focus):
+            continue
+        return False
+    return True
 
 
 def bounded_lexical_selection(query, units, sources=None, requirements=(), single_unit=False, typed=True):
@@ -773,6 +854,11 @@ def bounded_lexical_selection(query, units, sources=None, requirements=(), singl
                                  if typed and topic_covered(query, shown, named, typed)
                                  and value_missing(query, claims, typed, focus, contexts)
                                  else 'selection_not_relevant')
+            elif (candidate['accepted'] and not requirements and len(ids) > 1
+                    and not _each_unit_on_topic(query, ids, texts_by_id, titles, source_of, typed, focus)):
+                # 12/21 (rag-crumbs): «Эцэг эх уулзалт хэзээ болдог вэ?» joined a director's trip («уулзалт») with another
+                # page's «эцэг эх»; each joined paragraph must hold half of the topic words itself.
+                candidate = dict(accepted=False, reason='selection_not_relevant')
             elif (candidate['accepted'] and not requirements and single_unit
                     and not any(relevant_to_question(query, texts_by_id[unit_id], typed, focus=focus)
                                 for unit_id in ids)):

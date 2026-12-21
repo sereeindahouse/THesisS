@@ -1093,7 +1093,7 @@ _OPEN_VERB = r'(?:ажилладаг|нээдэг|нээгддэг|онгойд�
 _SCHOOL_HOURS = re.compile(
     r'(?:(?:(?:(?:манай|танай|энэ) )?(?:сургууль|сургуулийн|коллеж(?:ийн)?|шмтк(?:-?ийн)?)|танай|танайх|та нар) )?'
     r'(?:(?:хэдэн цагт|хэдэн цагаас(?: хэдэн цаг хүртэл)?|хэдэн цаг хүртэл|хэдээс хэд хүртэл|хэдээс) '
-    + _OPEN_VERB + r'|(?:ерөнхий )?ажлын цаг (?:хэд|хэдэн|ямар|хэдээс хэдэн(?: цаг)? хүртэл|хэдээс хэд хүртэл))(?: (?:вэ|бэ))?')
+    + _OPEN_VERB + r'|(?:ерөнхий )?ажлын цаг(?: бол)? (?:хэд|хэдэн|ямар|хэдээс хэдэн(?: цаг)? хүртэл|хэдээс хэд хүртэл))(?: (?:вэ|бэ))?')
 # 11/22: «Сургууль ням гарагт ажилладаг уу?» reached the website's old hours (09:00–18:00, Бямба 10:00–14:00),
 # which the confirmed 08:00–17:00 replaces; weekend hours were not confirmed, so the reply says only that.
 _WEEKEND_HOURS = re.compile(
@@ -1370,7 +1370,7 @@ class ReceptionAnswerPath:
             # 11/23 (check set Q36): a class code alone, without «анги» («КУ-4 мягмар гарагт хэдэн цагаас хичээлтэй вэ?»).
             ('class_day', r'([А-ЯӨҮЁ]{2,3}-\d) (?:(даваа|мягмар|лхагва|пүрэв|баасан|бямба|ням) гарагт|'
                           r'(өнөөдөр|маргааш)) хэдэн цагт хичээлтэй вэ'),
-            ('term_dates', r'(?:энэ )?(?:улирал|улирлын хичээл|хичээлийн улирал) хэзээ (дуус\w*|эхл\w*|эхэл\w*)(?: (?:вэ|бэ))?'),
+            ('term_dates', r'(?:(?:энэ|сургуулийн) )?(?:улирал|улирлын хичээл|хичээлийн улирал) хэзээ (дуус\w*|эхл\w*|эхэл\w*)(?: (?:вэ|бэ))?'),
             # Round 16: «Хичээл хэзээ эхэлсэн бэ?» showed a unit's founding in 2014. Only the past: «Хичээл
             # хэзээ дуусах вэ?» may ask about today's lessons.
             ('term_dates', r'(?:энэ )?(?:хичээлийн (?:шинэ )?жил|хичээл) хэзээ (эхэлсэн)(?: (?:вэ|бэ))?'),
@@ -1466,7 +1466,7 @@ class ReceptionAnswerPath:
             ('class_week', r'(.{1,120}?) анги(?:йн)? (?:хичээлийн )?хуваарь(?: (?:юу|ямар) (?:вэ|бэ)| (?:харуулна уу|харуулаач|'
                            r'хэлнэ үү|хэлээч))?'),
             # Round 12: «Маргааш амралтын өдөр үү?», «Өнөөдөр хичээлтэй юу?» — the school calendar.
-            ('calendar_day', r'(өнөөдөр|маргааш) (?:амралтын өдөр|амралт|хичээлтэй|хичээл орох|хичээл орно|хичээл байх)(?: (?:үү|уу|юу))?'),
+            ('calendar_day', r'(өнөөдөр|маргааш|(?:ирэх|дараа(?:гийн)?) долоо хоногт?) (?:амралтын өдөр|амралт|хичээлтэй|хичээл орох|хичээл орно|хичээл байх)(?: (?:үү|уу|юу))?'),
             # Round 22: «Ням гарагт хичээл ордог уу?» showed the office hours and a contest report; the timetable's
             # lessons on that weekday.
             ('weekday_lessons', r'(даваа|мягмар|лхагва|пүрэв|баасан|бямба|ням)(?: гар[аи]гт|д) (?:хичээл (?:ордог|байдаг|орох|орно|'
@@ -2118,6 +2118,10 @@ class ReceptionAnswerPath:
         """«өнөөдөр»/«маргааш» -> (that date or None, the calendar reason or None)."""
         if not isinstance(now, datetime):
             return None, 'reception_date_required'
+        if 'долоо хоног' in _key(word):
+            # 12/21 (rag-crumbs): «Ирэх долоо хоногт хичээл орох уу?» is the next week's Monday.
+            day = now.date() + timedelta(days=7 - now.date().weekday())
+            return day, self._calendar_reason(now, day)
         day = now.date() + timedelta(days=1 if _key(word) == 'маргааш' else 0)
         return day, self._calendar_reason(now, day)
 

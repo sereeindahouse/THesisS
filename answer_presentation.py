@@ -200,6 +200,51 @@ def _drop_labels(text):
     return '\n'.join(out)
 
 
+_LABEL_PUNCT = re.compile(r'[.!?…:;,]')
+
+
+def _label_line(line):
+    """A page's heading or card number: up to four words, no sentence punctuation («Дүрэм журам», «01»)."""
+    bare = line.strip()
+    return bool(bare) and len(bare.split()) <= 4 and not _LABEL_PUNCT.search(bare)
+
+
+def _says_sentence(line):
+    return len(re.findall(r'[^\W\d_]{2,}', line)) >= 5 or bool(re.search(r'[.!?…]\s*$', line.strip()))
+
+
+def drop_crumbs(text, query=''):
+    """12/21 (rag-crumbs): the headings and card numbers a quoted passage opens with («Үндсэн ойлголтууд / Мониторинг ба
+    Үнэлгээ / …», «Дүрэм журам / 01 / …») or ends with («… / Бэлтгэл хөтөлбөр / Гашшүкү хөтөлбөр»). Only when a
+    sentence of the source stays; the sentences themselves are never touched."""
+    if not isinstance(text, str) or '\n' not in text:
+        return text
+    body, tail = _split_tail(text)
+    lines = body.split('\n')
+    start, end = 0, len(lines)
+    asked = _stems(query) if isinstance(query, str) and query else set()
+
+    def asked_label(line):
+        # «Шалгалтаас чөлөөлөгдөх» for «Элсэлтийн шалгалтаас чөлөөлөгдөх бол …»: a heading of the question's own words stays.
+        return len(asked & _stems(line)) >= 2
+    while start < end and (not lines[start].strip() or (_label_line(lines[start]) and not asked_label(lines[start]))):
+        start += 1
+    trimmed = end
+    while trimmed > start and (not lines[trimmed - 1].strip() or _label_line(lines[trimmed - 1])):
+        trimmed -= 1
+    # Trailing labels go only after a closed sentence; the items of a list («…:» then names) stay.
+    # A number among them («… / 360 / хүний суудал») is a value, not a menu label: nothing goes then.
+    if (trimmed > start and re.search(r'[.!?…]["»”)]?\s*$', lines[trimmed - 1])
+            and not any(re.search(r'\d', line) for line in lines[trimmed:end])):
+        end = trimmed
+    kept = [line for line in lines[start:end]]
+    # Labels go only before a sentence («Дүрэм журам / 01 / Гишүүн бүр …»); a card's label before its value
+    # («Бүртгэл хаагдах / 8/13 16:00 цаг») belongs to it and stays.
+    if start == 0 and end == len(lines) or not kept or (start and not _says_sentence(kept[0])):
+        return text
+    return '\n'.join(kept).strip() + tail
+
+
 def clean_text(text, *, keep_website_hours=True):
     """Website menu/form fragments, citation markers and shouting out; the source's words stay."""
     if not isinstance(text, str) or not text.strip():
@@ -236,6 +281,8 @@ _FIELDS = (
     # Mongolian numbers start 7, 8 or 9; «2026-2027» (a school year) must not count as a phone (code review).
     (re.compile(r'утас|утасны\s+дугаар', re.I), re.compile(r'^Утас:|\+976|(?<!\d)[789]\d{3}[- ]?\d{4}(?!\d)')),
     (re.compile(r'(?<!\w)хаяг(?!\w)|хаана\s+байрла', re.I), re.compile(r'^Хаяг:')),
+    # 12/21 (rag-crumbs): «Сургуульд wifi байдаг уу?» was the whole environment list with the line in its third bullet.
+    (re.compile(r'wi-?fi|вай-?фай|утасгүй\s+интернэт', re.I), re.compile(r'утасгүй\s+интернэт|wi-?fi', re.I)),
 )
 # Stems, so the genitive «захирлын», «даргын» counts too (code review 11/23); items are matched on the first
 # four letters of the asked stem («захи», «дарг», «эрхл», «мене»).
@@ -715,6 +762,8 @@ def present(result, *, confirmed_school_hours=False):
         shown = clean_text(answer, keep_website_hours=not confirmed_school_hours)
         if result.get('answer_kind') in {'rag_generated', 'official_website_extract'}:
             shown = focus(result.get('query'), shown)
+        if result.get('answer_kind') == 'rag_generated':
+            shown = drop_crumbs(shown, result.get('query'))
         shown = direct_first(result.get('query'), shown)
         if result.get('answer_kind') == 'official_website_snapshot':
             # A stored answer under another wording of its question: no stray «Тийм.», the asked name first.
