@@ -1278,7 +1278,9 @@ class QuestionPlanner:
                         or re.search(r'(?<!\w)(?:түүнтэй|тэд(?:эн)?тэй|(?:тэр|нөгөө|нөгөөх|наа|нав)\s+(?:хүн|багш)(?:тэй|тай))(?!\w)\s+(?:\S+\s+){0,4}?(?:уулз|холбогд)', lowered))
                 or GREETING.fullmatch(lowered.strip(' ?!.'))
                 # 12/21 (followup-8): «Маргааш хичээл хэдэн цагт эхлэх вэ?» asks about the school's day, not the thing before it
-                or re.search(r'(?<!\w)хичээл\s+(?:хэдэн\s+цагт|хэдээс)\s+(?:эхлэх|эхэлнэ|эхэлдэг)', lowered)
+                # — unless the previous question named a class: then it asks when that class's lessons begin (12/21 review).
+                or (re.search(r'(?<!\w)хичээл\s+(?:хэдэн\s+цагт|хэдээс)\s+(?:эхлэх|эхэлнэ|эхэлдэг)', lowered)
+                    and not GROUP.search(self._class_code(previous.strip())[0]))
                 or GROUP.search(self._class_code(text)[0]) or self._named(text) is not None
                 # a day or an hour said with «түүнтэй» («нөгөө хүнтэй маргааш 10 цагт …») is no topic of its own
                 or (not them and any(keyword in lowered for keyword in self.topic_keywords if keyword not in FOLLOWUP_ATTRIBUTES)
@@ -1418,6 +1420,13 @@ class QuestionPlanner:
             # Distributed parallel parts already carry the subject; others may inherit it.
             distributed = self._distribute(originals)
             routed = distributed if distributed != originals else self._inherit(originals, seed)
+            # 12/21 review: «элсэхэд ямар бичиг баримт бүрдүүлэх вэ хэзээ бүртгэл эхлэх вэ» — a later part about
+            # «бүртгэл» with no subject of its own is the admission's registration the earlier part named, not a news
+            # item about another registration.
+            for index in range(1, len(routed)):
+                if (any(re.search(r'(?<!\w)элс', earlier, re.I) for earlier in originals[:index])
+                        and not re.search(r'(?<!\w)элс', routed[index], re.I)):
+                    routed[index] = re.sub(r'(?<!\w)(бүртгэл)(?!\w)', r'элсэлтийн \1', routed[index], count=1, flags=re.I)
         elif seed:
             routed = self._inherit(originals, seed)
         parts = []

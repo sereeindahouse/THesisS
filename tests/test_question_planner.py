@@ -820,5 +820,21 @@ class RoomsAndNamesWordingTests(unittest.TestCase):
         self.assertEqual(self.parts('IT лаборатори хаана байдаг вэ?'), ['Компьютерын лаборатори хаана байдаг вэ?'])
 
 
+class ReviewRegressionTests(unittest.TestCase):
+    """12/21 review of the hunt fixes: two answers the fixes had made worse in the user-style chats."""
+
+    def test_lesson_start_after_a_class_keeps_the_class(self):
+        plan = planner().plan('маргааш хичээл хэдэн цагт эхлэх вэ', previous='БИ-4 ангийн багшийн имэйл?')
+        self.assertEqual(plan['parts'][0]['query'], 'БИ-4 анги маргааш хичээл хэдэн цагт эхлэх вэ')
+        plan = planner().plan('Маргааш хичээл хэдэн цагт эхлэх вэ?', previous='Хичээлийн хуваарь хаанаас харах вэ?')
+        self.assertEqual(plan['parts'][0]['query'], 'Маргааш хичээл хэдэн цагт эхлэх вэ?')
+
+    def test_a_later_registration_part_is_the_admission_named_before(self):
+        parts = [part['query'] for part in planner().plan('элсэхэд ямар бичиг баримт бүрдүүлэх вэ хэзээ бүртгэл эхлэх вэ')['parts']]
+        self.assertIn('элс', parts[-1].casefold())
+        parts = [part['query'] for part in planner().plan('Клубын бүртгэл хэзээ эхлэх вэ? Элсэлт хэзээ вэ?')['parts']]
+        self.assertEqual(parts[0], 'Клубын бүртгэл хэзээ эхлэх вэ?')
+
+
 if __name__ == '__main__':
     unittest.main()
