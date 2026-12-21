@@ -397,7 +397,23 @@ EXISTS_ASK = re.compile(r'(?:сургуульд\s+|энд\s+)?(.+?)\s+(?:бай�
 # «гадаад харилцааны алба хаана байдаг вэ»: the office the table names «Гадаад харилцаа, карьер хөгжлийн төв».
 FOREIGN_OFFICE = re.compile(r'гадаад\s+харилцаа(?:ны)?(?:\s+(?:алба|төв|хэлтэс))?\s+хаана(?:\s+(?:байдаг|байна|байрладаг))?'
                             r'(?:\s+(?:вэ|бэ))?')
-BARE_ROOM = re.compile(r'([a-zа-яөүё]?\d{3,4}[a-zа-яөүё]?)\s+(?:өрөө\s+)?(?:хаана|хэддүгээр\s+давхарт)(?:\s+(?:байдаг|байна|вэ|бэ))*')
+BARE_ROOM = re.compile(r'([a-zа-яөүё]?\d{1,4}[a-zа-яөүё]?)\s+(?:өрөө\s+)?(?:хаана|хэддүгээр\s+давхарт)(?:\s+(?:байдаг|байна|вэ|бэ))*')
+
+# 12/21 (board names-1..4, 11): a room code said without the word «өрөө» — «лабтор 613 хаана байдаг вэ», «613 лаб юу вэ», «103А юу
+# байдаг вэ?», «В6 хаана байдаг вэ», «Багш нарын өрөө 604 хэнийх вэ» — asks what the table's room card says. The code must be a
+# recorded room, so a number in another question («2 сар хэд вэ») is never read as a room.
+_ROOM_WORD = r'(?:лаб\w*|кабинет\w*|өрөө\w*|тоот\w*|анги\w*)'
+ROOM_CODE_ASK = re.compile(
+    r'(?:(?:багш\s+нарын|багшийн)\s+)?(?:' + _ROOM_WORD + r'\s+)?(?P<code>[a-zа-яөүё]?\d{1,4}[a-zа-яөүё]?)(?:\s+' + _ROOM_WORD + r')?\s+'
+    r'(?:(?P<where>(?:хаана|хэддүгээр\s+давхарт)(?:\s+(?:байдаг|байна|вэ|бэ))*)'
+    r'|(?P<what>(?:юу|ямар\s+өрөө)(?:\s+(?:байдаг|байна))?(?:\s+(?:вэ|бэ))?|гэж\s+юу(?:\s+(?:вэ|бэ))?)'
+    r'|(?P<who>хэнийх(?:\s+(?:вэ|бэ))?|хэний\s+өрөө(?:\s+(?:вэ|бэ))?|хэн\s+(?:суудаг|байдаг|ажилладаг)(?:\s+(?:вэ|бэ))?))')
+# «Сургалтын албаны хаяг?»: an office's address is where it is.
+OFFICE_ADDRESS = re.compile(r'(.+?)\s+хаяг(?:ийг|ийн)?(?:\s+нь)?(?:\s+(?:хэд|юу|хаана))?(?:\s+(?:вэ|бэ))?')
+# «Ресепшн дээр хэн байдаг вэ»: who holds the post.
+POST_AT = re.compile(r'(.{2,40}?)\s+дээр\s+хэн\s+(?:байдаг|суудаг|ажилладаг|байна|байгаа)(?:\s+(?:вэ|бэ))?')
+# «IT лаборатори»: the computer lab.
+IT_PLACE = re.compile(r'(?<![\w-])(?:it|ит|ай\s*ти)\s+(?=(?:лаб\w*|кабинет\w*|өрөө\w*)(?!\w))', re.I)
 
 # Typing without vowels («сургалтын тлбр хэд вэ», «элслт хзэ вэ»): a word of consonants alone is read as the one known
 # word with the same consonants. The first letter stays (a word may begin with a vowel: «элслт»); «й», «ь», «ъ» count as
@@ -420,8 +436,17 @@ def skeleton(word):
 class QuestionPlanner:
     def __init__(self, *, enabled=False, split_compound=False, class_groups=False, staff_names=False,
                  groups=None, given_names=None, topic_keywords=(), offices=(), staff=(), class_names=(), rooms=(),
-                 posts=None, roles=None):
+                 posts=None, roles=None, phrases=(), compound_names=()):
         self.enabled = enabled is True
+        # 12/21: two-word phrases of the tables («сэтгэл зүйч»), a visitor may write joined («сэтгэлзүйч»); a given name of two
+        # parts joined by a hyphen («Номин-Эрдэнэ»), written apart («номин эрдэнэ»).
+        self.joined = {}
+        for phrase in phrases:
+            words = re.findall(r'[а-яөүё]+', str(phrase).casefold())
+            for first, second in zip(words, words[1:]):
+                if len(first) >= 3 and len(second) >= 3 and len(first + second) >= 8:
+                    self.joined.setdefault(first + second, first + ' ' + second)
+        self.compound_names = {re.sub(r'-', ' ', str(name)).casefold(): str(name) for name in compound_names}
         # 12/08: «Захирал хэн бэ?» then «Туслах нь хэн бэ?» — each person's recorded post («б.сэлмаа» -> post), and the
         # assistant posts that are not teaching posts («Захирлын туслах»).
         self.roles = {re.sub(r'\s+', '', str(name).casefold()): str(role) for name, role in dict(roles or {}).items() if role}
@@ -463,6 +488,7 @@ class QuestionPlanner:
             return cls()
         tables = getattr(reception, 'tables', None) if getattr(reception, 'enabled', False) else None
         groups, names, offices, staff, class_names, rooms, roles = {}, {}, [], [], [], [], {}
+        phrases, compound = [], set()
         if tables is not None:
             seen = {}
             for group in tables.classes:
@@ -483,6 +509,13 @@ class QuestionPlanner:
             roles = {person.name: person.role for person in tables.staff if person.name and person.role}
             class_names = [group.group for group in tables.classes]
             rooms = [room.name for room in tables.rooms]
+            phrases = ([part for room in tables.rooms for part in re.split(r'[/,]', room.purpose or '')]
+                       + [room.department for room in tables.rooms] + [person.department for person in tables.staff]
+                       + [person.role for person in tables.staff] + offices)
+            for person in tables.staff:
+                hyphen = re.fullmatch(r'\s*[А-ЯӨҮЁ]\.\s*([А-ЯӨҮЁ][а-яөүё]+-[А-ЯӨҮЁ][а-яөүё]+)\s*', person.name or '')
+                if hyphen:
+                    compound.add(hyphen[1])
         keywords = []
         try:
             domains = json.loads((root / 'config/knowledge-domains.json').read_text(encoding='utf-8'))['domains']
@@ -492,7 +525,8 @@ class QuestionPlanner:
         return cls(enabled=True, split_compound=config.get('split_compound'), class_groups=config.get('class_groups'),
                    staff_names=config.get('staff_names'), groups=groups, given_names=names, topic_keywords=keywords,
                    offices=offices, staff=staff, class_names=class_names, rooms=rooms,
-                   posts=getattr(reception, 'post_question', None) if tables is not None else None, roles=roles)
+                   posts=getattr(reception, 'post_question', None) if tables is not None else None, roles=roles,
+                   phrases=phrases, compound_names=sorted(compound))
 
     # -- rules ---------------------------------------------------------------
     @staticmethod
@@ -877,6 +911,25 @@ class QuestionPlanner:
         changed = re.sub(r'(?<![\w.-])[а-яөүёА-ЯӨҮЁ]+(?![\w.-])', restore, text)
         return (changed, dict(rule='vowelless_typing', text=text, value=changed)) if changed != text else (text, None)
 
+    def _wording_forms(self, text):
+        """12/21 (board names-10, names-12, readable-11): «Сэтгэлзүйчийн» is «Сэтгэл зүйчийн», «номин эрдэнэ» is the
+        hyphenated «Номин-Эрдэнэ» of the staff table, «IT лаборатори» is the computer lab; only for words the tables hold."""
+        changed = text
+        if self.joined:
+            def apart(match):
+                word = match.group(0)
+                low = word.casefold()
+                for joined, spaced in self.joined.items():
+                    if low.startswith(joined) and len(low) - len(joined) <= 4 and low not in self.known_words:
+                        cut = spaced.index(' ')
+                        return word[:cut] + ' ' + word[cut:]
+                return word
+            changed = re.sub(r'(?<![\w-])[А-ЯӨҮЁа-яөүё]{8,}(?![\w-])', apart, changed)
+        for spaced, name in self.compound_names.items():
+            changed = re.sub(r'(?<![\w-])' + r'\s+'.join(map(re.escape, spaced.split())) + r'(?![\w-])', name, changed, flags=re.I)
+        changed = IT_PLACE.sub('Компьютерын ', changed)
+        return (changed, dict(rule='table_wording', text=text, value=changed)) if changed != text else (text, None)
+
     @staticmethod
     def _department_head(text):
         """«цахилгааны тэнхимийн эрхлэгч» -> «Цахилгаан электроникийн инженерийн тэнхимийн эрхлэгч»."""
@@ -912,6 +965,28 @@ class QuestionPlanner:
         room = BARE_ROOM.fullmatch(plain)
         if room and room.group(1) in self.rooms:
             return self.rooms[room.group(1)] + ' тоот хаана вэ?'
+        asked_room = ROOM_CODE_ASK.fullmatch(plain)
+        if asked_room and asked_room['code'] in self.rooms:
+            code = self.rooms[asked_room['code']]
+            if asked_room['what']:
+                # «613 лаб юу вэ» asks what is in the room; the wording the tables already read is left as it is.
+                if re.fullmatch(r'[^\s]+\s+өрөөнд\s+юу\s+байдаг\s+вэ', plain) is None:
+                    return code + ' өрөөнд юу байдаг вэ?'
+            else:
+                return code + ' тоот хаана вэ?'     # the room's card: where, what it is, who sits there
+        bare = next((name for name in self.offices if name.casefold() == plain), None)
+        if bare:
+            return bare + ' хаана байдаг вэ?'
+        address = OFFICE_ADDRESS.fullmatch(plain)
+        if address:
+            stems = [_office_stem(word) for word in re.findall(r'[а-яөүё]{3,}', address[1])]
+            office = next((name for name in self.offices
+                           if stems and stems == [_office_stem(word) for word in re.findall(r'[а-яөүё]{3,}', name.casefold())]), None)
+            if office:
+                return office + ' хаана байдаг вэ?'
+        at_post = POST_AT.fullmatch(plain)
+        if at_post and at_post[1] in {role.casefold() for role in self.roles.values()}:
+            return at_post[1][:1].upper() + at_post[1][1:] + ' хэн бэ?'
         if FOREIGN_OFFICE.fullmatch(plain):
             office = next((name for name in self.offices if 'гадаад харилцаа' in name.casefold()), None)
             if office:
@@ -1355,7 +1430,7 @@ class QuestionPlanner:
             if self.enabled:
                 # 11/26: typing without vowels, a department head by its short name, then an everyday wording of
                 # the whole sentence («энэ яадаг сургууль вэ», «төлбөр», «604 хаана байдаг вэ»).
-                for rule in (self._unvowelled, self._department_head):
+                for rule in (self._unvowelled, self._wording_forms, self._department_head):
                     text, rewrite = rule(text)
                     rewrites += [rewrite] if rewrite else []
                 # Also the part's own words when the subject it inherited is the school itself («сургуульд энд

@@ -782,5 +782,43 @@ class TimetableWordingTests(unittest.TestCase):
         # No hour: the day's lessons as before.
         self.assertEqual(self.parts('КУ-2 анги мягмар гарагт хичээлтэй юу?'), ['КУ-2 анги мягмар гарагт хэдэн цагт хичээлтэй вэ?'])
 
+class RoomsAndNamesWordingTests(unittest.TestCase):
+    """12/21 (board followup-1, followup-10, names-1..6, 10..12, readable-11): room codes, bare office names, posts, joined words."""
+
+    def planner(self):
+        return QuestionPlanner(enabled=True, split_compound=True, class_groups=True, staff_names=True,
+                               offices=['Сургалтын алба', 'Номын сан', 'Сэтгэл зүйч'], topic_keywords=['төлбөр', 'имэйл', 'өрөө'],
+                               staff=['Н.Соронзонболд', 'А.Номин-Эрдэнэ'], rooms=['613', '103А', 'В6', '604'],
+                               roles={'Ч.Дагвадулам': 'Ресепшн'}, phrases=['Сэтгэл зүйч', 'Компьютерын лаборатори'],
+                               compound_names=['Номин-Эрдэнэ'])
+
+    def parts(self, text, previous=None):
+        return [part['query'] for part in self.planner().plan(text, previous=previous)['parts']]
+
+    def test_a_room_code_without_the_word_room_asks_the_room(self):
+        self.assertEqual(self.parts('лабтор 613 хаана байдаг вэ'), ['613 тоот хаана вэ?'])
+        self.assertEqual(self.parts('В6 хаана байдаг вэ'), ['В6 тоот хаана вэ?'])
+        self.assertEqual(self.parts('613 лаб юу вэ'), ['613 өрөөнд юу байдаг вэ?'])
+        self.assertEqual(self.parts('103А юу байдаг вэ?'), ['103А өрөөнд юу байдаг вэ?'])
+        self.assertEqual(self.parts('Багш нарын өрөө 604 хэнийх вэ'), ['604 тоот хаана вэ?'])
+
+    def test_a_number_that_is_no_room_stays(self):
+        self.assertEqual(self.parts('777 юу вэ'), ['777 юу вэ'])
+
+    def test_a_bare_office_name_or_its_address_asks_where_it_is(self):
+        self.assertEqual(self.parts('Сургалтын алба'), ['Сургалтын алба хаана байдаг вэ?'])
+        self.assertEqual(self.parts('Сургалтын албаны хаяг?'), ['Сургалтын алба хаана байдаг вэ?'])
+        self.assertEqual(self.parts('Сургалтын албаны хаяг?', previous='Номын сангийн утас хэд вэ?'),
+                         ['Сургалтын алба хаана байдаг вэ?'])
+
+    def test_who_is_at_a_post_asks_who_holds_it(self):
+        self.assertEqual(self.parts('Ресепшн дээр хэн байдаг вэ'), ['Ресепшн хэн бэ?'])
+
+    def test_a_joined_post_a_hyphenated_name_and_it_lab(self):
+        self.assertEqual(self.parts('Сэтгэлзүйчийн өрөө хаана вэ'), ['Сэтгэл зүйч хаана вэ'])
+        self.assertEqual(self.parts('номин эрдэнэ багш хаана байдаг вэ')[0].split()[0], 'Номин-Эрдэнэ')
+        self.assertEqual(self.parts('IT лаборатори хаана байдаг вэ?'), ['Компьютерын лаборатори хаана байдаг вэ?'])
+
+
 if __name__ == '__main__':
     unittest.main()

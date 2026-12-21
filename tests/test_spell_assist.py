@@ -43,5 +43,13 @@ class SpellAssistTests(unittest.TestCase):
         self.assertIsNone(fix_names('багш хаанаас ирсэн', names, general))
 
 
+    def test_a_word_listed_as_right_is_kept(self):
+        # 12/21: the tables' department words are replaced one or two letters away, the staff names stay as they are.
+        terms = {'компьютерын', 'тэнхимийн', 'ухааны', 'соронзонболд'}
+        self.assertEqual(fix_names('Компютерын ухааны тенхимийн эрхлэгч хэн бэ', terms),
+                         'компьютерын ухааны тэнхимийн эрхлэгч хэн бэ')
+        self.assertIsNone(fix_names('соронзонболт багш хэн бэ', terms, keep={'соронзонболт'}))
+
+
 if __name__ == '__main__':
     unittest.main()

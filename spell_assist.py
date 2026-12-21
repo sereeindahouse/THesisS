@@ -120,12 +120,13 @@ _STAFF_CUE = re.compile(r'багш|захир|эрхлэгч|менежер|ах
                         re.IGNORECASE)
 
 
-def fix_names(query, names, general=None):
+def fix_names(query, names, general=None, keep=()):
     """A slipped staff name («соронзонбод», «батчулун») replaced by the staff name one or two letters away.
 
     Only when the question speaks of a post or person («багш», «захирал»), the word is not an ordinary word of
     the school's texts, and exactly one staff name is nearest. The caller keeps the result only when a table
-    answers it, and the page shows «Ингэж ойлголоо: …».
+    answers it, and the page shows «Ингэж ойлголоо: …». ``keep``: words that are right as they are (the staff names, when
+    ``names`` holds the tables' other words).
     """
     if not _STAFF_CUE.search(query):
         return None
@@ -136,7 +137,7 @@ def fix_names(query, names, general=None):
     changed, parts, first = False, [], True
     for piece in re.split(r'(\s+)', query):
         token = piece.casefold().strip('.,?!:;«»"()')
-        if (len(token) >= MIN_LENGTH and _WORD.fullmatch(token) and token not in words
+        if (len(token) >= MIN_LENGTH and _WORD.fullmatch(token) and token not in words and token not in keep
                 and not _STAFF_CUE.match(token)
                 and not (general is not None and _is_plain_word(general, token))):
             fix = assist.nearest(token)

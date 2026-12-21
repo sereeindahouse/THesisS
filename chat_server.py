@@ -634,11 +634,22 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                     # own texts (spell_assist.py, no model); kept only when a stored answer or a table answers it.
                     general = for_root(root)
                     fixed = asked
+                    by_terms = False
                     tables_ = getattr(getattr(rag, 'reception', None), 'tables', None)
                     if tables_ is not None:
                         # A staff name written with a slip: the name of the school's staff one or two letters away.
                         names = {part for person in tables_.staff for part in re.split(r'[.\s]+', person.name) if part}
                         fixed = fix_names(fixed, names, general) or fixed
+                        # 12/21 (board names-6): a slipped department, post or room word («Компютерын … тенхимийн эрхлэгч»):
+                        # the table's own word one or two letters away.
+                        terms = {word.casefold() for text in ([room.purpose for room in tables_.rooms]
+                                                              + [room.department for room in tables_.rooms]
+                                                              + [person.department for person in tables_.staff]
+                                                              + [person.role for person in tables_.staff])
+                                 for word in re.findall(r'[А-ЯӨҮЁа-яөүё]+', text or '')}
+                        before_terms = fixed
+                        fixed = fix_names(fixed, terms, general, keep={name.casefold() for name in names}) or fixed
+                        by_terms = fixed != before_terms
                     if not has_staff_cue(asked):
                         fixed = general.correct(fixed) or fixed
                     if fixed != asked:
@@ -648,8 +659,11 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                         again = answer_one(again_plan['parts'][0]['query']
                                            if again_plan is not None and again_plan['changed'] and not again_plan['compound']
                                            else fixed)
+                        # A department head asked with slipped department words is answered as the correct spelling is (the
+                        # website's grounded reading), but only when the slip was in the tables' own words (12/21, names-6).
                         if again.get('answer') and (again.get('reason_code') in ('official_website_stored_answer',
                                                                                  'source_bound_teacher_profile')
+                                                    or (by_terms and again.get('reason_code') == 'source_grounded_generation')
                                                     or str(again.get('reason_code') or '').startswith('reception_')):
                             again['query'] = asked
                             again['read_as'] = fixed

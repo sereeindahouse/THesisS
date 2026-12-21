@@ -152,5 +152,12 @@ class OutOfScopeTests(unittest.TestCase):
         self.assertEqual(attach_referral(dict(result), load_referral(ROOT)), result)
 
 
+    def test_the_school_handbook_is_a_training_office_matter(self):
+        # 12/21 (board meaning-20): a student matter goes to the training office, not only the general contact.
+        result = attach_referral({'answer': None, 'message': 'Олдсонгүй.', 'query': 'Сургуулийн гарын авлага хаанаас авах вэ?'},
+                                 load_referral(ROOT), locate=lambda name: '4-р давхар, 406 тоот')
+        self.assertEqual(result['referral']['office'], 'Сургалтын алба (4-р давхар, 406 тоот)')
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -61,5 +61,12 @@ class LatinQueryTests(unittest.TestCase):
         self.assertIn('qpay-ээр', to_cyrillic('qpay-aar tulbur tuluh bolomj bgaa yu', Counter()).casefold())
 
 
+    def test_email_and_the_doctors_room_in_latin_letters(self):
+        # 12/21 (board names-7, names-8, names-9)
+        self.assertEqual(to_cyrillic('anujin bagshiin email'), 'анужин багшийн имэйл')
+        self.assertEqual(to_cyrillic('emiin uruu haana baidag'), 'эмчийн өрөө хаана байдаг')
+        self.assertIsNone(to_cyrillic('send email please'))
+
+
 if __name__ == '__main__':
     unittest.main()

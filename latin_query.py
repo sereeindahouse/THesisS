@@ -27,12 +27,14 @@ SHORT = {
 }
 # 12/20 (papers: runtime/eval/latin-r1220-plan.md R2): clippings seen in a 120-question Latin bank, one reading each.
 SHORT.update({
-    'ajildag': 'ажилладаг', 'ajilladag': 'ажилладаг', 'uruund': 'өрөөнд', 'oroond': 'өрөөнд',
+    'emchiin': 'эмчийн', 'ajildag': 'ажилладаг', 'ajilladag': 'ажилладаг', 'uruund': 'өрөөнд', 'oroond': 'өрөөнд',
     'oyutan': 'оюутан', 'oyutnii': 'оюутны', 'uyutnii': 'оюутны', 'surguuld': 'сургуульд',
     'tolboroo': 'төлбөрөө', 'tulburuu': 'төлбөрөө', 'ymar': 'ямар', 'hrhn': 'хэрхэн', 'hrgtei': 'хэрэгтэй',
     'bdg': 'байдаг', 'bolh': 'болох', 'tuunii': 'түүний', 'imeil': 'имэйл', 'emeil': 'имэйл', 'hayag': 'хаяг',
     'bagshiin': 'багшийн',
 })
+# 12/21 (board names-9): «emiin uruu» (the doctor's room) — «эмийн» (of a medicine) is no room.
+DOCTOR_ROOM = re.compile(r'(?<![a-z])emiin(?=\s+(?:uruu|oroo|uruund|oroond)(?![a-z]))', re.I)
 # 11/30, the user: «kompyuteriin uhaanii tenhimiin erhlegch hen be» was read «компютэрийн ухааний …»: chat spelling
 # writes the soft sign before я, ю, е as nothing («pyu» = «пью») and «-ын» like «-ийн» («ii»), so those readings
 # must be among the candidates for the school's own words to pick «компьютерын», «ухааны».
@@ -112,6 +114,8 @@ def to_cyrillic(text, vocabulary=None):
     def word(match):
         latin = match.group(0)
         lower = latin.casefold()
+        if lower == 'email':
+            return 'имэйл'      # 12/21 (board names-7, names-8): «anujin bagshiin email»
         if lower in KEEP:
             return latin
         if lower in SHORT:
@@ -126,7 +130,7 @@ def to_cyrillic(text, vocabulary=None):
         if known:
             return max(known, key=lambda spelling: counts[spelling])
         return _stem_of(spellings, counts) or _nearest(spellings, counts) or spellings[0]
-    return _plain_wording(re.sub(r'[A-Za-z]+', word, text))
+    return _plain_wording(re.sub(r'[A-Za-z]+', word, DOCTOR_ROOM.sub('emchiin', text)))
 
 
 def _plain_wording(text):
