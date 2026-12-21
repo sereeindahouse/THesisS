@@ -34,7 +34,7 @@ from pathlib import Path
 import re
 
 from reception_tables import (MEET_OR_FREE, TIME_LEAD, NUMBER_UNITS, PERSON_NAME, teacher_asked_now, teacher_time_parts, last_vowel, normalize_wording, spoken_form, strip_context_clause,
-                              strip_fillers)
+                              strip_fillers, clock_minute, _TT_HOUR)
 
 CONFIG_PATH = 'config/question-planner.json'
 MAX_PARTS = 4
@@ -754,6 +754,16 @@ class QuestionPlanner:
         if (not group or not (day or today) or re.search(r'багш', text, re.I)
                 or not re.search(r'хичээл|цаг' + ('|хаана|хуваарь' if today else ''), text, re.I)):
             return text, None
+        # 12/21 (time-8): an hour («10 цагт», «13:20») or a period («3-р цагт») with the day asks that one lesson.
+        said_day = (today.group(1).casefold() if today else day.group(1).casefold() + ' гарагт')
+        period = re.search(r'(?<![\d:])(\d{1,2})\s*-?\s*р\s+цаг', text, re.I)
+        hour = next(iter(_TT_HOUR.finditer(text)), None)
+        if said_day != 'одоо' and (period or hour):
+            minute = None if period else clock_minute(text, hour)
+            if period or minute is not None:
+                at = (period.group(1) + '-р цагт') if period else '%02d:%02d цагт' % divmod(minute, 60)
+                canonical = group + ' анги ' + said_day + ' ' + at + ' хичээлтэй юу?'
+                return canonical, dict(rule='closed_wording', text=text, value=canonical)
         if today and today.group(1).casefold() == 'одоо':
             # «КУ-2 анги одоо хаана байна вэ?»: the lesson in progress and the next one (code review 11/25).
             if not re.search(r'хичээл|хаана', text, re.I):
@@ -913,6 +923,15 @@ class QuestionPlanner:
                 return office + ' хаана байдаг вэ?'
         return None
 
+    def _name_after_post(self, text):
+        """«Англи хэлний багш А.Даваа одоо хичээлтэй юу?» -> «А.Даваа багш одоо хичээлтэй юу?» (12/21, time-1): the name written
+        after its post is the same teacher, when the name is a recorded one."""
+        match = re.match(r'\s*(?:[А-ЯӨҮЁа-яөүё-]+\s+){0,3}?багш\s+([А-ЯӨҮЁ])\.\s*([А-ЯӨҮЁ][а-яөүё-]{2,})(?=\s)(.*)$', text, re.S)
+        if not match or (match.group(1) + '.' + match.group(2)).casefold() not in self.staff:
+            return text, None
+        canonical = match.group(1) + '.' + match.group(2) + ' багш' + match.group(3)
+        return canonical, dict(rule='staff_name', text=text, value=canonical)
+
     def _post_subject(self, text):
         """«захирал маргааш 10 цагт завтай юу» -> «Т.Оюунжаргал багш маргааш 10 цагт завтай юу» (2026-11-26 (7)): a post
         one person holds, asked about a day, an hour, now or being in, is that person asked by name. A post several
@@ -1000,8 +1019,16 @@ class QuestionPlanner:
             canonical = full + ' багш гэж хэн бэ?'
         elif OWN_CLASS_ASK.search(after):
             canonical = full + ' багш гэж хэн бэ?'       # the card names the class the teacher is in charge of
+        elif LESSON_TIME_ASK.search(rest) and day and not re.search(r'\d{1,2}:\d{2}', rest):
+            # 12/21: «А.Даваа багш маргааш хэдэн цагт хичээл орох вэ?» is that day's timetable, like «маргааш хичээлтэй юу».
+            canonical = self._day_wording(full, day)
         elif LESSON_TIME_ASK.search(rest) and not day and not other_time_but_clock(rest):
             canonical = full + ' багш өнөөдөр хичээлтэй юу?'
+        elif LESSON_ROOM_ASK.search(rest) and day and not re.search(r'\d{1,2}:\d{2}', rest):
+            # 12/21: «… багш баасан гарагт хаана хичээлтэй вэ?» asks WHERE: the day's lessons with class and room.
+            word = day.group(1).casefold()
+            canonical = (full + ' багш ' + (word if word in ('өнөөдөр', 'маргааш') else word + ' гарагт')
+                         + ' хаана хичээл заах вэ?')
         elif LESSON_ROOM_ASK.search(rest) and not day:
             canonical = full + ' багш өнөөдөр хаана хичээл заах вэ?'
         elif ((MEET_ASK.search(rest) or IN_ASK.fullmatch(others.rstrip('?？.! '))) and not day and not PHONE.search(text)
@@ -1175,6 +1202,8 @@ class QuestionPlanner:
                         # 11/30: «тэдэнтэй уулзмаар байна» after «хүүхэд маань МИ-3 ангид сурдаг»
                         or re.search(r'(?<!\w)(?:түүнтэй|тэд(?:эн)?тэй|(?:тэр|нөгөө|нөгөөх|наа|нав)\s+(?:хүн|багш)(?:тэй|тай))(?!\w)\s+(?:\S+\s+){0,4}?(?:уулз|холбогд)', lowered))
                 or GREETING.fullmatch(lowered.strip(' ?!.'))
+                # 12/21 (followup-8): «Маргааш хичээл хэдэн цагт эхлэх вэ?» asks about the school's day, not the thing before it
+                or re.search(r'(?<!\w)хичээл\s+(?:хэдэн\s+цагт|хэдээс)\s+(?:эхлэх|эхэлнэ|эхэлдэг)', lowered)
                 or GROUP.search(self._class_code(text)[0]) or self._named(text) is not None
                 # a day or an hour said with «түүнтэй» («нөгөө хүнтэй маргааш 10 цагт …») is no topic of its own
                 or (not them and any(keyword in lowered for keyword in self.topic_keywords if keyword not in FOLLOWUP_ATTRIBUTES)
@@ -1371,7 +1400,7 @@ class QuestionPlanner:
                 rewrites.append(dict(rule='office_place', text=text, value=office_place))
                 text = office_place
             if self.staff_names:
-                for rule in (self._post_subject, self._staff_name, self._teacher_intent, self._desk_wording):
+                for rule in (self._name_after_post, self._post_subject, self._staff_name, self._teacher_intent, self._desk_wording):
                     text, rewrite = rule(text)
                     rewrites += [rewrite] if rewrite else []
             parts.append(dict(original=original, query=text, rewrites=rewrites))

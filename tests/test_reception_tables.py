@@ -817,5 +817,68 @@ class FollowupContactTests(unittest.TestCase):
         self.assertIn('08:00–18:00', self.ask('Зохиомол сан хэдэн цагт ажилладаг вэ?')['answer'])
 
 
+
+class SchoolTimeTests(unittest.TestCase):
+    """12/21 (board time-8 … time-12, followup-8): the school day, an hour of a class or of a day, the calendar the tables lack."""
+
+    def setUp(self):
+        from datetime import date
+        from reception_tables import ClassGroup, Lesson, ReceptionTables, Room, Service
+        self.path = ReceptionAnswerPath(tables=ReceptionTables(
+            rooms=(Room(4, '406', services=(Service('Сургалтын алба', '08:00–17:00', ''),)), Room(5, '513')),
+            staff=(), classes=(ClassGroup(group='ЗХ-1', room='513'), ClassGroup(group='ЗХ-2', room='514')),
+            timetable=(Lesson('tue', '08:00-09:30', 'ЗХ-1', '513', 'А.Б', 'Геометр'),
+                       Lesson('tue', '09:35-11:05', 'ЗХ-1', '513', 'А.Б', 'Физик'),
+                       Lesson('tue', '13:20-14:50', 'ЗХ-2', '514', 'А.Б', 'Алгебр'),
+                       Lesson('fri', '09:35-11:05', 'ЗХ-1', '513', 'А.Б', 'Физик'),
+                       Lesson('fri', '14:55-16:25', 'ЗХ-2', '514', 'А.Б', 'Алгебр')),
+            timetable_complete=True, calendar_bound=True, term_start=date(2026, 9, 7), term_end=date(2026, 12, 25),
+            holidays_reviewed=True, school_hours='08:00–17:00'), enabled=True, complete=True)
+        self.monday = datetime(2026, 12, 21, 10, 48)
+
+    def ask(self, query, now=None):
+        self.assertTrue(self.path.recognizes(query), query)
+        return self.path.answer(query, now=now or self.monday)
+
+    def test_a_class_at_an_hour_or_a_period_gives_that_lesson(self):
+        text = self.ask('ЗХ-1 анги мягмар гарагт 10:00 цагт хичээлтэй юу?')['answer']
+        self.assertIn('10:00-д: 09:35-11:05 Физик (513 тоот)', text)
+        text = self.ask('ЗХ-1 анги мягмар гарагт 2-р цагт хичээлтэй юу?')['answer']
+        self.assertIn('2-р хичээл): 09:35-11:05 Физик', text)
+        self.assertIn('хуваарьт хичээлгүй', self.ask('ЗХ-1 анги мягмар гарагт 12:00 цагт хичээлтэй юу?')['answer'])
+        self.assertIn('9-р цагт хуваарьт хичээлгүй', self.ask('ЗХ-1 анги мягмар гарагт 9-р цагт хичээлтэй юу?')['answer'])
+
+    def test_the_classes_at_an_hour_of_a_day(self):
+        text = self.ask('Маргааш 13:20-д ямар анги хичээлтэй вэ?')['answer']
+        self.assertIn('хичээлтэй 1 анги: ЗХ-2 (514 тоот)', text)
+        self.assertIn('мягмар, 12/22', text)
+
+    def test_the_first_lesson_of_a_day_and_the_last_of_a_weekday(self):
+        text = self.ask('Маргааш хичээл хэдэн цагт эхлэх вэ?')['answer']
+        self.assertIn('хамгийн эрт хичээл 08:00-д эхэлнэ', text)
+        self.assertIn('2 анги', text)
+        self.assertIn('16:25-д дуусна', self.ask('Баасан гарагт сургууль хэдэн цагт тардаг вэ?')['answer'])
+
+    def test_school_open_says_hours_and_the_day_not_a_live_status(self):
+        text = self.ask('Одоо сургууль нээлттэй юу?')['answer']
+        self.assertIn('08:00–17:00', text)
+        self.assertIn('хичээлийн өдөр', text)
+        self.assertNotIn('ажлын байр', text)
+        sunday = self.ask('Маргааш сургууль нээлттэй юу?', now=datetime(2026, 12, 19, 10, 0))['answer']
+        self.assertIn('мэдээлэл алга', sunday)
+
+    def test_weekend_question_about_the_school_names_the_hours(self):
+        for query in ('Бямба гарагт сургууль ажилладаг уу?', 'Ням гарагт сургууль ажилладаг уу?'):
+            text = self.ask(query)['answer']
+            self.assertIn('08:00–17:00', text)
+            self.assertIn('Бямба, ням гарагийн ажлын цагийн мэдээлэл алга', text)
+
+    def test_a_calendar_the_tables_lack_says_so_with_the_term_end_and_the_office(self):
+        for query in ('Хаврын улирал хэзээ эхлэх вэ?', 'Шинэ жилийн амралт хэзээ вэ?', 'Улирлын шалгалт хэзээ эхлэх вэ?'):
+            text = self.ask(query)['answer']
+            self.assertIn('бүртгэгдээгүй', text, query)
+            self.assertIn('2026-12-25', text, query)
+            self.assertIn('Сургалтын алба (4-р давхар, 406 тоот)', text, query)
+
 if __name__ == '__main__':
     unittest.main()

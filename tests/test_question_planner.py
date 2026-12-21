@@ -743,5 +743,44 @@ class FollowupTopicTests(unittest.TestCase):
                          ['Номын сан хэдэн цагт ажилладаг вэ?'])
 
 
+
+class TimetableWordingTests(unittest.TestCase):
+    """12/21 (board time-1, time-7, time-8): a teacher with a day, «where», an hour or a period of a class keep what was asked."""
+
+    def parts(self, text):
+        plan = QuestionPlanner(enabled=True, split_compound=True, class_groups=True, staff_names=True,
+                              given_names={'соронзонболд': 'Н.Соронзонболд'}, offices=['Сургалтын алба'],
+                              topic_keywords=['төлбөр', 'имэйл', 'өрөө', 'давхар', 'анги', 'багш'],
+                              staff=['Н.Соронзонболд', 'Д.Даваа'], class_names=['КУ-2'])
+        return [part['query'] for part in plan.plan(text)['parts']]
+
+    def test_a_teacher_with_a_day_and_the_hour_of_lessons_asks_that_days_lessons(self):
+        self.assertEqual(self.parts('Д.Даваа багш маргааш хэдэн цагт хичээл орох вэ?'), ['Д.Даваа багш маргааш хичээлтэй юу?'])
+        self.assertEqual(self.parts('Н.Соронзонболд багш мягмар гарагт хэдэн цагт хичээл орох вэ?'),
+                         ['Н.Соронзонболд багш мягмар гарагт хичээлтэй юу?'])
+
+    def test_where_with_a_day_asks_the_rooms(self):
+        self.assertEqual(self.parts('Н.Соронзонболд багш баасан гарагт хаана хичээлтэй вэ?'),
+                         ['Н.Соронзонболд багш баасан гарагт хаана хичээл заах вэ?'])
+
+    def test_a_name_after_its_post_is_the_same_teacher(self):
+        self.assertEqual(self.parts('Англи хэлний багш Д.Даваа одоо хичээлтэй юу?'), ['Д.Даваа багш одоо хичээлтэй юу?'])
+
+    def test_a_class_with_an_hour_or_a_period_keeps_it(self):
+        self.assertEqual(self.parts('КУ-2 анги мягмар гарагт 10 цагт ямар хичээлтэй вэ?'),
+                         ['КУ-2 анги мягмар гарагт 10:00 цагт хичээлтэй юу?'])
+        self.assertEqual(self.parts('Өнөөдөр 14:00 цагт КУ-2 анги хаана хичээлтэй вэ?'),
+                         ['КУ-2 анги өнөөдөр 14:00 цагт хичээлтэй юу?'])
+        self.assertEqual(self.parts('Лхагва гарагийн 3-р цагт КУ-2 анги юу үздэг вэ?'),
+                         ['КУ-2 анги лхагва гарагт 3-р цагт хичээлтэй юу?'])
+        # «Маргааш хичээл хэдэн цагт эхлэх вэ?» after a question about the timetable is its own question.
+        plan = QuestionPlanner(enabled=True, split_compound=True, staff_names=True, offices=['Сургалтын алба'],
+                               topic_keywords=['төлбөр', 'имэйл', 'өрөө'], staff=['Н.Соронзонболд'])
+        self.assertEqual([part['query'] for part in plan.plan('Маргааш хичээл хэдэн цагт эхлэх вэ?',
+                                                                previous='Хичээлийн хуваарь хаанаас харах вэ?')['parts']],
+                         ['Маргааш хичээл хэдэн цагт эхлэх вэ?'])
+        # No hour: the day's lessons as before.
+        self.assertEqual(self.parts('КУ-2 анги мягмар гарагт хичээлтэй юу?'), ['КУ-2 анги мягмар гарагт хэдэн цагт хичээлтэй вэ?'])
+
 if __name__ == '__main__':
     unittest.main()

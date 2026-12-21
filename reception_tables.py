@@ -1099,6 +1099,8 @@ _SCHOOL_HOURS = re.compile(
 _WEEKEND_HOURS = re.compile(
     r'(?:(?:(?:манай|танай|энэ) )?(?:сургууль|сургуулийн|коллеж(?:ийн)?|шмтк(?:-?ийн)?|танай|танайх) )?'
     r'(?:бямба|ням|бямба ням|амралтын өдөр)(?: (?:гарагт|гараг|гарагууд|өдөр|өдрүүдэд|өдөрт))? '
+    # 12/21 (time-9): «Бямба гарагт сургууль ажилладаг уу?» — the school word after the day.
+    r'(?:(?:(?:манай|танай|энэ) )?(?:сургууль|коллеж|шмтк) )?'
     r'(?:ажилладаг уу|ажиллах уу|ажилладаг юу|нээлттэй юу|нээлттэй байдаг уу|амардаг уу|хэдэн цагт ажилладаг|'
     r'хэдэн цагаас ажилладаг|хэдэн цаг хүртэл ажилладаг)(?: (?:вэ|бэ))?')
 # 2026-11-20: the user confirmed that the school's lunch break is always 12:40–13:20. With that value set a bare
@@ -1385,6 +1387,25 @@ class ReceptionAnswerPath:
             ('term_dates', r'(?:энэ )?(?:хичээлийн (?:шинэ )?жил|хичээл) хэзээ (эхэлсэн)(?: (?:вэ|бэ))?'),
             # Round 14: «Улирлын амралт хэзээ эхлэх вэ?» was answered with the curriculum page: the term's end.
             ('term_break', r'(?:энэ )?(?:улирлын|өвлийн) амралт хэзээ (эхл\w*|эхэл\w*)(?: вэ)?'),
+            # 12/21 (time-9, time-12): the break, the next term and the term exam are not in the calendar; the term's end is.
+            ('term_calendar', r'((?:өвлийн|шинэ жилийн|хаврын|улирлын) амралт|(?:хаврын|хоёрдугаар|2-р|дараагийн|ирэх) улирал|'
+                              r'улирлын шалгалт)(?: хэзээ)?(?: (?:эхлэх|эхэлнэ|эхэлдэг|болох|болно|болдог|дуусах|дуусна|эхлэх үү))?(?: (?:вэ|бэ))?'),
+            # 12/21 (time-9): the last lesson of a weekday, from the timetable.
+            ('school_day_end', r'(?:(?:сургууль|коллеж) )?(даваа|мягмар|лхагва|пүрэв|баасан)(?: гар[аи]гт| гараг|д)? '
+                               r'(?:(?:сургууль|коллеж) )?(?:хэдэн цагт|хэдэн цагаас|хэдэн цаг хүртэл) '
+                               r'(?:тардаг|тарна|тарах|дуусдаг|дуусна|дуусах|хичээллэдэг)(?: (?:вэ|бэ))?'),
+            # 12/21 (time-10): «Одоо сургууль нээлттэй юу?» — the working hours and the day, never a live status.
+            ('school_open', r'(?:(?:сургууль|коллеж) )?(одоо|өнөөдөр|маргааш)(?: (?:сургууль|коллеж))? '
+                            r'(?:нээлттэй(?: байна| байдаг)?|ажиллаж байна|ажиллана|ажиллах|ажилладаг|онгорхой байна) (?:уу|юу|үү)'),
+            # 12/21 (followup-8): when the lessons of a day begin.
+            ('day_start', r'(өнөөдөр|маргааш|нөгөөдөр|(?:даваа|мягмар|лхагва|пүрэв|баасан) гар[аи]гт) хичээл '
+                          r'(?:хэдэн цагт|хэдээс) (?:эхлэх|эхэлнэ|эхэлдэг)(?: (?:вэ|бэ))?'),
+            # 12/21 (time-8): one lesson of a class at an hour or a period of a day.
+            ('class_at', r'([А-ЯӨҮЁ]{2,3}-\d) анги (?:(даваа|мягмар|лхагва|пүрэв|баасан|бямба|ням) гарагт|(өнөөдөр|маргааш|нөгөөдөр)) '
+                         r'(?:(\d{1,2}:\d{2}) цагт|(\d{1,2})-р цагт) хичээлтэй юу'),
+            # 12/21 (time-8): which classes have a lesson at an hour of a day.
+            ('time_classes', r'(өнөөдөр|маргааш|нөгөөдөр|(?:даваа|мягмар|лхагва|пүрэв|баасан|бямба|ням) гар[аи]гт) '
+                             r'(\d{1,2}:\d{2})(?: цагт|-?д)? ямар анги(?:ууд)? хичээлтэй вэ'),
             # Round 14: «Хичээл хэдэн минут үргэлжилдэг вэ?» showed the admission timeline.
             ('lesson_length', r'(?:нэг )?(хичээл|завсарлага)(?: нь)? хэдэн минут(?: (?:үргэлжилдэг|үргэлжлэх|байдаг|байх))?(?: вэ)?'),
             # 11/17 (5): the school day's lesson times, read from the whole timetable.
@@ -1533,6 +1554,10 @@ class ReceptionAnswerPath:
                     # A day question carries its group or teacher and its day.
                     if intent in ('class_day', 'teacher_day', 'teacher_day_rooms', 'room_day'):
                         return intent, (match[1], next(group for group in match.groups()[1:] if group))
+                    if intent == 'class_at':
+                        return intent, (match[1], match[2] or match[3], match[4], match[5])
+                    if intent == 'time_classes':
+                        return intent, (match[1], match[2])
                     return intent, match[1]
         return None
 
@@ -2160,6 +2185,176 @@ class ReceptionAnswerPath:
             return day, self._calendar_reason(now, day)
         day = now.date() + timedelta(days=1 if _key(word) == 'маргааш' else 0)
         return day, self._calendar_reason(now, day)
+
+    def _training_office_text(self):
+        """«Сургалтын алба (4-р давхар, 406 тоот)» for a calendar the tables do not hold, or the plain name."""
+        found = self._service('Сургалтын алба')
+        if found is None:
+            return 'Сургалтын алба'
+        room, service = found
+        return service.name + ' (' + floor_text(room.floor) + ', ' + room.name + ' тоот)'
+
+    def _day_from_word(self, word, now):
+        """(date or None, reason) for «өнөөдөр», «маргааш», «нөгөөдөр» or a weekday name (the coming such day)."""
+        if not isinstance(now, datetime):
+            return None, 'reception_date_required'
+        word = _key(word).replace(' гарагт', '').replace(' гараг', '').strip()
+        if word == 'одоо':
+            word = 'өнөөдөр'
+        if word in _RELATIVE_DAYS:
+            day = now.date() + timedelta(days={'маргааш': 1, 'нөгөөдөр': 2}.get(word, 0))
+        elif word in _DAY_LOOKUP:
+            window = self._school_window() or (0, 24 * 60)
+            day = self._teacher_target(word, now.date(), now.hour * 60 + now.minute, window)
+        else:
+            return None, 'reception_lookup_missing'
+        return day, self._calendar_reason(now, day)
+
+    def _school_time_reply(self, query, intent, value, now, reply, missing):
+        """12/21 (board time-8 … time-12, followup-8): questions about the school day and an hour that the timetable and the
+        confirmed hours answer. Only what the tables hold; a calendar they lack is said to be missing, with the office."""
+        tables = self.tables
+        office = self._training_office_text()
+        if intent == 'term_calendar':
+            if not (tables.calendar_bound and tables.term_start and tables.term_end):
+                return missing('reception_calendar_unknown')
+            topic = _key(value)
+            what = ('улирлын шалгалтын хугацаа' if 'шалгалт' in topic else 'дараагийн улирлын огноо' if 'улирал' in topic
+                    else 'амралтын хугацаа')
+            return reply('Ресепшний хуанлид ' + what + ' бүртгэгдээгүй; энэ улирлын хичээл ' + tables.term_end.isoformat()
+                         + '-нд дуусна. Яг хугацааг тодруулах газар: ' + office + '.', 'timetable', 'reception_term_break')
+        window = self._school_window()
+        hours = tables.school_hours
+        if intent == 'school_day_end':
+            weekday = _DAY_LOOKUP[_key(value)]
+            ends = [lesson.interval[1] for lesson in tables.timetable if lesson.day == _DAYS[weekday]]
+            if not ends:
+                return missing('reception_timetable_incomplete' if not tables.timetable_complete else 'reception_lookup_missing')
+            return reply(_key(value).capitalize() + ' гарагт хуваарьт хамгийн сүүлийн хичээл ' + _clock(max(ends))
+                         + '-д дуусна (ангиас хамаарч эрт тардаг).' + (' Сургуулийн ажлын цаг ' + hours + '.' if hours else ''),
+                         'timetable', 'reception_school_day_end')
+        if intent == 'school_open':
+            if not hours or window is None or not isinstance(now, datetime):
+                return missing('reception_date_required' if not isinstance(now, datetime) else 'reception_lookup_missing')
+            day, reason = self._day_from_word(value, now)
+            if day is None:
+                return missing(reason)
+            if reason in ('reception_calendar_unknown', 'reception_date_required'):
+                return reply('Сургуулийн ажлын цаг ' + hours + '. Тухайн өдрийн хуанли бүртгэлд тодорхойгүй тул нээлттэй эсэхийг '
+                             'батлахгүй. Лавлах газар: ' + office + '.', 'timetable', 'reception_school_open')
+            label = self._day_label(day, now.date())
+            label = label[:1].upper() + label[1:]
+            if day.weekday() >= 5:
+                return reply(label + ' — бямба, ням гарагийн ажлын цагийн мэдээлэл алга. Ажлын өдрүүдэд сургуулийн ажлын цаг '
+                             + hours + '.', 'timetable', 'reception_school_open')
+            if reason == 'reception_holiday':
+                return reply(label + ' нь бүртгэсэн амралтын өдөр. Ердийн ажлын цаг ' + hours + '.', 'timetable',
+                             'reception_school_open')
+            if reason == 'reception_outside_term':
+                return reply(label + ' хичээлийн улирлаас (' + tables.term_start.isoformat() + ' – ' + tables.term_end.isoformat()
+                             + ') гадуур. Сургуулийн ажлын цаг ' + hours + '.', 'timetable', 'reception_school_open')
+            text = label + ' — хичээлийн өдөр; сургуулийн ажлын цаг ' + hours + '.'
+            if _key(value) == 'одоо' or (_key(value) == 'өнөөдөр' and day == now.date()):
+                minute = now.hour * 60 + now.minute
+                text += (' Одоо (' + _clock(minute) + ') ' + ('ажлын цагт багтана.' if window[0] <= minute < window[1]
+                                                            else 'ажлын цагаас гадуур байна.'))
+            return reply(text + ' Тухайн мөчийн бодит байдлыг (түр хаалт, өөрчлөлт) энэ хуваарь батлахгүй.', 'timetable',
+                         'reception_school_open')
+        if intent == 'day_start':
+            day, reason = self._day_from_word(value, now)
+            if day is None:
+                return missing(reason)
+            if reason in ('reception_calendar_unknown', 'reception_date_required'):
+                return missing(reason)
+            label = self._day_label(day, now.date())
+            label = label[:1].upper() + label[1:]
+            if reason == 'reception_holiday':
+                return reply(label + ' нь бүртгэсэн амралтын өдөр; хуваарьт хичээл байхгүй.', 'timetable', 'reception_holiday')
+            if reason == 'reception_outside_term':
+                return reply(label + ' хичээлийн улирлаас (' + tables.term_start.isoformat() + ' – ' + tables.term_end.isoformat()
+                             + ') гадуур.', 'timetable', 'reception_outside_term')
+            lessons = [lesson for lesson in tables.timetable if lesson.day == _DAYS[day.weekday()]]
+            if not lessons:
+                return missing('reception_timetable_incomplete' if not tables.timetable_complete else 'reception_lookup_missing')
+            first = min(lesson.interval[0] for lesson in lessons)
+            groups = {lesson.group for lesson in lessons}
+            return reply(label + ' хуваарьт ' + str(len(groups)) + ' анги хичээлтэй; хамгийн эрт хичээл ' + _clock(first)
+                         + '-д эхэлнэ. Эхлэх цаг ангиас хамаарна: ангийн кодоо хэлбэл тухайн ангийн хуваарийг харуулна.',
+                         'timetable', 'reception_day_start')
+        if intent == 'time_classes':
+            word, clock = value
+            day, reason = self._day_from_word(word, now)
+            if day is None or reason in ('reception_calendar_unknown', 'reception_date_required'):
+                return missing(reason or 'reception_lookup_missing')
+            label = self._day_label(day, now.date())
+            label = label[:1].upper() + label[1:]
+            if reason == 'reception_holiday':
+                return reply(label + ' нь бүртгэсэн амралтын өдөр; хуваарьт хичээл байхгүй.', 'timetable', 'reception_holiday')
+            if reason == 'reception_outside_term':
+                return reply(label + ' хичээлийн улирлаас (' + tables.term_start.isoformat() + ' – ' + tables.term_end.isoformat()
+                             + ') гадуур.', 'timetable', 'reception_outside_term')
+            hour, minute_text = clock.split(':')
+            minute = int(hour) * 60 + int(minute_text)
+            rows = {}
+            for lesson in tables.timetable:
+                if lesson.day == _DAYS[day.weekday()] and lesson.interval[0] <= minute < lesson.interval[1]:
+                    rows.setdefault(lesson.group, []).append(lesson.room)
+            if not rows:
+                if not tables.timetable_complete:
+                    return missing('reception_timetable_incomplete')
+                return reply(label + ' ' + _clock(minute) + '-д хуваарьт хичээлтэй анги алга.', 'timetable', 'reception_time_classes')
+            shown = '; '.join(group + (' (' + ', '.join(dict.fromkeys(room for room in rooms if room)) + ' тоот)'
+                                       if any(rooms) else '') for group, rooms in sorted(rows.items()))
+            return reply(label + ' ' + _clock(minute) + '-д хуваарьт хичээлтэй ' + str(len(rows)) + ' анги: ' + shown
+                         + '. Хуваарь өөрчлөгдсөн байж болно; бодит байршлыг батлахгүй.', 'timetable', 'reception_time_classes')
+        # class_at
+        name, day_word, clock, period = value
+        group = next((group for group in tables.classes if _key(group.group) == _key(name)), None)
+        if group is None:
+            return missing()
+        day, reason = self._day_from_word(day_word, now)
+        if day is None or reason in ('reception_calendar_unknown', 'reception_date_required'):
+            return missing(reason or 'reception_lookup_missing')
+        if reason == 'reception_holiday':
+            return reply(group.group + ' — ' + _key(day_word) + ' нь бүртгэсэн амралтын өдөр; хуваарьт хичээл байхгүй.',
+                         'timetable', 'reception_holiday')
+        if reason == 'reception_outside_term':
+            return reply(group.group + ' — ' + _key(day_word) + ' хичээлийн улирлаас (' + tables.term_start.isoformat() + ' – '
+                         + tables.term_end.isoformat() + ') гадуур.', 'timetable', 'reception_outside_term')
+        lessons = sorted((lesson for lesson in tables.timetable if _key(lesson.group) == _key(group.group)
+                          and lesson.day == _DAYS[day.weekday()]), key=lambda lesson: lesson.interval)
+        if not lessons and not tables.timetable_complete:
+            return missing('reception_timetable_incomplete')
+        by_time = {}
+        for lesson in lessons:
+            by_time.setdefault(lesson.time, []).append(lesson)
+
+        def slot_text(items):
+            subjects = ', '.join(dict.fromkeys(item.subject for item in items if item.subject))
+            rooms = ', '.join(dict.fromkeys(item.room for item in items if item.room))
+            return items[0].time + (' ' + subjects if subjects else '') + (' (' + rooms + ' тоот)' if rooms else '')
+        when = (_key(day_word) + ' (' + _MN_DAYS[day.weekday()] + ' гараг)') if _key(day_word) in _RELATIVE_DAYS \
+            else _MN_DAYS[day.weekday()] + ' гарагт'
+        whole = '; '.join(slot_text(items) for items in by_time.values())
+        tail = ' Хуваарь өөрчлөгдсөн байж болно; бодит байршлыг батлахгүй.'
+        if period:
+            number = int(period)
+            slots = list(by_time.values())
+            if not 1 <= number <= len(slots):
+                return reply(group.group + ' анги ' + when + ' ' + str(number) + '-р цагт хуваарьт хичээлгүй'
+                             + (' (тэр өдөр ' + str(len(slots)) + ' хичээлтэй: ' + whole + ').' if slots else '.') + tail,
+                             'timetable', 'reception_class_at')
+            return reply(group.group + ' анги ' + when + ' ' + str(number) + '-р цагт (тэр өдрийн ' + str(number)
+                         + '-р хичээл): ' + slot_text(slots[number - 1]) + '. Тэр өдөр: ' + whole + '.' + tail,
+                         'timetable', 'reception_class_at')
+        hour, minute_text = clock.split(':')
+        minute = int(hour) * 60 + int(minute_text)
+        current = [items for items in by_time.values() if items[0].interval[0] <= minute < items[0].interval[1]]
+        if current:
+            return reply(group.group + ' анги ' + when + ' ' + _clock(minute) + '-д: ' + slot_text(current[0])
+                         + '. Тэр өдөр: ' + whole + '.' + tail, 'timetable', 'reception_class_at')
+        return reply(group.group + ' анги ' + when + ' ' + _clock(minute) + '-д хуваарьт хичээлгүй'
+                     + ('. Тэр өдөр: ' + whole + '.' if whole else '.') + tail, 'timetable', 'reception_class_at')
 
     def _asks_school_hours(self, query):
         """The school's general hours are asked and the user-confirmed value is set (round 24)."""
@@ -4080,6 +4275,8 @@ class ReceptionAnswerPath:
             for gap, earlier, later in long[:1]:
                 text += '; ' + _clock(slots[earlier][1]) + '–' + _clock(slots[later][0]) + ' хооронд ' + str(gap) + ' минут'
             return reply(text + ' (' + ', '.join(common) + ').', 'timetable', 'reception_lesson_length')
+        if intent in ('term_calendar', 'school_day_end', 'school_open', 'day_start', 'class_at', 'time_classes'):
+            return self._school_time_reply(query, intent, value, now, reply, missing)
         if intent == 'term_break':
             if not (self.tables.calendar_bound and self.tables.term_start and self.tables.term_end):
                 return missing('reception_calendar_unknown')
