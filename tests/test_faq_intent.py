@@ -191,5 +191,14 @@ class ConfigTests(unittest.TestCase):
         self.assertNotIn('faq.admission.programs.2026', gated('Цахилгааны мэргэжлийн төлбөр хэд вэ?'))
 
 
+class OlympiadExemptionConfigTests(unittest.TestCase):
+    def test_a_free_week_is_not_an_exemption_from_the_exam(self):
+        # 12/21 (wrong news): «Шалгалтын чөлөөт долоо хоног хэзээ вэ?» was answered with the olympiad exemption.
+        intents = FaqIntents.from_config(ROOT)
+        ids = lambda q: [i['faq_id'] for i, _ in intents.gated(q)]
+        self.assertNotIn('faq.admission.olympiad_exemption.2026_2027', ids('Шалгалтын чөлөөт долоо хоног хэзээ вэ?'))
+        self.assertIn('faq.admission.olympiad_exemption.2026_2027', ids('Элсэлтийн шалгалтаас чөлөөлөгдөх боломж бий юу?'))
+
+
 if __name__ == '__main__':
     unittest.main()

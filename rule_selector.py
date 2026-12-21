@@ -513,6 +513,8 @@ _CONTACT_ASK = re.compile(r'хаяг|утас|и-?мэйл|мэйл|холбог
 # 12/21 (wrong-value plan R2, R5): yes/no questions answered with a text that does not say the asked thing.
 _YES_NO = re.compile(r'(?:уу|үү|юу|юү)\s*[?？.!]*\s*$', re.I)
 # «… байдаг уу?», «… бий юу?», «… болох уу?», «… боломжтой юу?»: whether a service exists or is allowed.
+_RIGHT_NOW = re.compile(r'(?<!\w)(?:одоо|яг\s+одоо|одоогоор)(?!\w)', re.I)
+_LESSON_NOW = re.compile(r'(?<!\w)хичээл(?:тэй|\s+(?:дээр|орж|орно|эхэл\w*))(?!\w)', re.I)
 _STANDING_ASK = re.compile(r'(?<!\w)(?:байдаг|бий|байгаа|байна|болох|болно|боломжтой)\s+(?:уу|үү|юу|юү)\s*[?？.!]*\s*$', re.I)
 # The content verb before «болох уу / боломжтой юу» («суралцаж болох уу», «эзэмших боломжтой юу») or the question's own
 # habitual verb («заадаг уу», «тэмдэглэдэг үү»).
@@ -648,6 +650,16 @@ def _says_asked_thing(query, text, contexts=None):
     for first, second in (genitive_pairs(query) if (expected_value(query) or (None,))[0] == 'date' else ()):
         if _has_term(first, words) and _has_term(second, words) and not _near(text, first, second, distance=2):
             return False
+    if _RIGHT_NOW.search(query.casefold()) and _LESSON_NOW.search(query.casefold()):
+        # A page of the site (a classroom list, a news item) never tells which class has a lesson this moment.
+        return False
+    if _RIGHT_NOW.search(query.casefold()):
+        # 12/21 (wrong news): «Одоо ямар анги хичээл дээр байна?» (what is on at this moment) is not told by a dated news
+        # item that merely names a class and a lesson year; only a live table (answered before this) can say it.
+        addresses = [re.search(r'https?://\S+', context or '') for context in contexts or []]
+        if addresses and all(address and re.match(r'/(?:news|events)(?:/|$)', urlsplit(address.group()).path or '')
+                             for address in addresses):
+            return False
     if _STANDING_ASK.search(query.casefold()):
         # A standing offer is not told by news: «Цэцэрлэг байдаг уу?» shown an anniversary's «… цэцэрлэгээс».
         addresses = [re.search(r'https?://\S+', context or '') for context in contexts or []]
@@ -726,15 +738,25 @@ def _each_unit_on_topic(query, ids, texts_by_id, titles, source_of, typed, focus
     terms = key_terms(query)
     if len(terms) < 2:
         return True
+    shares = []
     for unit_id in ids:
         text = texts_by_id[unit_id]
         words = _words(text + '\n' + titles.get(source_of.get(unit_id), ''))
-        if sum(_has_term(term, words, verb_stem=True) for term in terms) * 2 >= len(terms):
+        share = sum(_has_term(term, words, verb_stem=True) for term in terms) / len(terms)
+        shares.append(share)
+        if share >= 0.5:
             continue
         if typed and expected_value(query) is not None and value_supported(query, text, strict=not focus):
             continue
         return False
-    return True
+    # 12/21 (wrong news): a join is two halves of one topic only when one paragraph still holds the whole topic: «Хичээл
+    # хоцорвол яах вэ?» joined a placement test's «хичээл» with a student council's «хоцорвол», «Эцэг эх уулзалт хэзээ
+    # болдог вэ?» a director's trip («уулзалт», a date) with another news item's «эцэг эх».
+    # A heading and its paragraph of one page stay joined (the page's own title and heading name the topic).
+    if len({source_of.get(unit_id) for unit_id in ids}) < 2:
+        return True
+    required = SHORT_QUESTION_COVERAGE if len(terms) <= SHORT_QUESTION_TERMS else LONG_QUESTION_COVERAGE
+    return max(shares) >= required
 
 
 def bounded_lexical_selection(query, units, sources=None, requirements=(), single_unit=False, typed=True):

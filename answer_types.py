@@ -319,6 +319,10 @@ def _count_supported(stems, text, strict=False, stative=False, per_year=False):
             line = text[text.rfind('\n', 0, start) + 1:stop if stop >= 0 else len(text)].strip()
             ordinal = ordinal or bool(re.fullmatch(r'0\d[./)]?', line))
         ordinal = ordinal or matches[index].start() in listed
+        # 12/21 (wrong news): «… – 2026 / Өнгөрсөн долоо хоногт» is a year before the next sentence, not 2026 weeks; a year
+        # counts only when the counted noun follows it at once («2024 оюутан»).
+        if re.fullmatch(r'(?:19|20)\d{2}', token) and not years_asked:
+            window = tokens[index + 1:index + 2]
         if (re.fullmatch(_NUMBER, token) and not ordinal and not (strict and in_range(index))
                 and any(counted(following) for following, _ in window)
                 and not (stative and any(_PAST_VERB.search(word) for word, _ in tokens[index + 1:index + 5]))):
@@ -412,6 +416,12 @@ def value_supported(query, text, strict=False):
                           if not (index < 2 and _PUBLICATION_DATE.fullmatch(line.strip())
                                   and not (index and lines[index - 1].rstrip().endswith(':'))))
         asked_years = re.findall(_YEAR, query)
+        # 12/21 (wrong news): the season the question names is its topic («Зуны амралт хэзээ вэ?»), not the date asked:
+        # «Өвлийн болон зуны амралтаар хамрагдана» holds no date of the summer break.
+        asked_seasons = [word for word in _SEASON.findall(normalise_units(query).casefold())]
+        if asked_seasons:
+            for word in asked_seasons:
+                shown = re.sub(r'(?<!\w)' + re.escape(word[:3]) + r'\w*', ' ', shown, flags=re.I)
         if asked_years or re.search(r'хэдий\s+хугаца', normalise_units(query)):
             for year in asked_years:
                 shown = re.sub(r'(?<!\d)' + year + r'(?!\d)', ' ', shown)
@@ -445,7 +455,18 @@ def value_supported(query, text, strict=False):
             shown = re.sub(r'(?<!\d)\d{1,2}[:.]\d{2}(?!\d)(?:\s*цаг\w*)?', ' ', shown)
         return _count_supported(stems, shown, strict=strict, stative=_stative_count(query),
                                 per_year=_asks_per_year(query))
-    return bool(re.search(r'\d', _LIST_NUMBER.sub(' ', shown)))
+    plain = _LIST_NUMBER.sub(' ', shown)
+    if not re.search(r'хэддүгээр|хэдэн\s+сар', normalise_units(query).casefold()):
+        # 12/21 (wrong news): «Анги дүүргэлт хэд вэ?» was answered by «1-р курс (10-р анги) … 9 сарын 18-ны өдөр»: an
+        # ordinal («10-р анги»), a date or a year is no amount.
+        plain = _NOT_AN_AMOUNT.sub(' ', plain)
+    return bool(re.search(r'\d', plain))
+
+
+_NOT_AN_AMOUNT = re.compile(r'(?<=[^\W\d_])-?\d+(?!\d)|(?<!\d)\d+\s*-?\s*(?:р|дугаар|дүгээр|дахь|дэх)(?!\w)|'
+                            r'(?<!\d)\d{1,2}\s*(?:-?\s*р\s+)?сар(?:ын|д|аас)?\s+\d{1,2}(?:\s*-\s*\d{1,2})?\s*-?\s*(?:ны|ний|нд|ээс|ны\s+өдөр)?|'
+                            r'(?<!\d)\d{1,2}\s*-?\s*(?:р\s+)?сар\w*|(?<!\d)(?:19|20)\d{2}(?:\s*[-–]\s*(?:19|20)\d{2}|\s*он\w*)(?!\d)|'
+                            r'(?<!\d)\d{1,2}[./]\d{1,2}(?:[./]\d{2,4})?(?!\d)', re.I)
 
 
 _NAME_TOKENS = re.compile(r'«[^»\n]{2,40}»|"[^"\n]{2,40}"|“[^”\n]{2,40}”|[\w-]+')

@@ -1567,5 +1567,53 @@ class RagCrumbsTests(unittest.TestCase):
         self.assertEqual(expected_value('Олимпиадад хэн оролцсон бэ?')[0], 'person')
 
 
+class WrongNewsTests(unittest.TestCase):
+    """12/21 (wrong news): a news passage that merely holds the topic words is no answer."""
+
+    def test_a_year_before_the_next_sentence_is_no_week_count(self):
+        q = 'Хичээлийн жил хэдэн долоо хоног вэ?'
+        self.assertFalse(value_supported(q, '“Сакура Сайэнс” хөтөлбөр – 2026\nӨнгөрсөн долоо хоногт Япон улсад оролцлоо.'))
+        self.assertTrue(value_supported(q, 'Хичээлийн жил 36 долоо хоног үргэлжилнэ.'))
+        # a year right before the counted noun is still a count
+        self.assertTrue(value_supported('Хэдэн оюутан суралцдаг вэ?', 'Одоогоор 2000 оюутан суралцаж байна.'))
+
+    def test_an_ordinal_a_date_or_a_code_is_no_amount(self):
+        q = 'Анги дүүргэлт хэд вэ?'
+        text = 'СОР17 зохион байгуулалт, 8 сарын 15 өдөр, 1-р болон 2-р курсийн анги дүүргэлтийн мэдээлэл, 9 сарын 18-ны өдөр.'
+        self.assertFalse(value_supported(q, text))
+        self.assertTrue(value_supported(q, 'Нэг ангид дунджаар 25 оюутан суралцдаг.'))
+        # an asked ordinal keeps ordinals
+        self.assertTrue(value_supported('Элсэлт хэддүгээр сард вэ?', 'Элсэлт 8 сард.'))
+
+    def test_the_season_the_question_names_is_no_date(self):
+        q = 'Зуны амралт хэзээ вэ?'
+        self.assertFalse(value_supported(q, 'Өвлийн болон зуны амралтаар хамрагдана.'))
+        self.assertTrue(value_supported(q, 'Зуны амралт 6 сарын 1-ээс 8 сарын 31 хүртэл.'))
+        # a season the question does not name still dates a recurring event
+        self.assertTrue(value_supported('Шалгалт хэзээ авдаг вэ?', 'Шалгалтыг намар авдаг.'))
+
+    def test_a_join_needs_one_paragraph_holding_the_whole_topic(self):
+        each = rule_selector._each_unit_on_topic
+        texts = {'a': 'Сургуулийн захирал Японд уулзалт хийлээ. 2026 оны 10 сарын 30 өдөр уулзалт болсон.',
+                 'b': 'Нийт оюутнууд, эцэг эх, асран хамгаалагчид талархал илэрхийлье.'}
+        q = 'Эцэг эх уулзалт хэзээ болдог вэ?'
+        other = {'a': 'x', 'b': 'y', 'c': 'z'}
+        self.assertFalse(each(q, ['a', 'b'], texts, {}, other, True, set()))
+        # a heading and its paragraph of one page stay joined
+        self.assertTrue(each(q, ['a', 'b'], texts, {}, {'a': 'x', 'b': 'x'}, True, set()))
+        # a paragraph that holds every topic word keeps the join
+        texts['c'] = 'Эцэг эхийн уулзалт жил бүр 10 сард болдог.'
+        self.assertTrue(each(q, ['a', 'c'], texts, {}, other, True, set()))
+
+    def test_a_right_now_question_is_not_answered_by_news(self):
+        q = 'Одоо ямар анги хичээл дээр байна?'
+        news = ['Мэдээ https://www.nmct.edu.mn/news/12']
+        self.assertFalse(rule_selector._says_asked_thing(q, 'Анги дүүргэлт, хичээлийн жил', news))
+        self.assertTrue(rule_selector._says_asked_thing('Ямар анги хичээл дээр байна?', 'x', news))
+        # a classroom page is no more a live timetable than news is
+        self.assertFalse(rule_selector._says_asked_thing(q, 'Анги танхим, хичээл', ['https://www.nmct.edu.mn/about']))
+        self.assertTrue(rule_selector._says_asked_thing('Одоо элсэлт явагдаж байна уу?', 'Элсэлт явагдаж байна', ['https://www.nmct.edu.mn/about']))
+
+
 if __name__ == '__main__':
     unittest.main()
