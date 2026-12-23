@@ -93,7 +93,7 @@ class ExplorerTests(unittest.TestCase):
         self.assertEqual((value['completed'],value['total']),(0,0))
 
     def test_curated_facts_and_faqs_whitelisted_without_private_notes(self):
-        import test_demo_server as content_fixture
+        import chat_http as content_fixture
         from content_store import ContentStore
         content=content_fixture.fixture()
         content['sources'][0]['notes']='private working annotation'
@@ -122,7 +122,7 @@ class ExplorerTests(unittest.TestCase):
 
     def test_tree_projects_selected_pair_without_private_export_provenance(self):
         from content_store import ContentStore
-        from test_demo_server import fixture
+        from chat_http import fixture
         from tools.build_knowledge_tree import load_inputs
         content=fixture()
         content['sources'][0]['source_url_or_filename']='https://nmct.edu.mn/contact'
@@ -167,7 +167,7 @@ class ExplorerTests(unittest.TestCase):
 
     def test_tree_never_offers_nonofficial_or_credential_source_links(self):
         from content_store import ContentStore
-        from test_demo_server import fixture
+        from chat_http import fixture
         selected=self.root/'selected-content.db'
         with ContentStore(selected) as store:store.import_content(fixture(),allow_draft=True)
         (self.root/'config').mkdir()
@@ -183,33 +183,6 @@ class ExplorerTests(unittest.TestCase):
                 tree=explorer.knowledge_tree()
                 links=[link for node in tree['topics'] for key in ('sources','source_references') for link in node[key]]
                 self.assertEqual(links,[])
-
-
-class ExplorerTreeHTTPConsistencyTests(unittest.TestCase):
-    def setUp(self):
-        from test_demo_server import DemoServerTests
-        self.helper=DemoServerTests();self.helper.setUp()
-
-    def tearDown(self):self.helper.tearDown()
-
-    def test_activation_changed_after_tree_read_refuses_stale_payload(self):
-        marker={'schema_version':1,'topics':[],'private_partial_tree':'must not escape'}
-        with patch('data_explorer.SourceExplorer.knowledge_tree',return_value=marker), \
-                patch('release_runtime.LiveContentRuntime.is_current',return_value=False):
-            status,result=self.helper.request('GET','/api/explorer/tree')
-        self.assertEqual(status,409)
-        self.assertNotIn('private_partial_tree',json.dumps(result))
-
-    def test_activation_corrupted_during_tree_read_fails_closed(self):
-        def corrupt_activation():
-            active=self.helper.root/'runtime/content-releases/active.json'
-            active.parent.mkdir(parents=True,exist_ok=True)
-            active.write_text('corrupt activation',encoding='utf-8')
-            return {'private_partial_tree':'must not escape'}
-        with patch('data_explorer.SourceExplorer.knowledge_tree',side_effect=corrupt_activation):
-            status,result=self.helper.request('GET','/api/explorer/tree')
-        self.assertEqual(status,503)
-        self.assertNotIn('private_partial_tree',json.dumps(result))
 
 
 class ExplorerDocumentTests(unittest.TestCase):

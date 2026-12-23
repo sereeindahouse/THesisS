@@ -226,7 +226,7 @@ class PublicGatewayTests(unittest.TestCase):
     def test_configuration_rejects_unbounded_ttl_weak_tokens_and_main_backend(self):
         base = dict(port=0, backend_port=self.backend.server_port, token=self.token,
                     external_origin=self.origin, lifetime=60)
-        for changed in ({'backend_port': 8765}, {'lifetime': 7201}, {'lifetime': True},
+        for changed in ({'backend_port': 8780}, {'lifetime': 7201}, {'lifetime': True},
                         {'token': 'short'}, {'external_origin': 'http://fixture.trycloudflare.com'},
                         {'external_origin': 'https://fixture.trycloudflare.com/'},
                         {'external_origin': 'https://user:password@fixture.trycloudflare.com'},

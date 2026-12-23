@@ -83,7 +83,7 @@ def snapshot(root: Path):
     for name in (
         "AGENTS.md", "CLAUDE.md", "CORE/PROJECT-NOTE.mn.md",
         "config/project-progress.json", "gemini_live_transport.py",
-        "demo_server.py", "rag_runtime.py", "voice_runtime.py",
+        "chat_server.py", "rag_runtime.py", "voice_runtime.py",
     ):
         try:
             hashes[name] = hashlib.sha256((root / name).read_bytes()).hexdigest()
@@ -226,7 +226,7 @@ def brief(root: Path, today: date | None = None, full: bool = False):
         f"# THesisS товчоо — {today.isoformat()}",
         f"Git: {head.get('value', '?')} · өөрчлөлт: {len(status.get('value', '').splitlines())} файл",
         # 11/20: the user could not see whether the teacher's advice was done. The board is read first.
-        "", "## Ажлын самбар — нээлттэй зүйлс (127.0.0.1:8765/work; бүртгэл CORE/workboard.json)", *board_rows(root, today),
+        "", "## Ажлын самбар — нээлттэй зүйлс (бүртгэл CORE/workboard.json)", *board_rows(root, today),
         # Long tool output gets cut in the middle (11/07 desktop session lost the ✅ rows), so keep reading status on top.
         "", "## Унших төлөв (✅ = хэрэглэгч өөрөө хэлсэн)", *reading,
         "", "## Одоогийн бүртгэл (PROJECT-NOTE)", current_block(_text(root, "CORE/PROJECT-NOTE.mn.md")),

@@ -74,7 +74,7 @@ def run(cases_path, output, base_url, validation_path=None, label_scope=None):
     with output.open('x', encoding='utf-8') as handle:
         handle.write('{}\n')
     tracked = ['tools/evaluate_answer_quality.py', 'tools/validate_answer_cases.py',
-               'source_fields.py', 'historical_fields.py', 'rag_runtime.py', 'answer_contract.py', 'website_retrieval.py', 'demo_server.py',
+               'source_fields.py', 'historical_fields.py', 'rag_runtime.py', 'answer_contract.py', 'website_retrieval.py', 'chat_server.py',
                'voice_runtime.py', 'llm_runtime.py', 'CORE/website_corpus.py', 'CORE/document_corpus.py', 'CORE/client_tab_corpus.py', 'CORE/database/website.db',
                'runtime/content.db', 'evidence_contract.py', 'speech_text.py', 'CORE/website/document-excerpts-20261012.json',
                'config/model-catalog/gemma3-4b-text.json', 'runtime/rag-model.json']
@@ -119,7 +119,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cases', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--base-url', default='http://127.0.0.1:8765')
+    parser.add_argument('--base-url', default='http://127.0.0.1:8780')
     parser.add_argument('--validation', type=Path, help='Frozen reference validation report; must match input cases.')
     parser.add_argument('--label-scope', help='Run-specific scope, e.g. observed development rerun; preserves original input label separately.')
     args = parser.parse_args()

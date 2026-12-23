@@ -174,7 +174,7 @@ def content_databases(root):
 
 
 def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service=None, teacher_service=None,
-                public_site=None, question_log_service=None, feedback_service=None):
+                public_site=None, question_log_service=None, feedback_service=None, clarification_service=None):
     """Bind loopback only, also with the public profile (website report 3.4-14: a proxy in front, never 0.0.0.0);
     the content databases are opened read-only for each request."""
     root = Path(project_root or ROOT).resolve()
@@ -186,7 +186,7 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
     rag = rag_service if rag_service is not None else ChatRAG(
         root, content_policy, retriever=WebsiteRetriever(root=root, database=website_database),
         reception_clock=school_clock)
-    clarification_context = ClarificationContext()
+    clarification_context = clarification_service if clarification_service is not None else ClarificationContext()
     teachers = teacher_service if teacher_service is not None else TeacherMedia(root)
     gemini_token = secrets.token_urlsafe(32)
     # The knowledge tree beside the chat (11/26): counts and placement only; it never changes an answer.
@@ -796,6 +796,12 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                     return self.error(409, 'Багшийн танилцуулга шинэчлэгдсэн. Асуултаа дахин илгээнэ үү.')
             spoken = private_spoken_text(current)     # no staff mobile is read aloud (12/09 code review #2)
             result = voice.synthesize(spoken, body.get('voice'))
+            if teacher_bundle is not None:
+                # The teacher's source page changed while the sound was made: old words are not played (12/23, from 8765).
+                teacher_state = teachers.status()
+                if not teacher_state.get('available') or teacher_bundle != teacher_state.get('bundle_id'):
+                    voice.reset([result['id']])
+                    return self.error(409, 'Багшийн танилцуулга шинэчлэгдсэн. Асуултаа дахин илгээнэ үү.')
             result.update(route=current['route'], package_id=current['package_id'], spoken_text=spoken,
                           citations=current['citations'], answer_kind=current.get('answer_kind'))
             return self.send_json(200, result)

@@ -4,7 +4,6 @@ import tempfile
 import unittest
 
 import reading_room
-import test_demo_server as server_fixture
 
 PLAN = '''# План
 
@@ -77,32 +76,6 @@ class ReadingRoomTests(unittest.TestCase):
         rows = reading_room.reading_list(root)
         self.assertGreaterEqual(len(rows), 10)
         self.assertIn('RAG01', [row['guide'] for row in rows])
-
-
-class ReadingRoomHTTPTests(unittest.TestCase):
-    def setUp(self):
-        self.helper = server_fixture.DemoServerTests()
-        self.helper.setUp()
-        (self.helper.root / 'CORE').mkdir(exist_ok=True)
-        (self.helper.root / 'papers').mkdir(exist_ok=True)
-        (self.helper.root / 'CORE/WEEKLY-PLAN-2026-2027.mn.md').write_text(PLAN, encoding='utf-8')
-        (self.helper.root / 'papers/20-RAG01-delgerengui-hotoch-20261104.mn.md').write_text(GUIDE, encoding='utf-8')
-
-    def tearDown(self):
-        self.helper.tearDown()
-
-    def test_reader_routes(self):
-        status, body = self.helper.request('GET', '/reader')
-        self.assertEqual(status, 200)
-        self.assertIn('Өгүүлэл унших', body.decode('utf-8'))
-        self.assertEqual(self.helper.request('GET', '/reader/RAG01')[0], 200)
-        self.assertEqual(self.helper.request('GET', '/reader/RAG08')[0], 404)
-        for path in ('/reader/../CORE/WEEKLY-PLAN-2026-2027.mn.md', '/reader/rag01', '/reader/RAG01/x'):
-            self.assertEqual(self.helper.request('GET', path)[0], 404, path)
-
-    def test_reader_rejects_cross_site_and_wrong_host(self):
-        self.assertEqual(self.helper.request('GET', '/reader', headers={'Sec-Fetch-Site': 'cross-site'})[0], 403)
-        self.assertEqual(self.helper.request('GET', '/reader', headers={'Host': 'evil.example'})[0], 403)
 
 
 if __name__ == '__main__':

@@ -30,10 +30,9 @@ from tools.serve_device_demo import allowed_path
 from voice_runtime import EXPECTED_DECODING, PINNED_SOURCE, PINNED_REVISION, PINNED_SHA256
 
 ENTRYPOINTS = (
-    'DEMO.cmd', 'open_demo.py', 'demo_server.py', 'voice_runtime.py', 'rag_runtime.py',
+    'chat_server.py', 'web/index.html', 'web/app.js', 'voice_runtime.py', 'rag_runtime.py',
     'rule_selector.py', 'config/answer-selection.json',
-    'content_release.py', 'release_runtime.py', 'demo/index.html', 'demo/data.html',
-    'demo/admin.html', 'demo/admin.js', 'demo/admin.css', 'tools/start_local_llm.py',
+    'content_release.py', 'tools/build_chat_clone.py', 'tools/start_local_llm.py',
     'tools/manage_snapshot.py', 'tools/manage_content_release.py',
     'tools/start_public_demo.py', 'tools/serve_public_demo.py', 'tools/serve_device_demo.py',
 )
@@ -186,11 +185,11 @@ def data_files(root):
 
 
 def gateway_boundaries():
-    allowed = [('GET', '/'), ('GET', '/api/status'), ('GET', '/demo/audio/q01.wav'),
+    allowed = [('GET', '/'), ('GET', '/api/status'), ('GET', '/app.js'),
                ('POST', '/api/voice/transcribe'), ('POST', '/api/route')]
     denied = [('GET', '/admin'), ('GET', '/admin.js'), ('GET', '/api/admin/state'),
               ('POST', '/api/admin/publish'), ('GET', '/api/voice/references'),
-              ('GET', '/runtime/content.db'), ('GET', '/demo/audio/q04.wav'),
+              ('GET', '/runtime/content.db'), ('GET', '/api/voice/gemini/session'),
               ('GET', '/audio/q01.wav'), ('GET', '/api/voice/audio/not-an-owned-id'),
               ('GET', '/api/status?admin=true'), ('POST', '/api/reviews/stt')]
     if any(not allowed_path(*row) for row in allowed) or any(allowed_path(*row) for row in denied):

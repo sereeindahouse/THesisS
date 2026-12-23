@@ -159,6 +159,24 @@ class OutOfScopeTests(unittest.TestCase):
         self.assertEqual(result['referral']['office'], 'Сургалтын алба (4-р давхар, 406 тоот)')
 
 
+    def test_the_calendar_and_a_parents_meeting_are_training_office_matters(self):
+        # 12/23 (blind review): «Зуны амралт хэзээ вэ?» named no office; opening hours on a day off still name none.
+        office = lambda q: attach_referral({'answer': None, 'message': 'Олдсонгүй.', 'query': q}, load_referral(ROOT),
+                                           locate=lambda name: '4-р давхар')['referral']['office']
+        for query in ('Зуны амралт хэзээ вэ?', '2-р улирал хэзээ эхлэх вэ?', 'Эцэг эх уулзалт хэзээ болдог вэ?'):
+            self.assertEqual(office(query), 'Сургалтын алба (4-р давхар)', query)
+        self.assertEqual(office('Амралтын өдөр номын сан ажилладаг уу?'), 'Номын сан (4-р давхар)')
+        self.assertIsNone(office('Амралтын өдөр ажилладаг уу?'))
+
+    def test_an_office_whose_place_the_message_tells_is_not_named_again(self):
+        # 12/23 («Сургалтын албаны утас?»): the same office and room stood twice in one reply.
+        told = 'Сургалтын алба — тусдаа утасны дугаар бүртгэлд алга. Сургалтын алба: 4-р давхар, 406 тоот.'
+        result = attach_referral({'answer': None, 'message': told, 'query': 'Сургалтын албаны хичээлийн хуваарийн утас?'},
+                                 load_referral(ROOT), locate=lambda name: '4-р давхар, 406 тоот')
+        self.assertEqual(result['referral']['office'], 'Сургалтын алба (4-р давхар, 406 тоот)')
+        self.assertEqual(result['message'].count('406 тоот'), 1)
+        self.assertIn('Сургуулийн ерөнхий утас', result['message'])
+
     def test_a_scholarship_application_place_is_the_career_centre(self):
         # 12/21 (g5-followups): «Тэтгэлэг хаана өгөх вэ?» — the scholarship page is the career centre's; no invented place.
         office = lambda q: attach_referral({'answer': None, 'message': 'Олдсонгүй.', 'query': q}, load_referral(ROOT),

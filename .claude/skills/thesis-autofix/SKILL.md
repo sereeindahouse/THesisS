@@ -10,7 +10,7 @@ The user gave standing permission on 2026-11-17 (CLAUDE.md «Автомат за
 
 ## One round
 
-1. **State.** `git status`, HEAD, `http://127.0.0.1:8765/` returns 200 (else `.venv/Scripts/python.exe open_demo.py --no-browser`). Read the newest «not fixed» list (latest `papers/4*-*.mn.md` §5 and the top PROJECT-NOTE entry) and the last measurement files in `runtime/eval/` — they are the baseline for HEAD.
+1. **State.** `git status`, HEAD, `http://127.0.0.1:8780/` returns 200 (else start the copy's `chat_server.py`, see CLAUDE.md «Сервер»). Read the newest «not fixed» list (latest `papers/4*-*.mn.md` §5 and the top PROJECT-NOTE entry) and the last measurement files in `runtime/eval/` — they are the baseline for HEAD.
 2. **Find issues** (stop at 5 per round), in this order:
    - the «not fixed» list;
    - failures in W04 / W04-b / the 80-question set's **tune** split (never tune on `split=test`; read test failures only to report them);

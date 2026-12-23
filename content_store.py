@@ -237,6 +237,10 @@ class ContentStore:
             content[group] = [json.loads(row['payload_json']) for row in rows]
         return content
 
+    def _content(self, package_id):
+        """The package `preview` reads. Read again every time here, because this store can also import."""
+        return self.export(package_id)
+
     def list_records(self, kind='faq', *, package_id=None, allow_draft=False, as_of=None):
         package_id = self.package_id(package_id)
         content = self.export(package_id)
@@ -253,7 +257,7 @@ class ContentStore:
         if not isinstance(as_of, date) or isinstance(as_of, datetime):
             raise ValueError('as_of must be a date.')
         package_id = self.package_id(package_id)
-        content = self.export(package_id)
+        content = self._content(package_id)
         sources = {(s['document_id'], s['version']): s for s in content['sources']}
         facts = {f['fact_id']: f for f in content['facts']}
         items = facts if kind == 'fact' else {f['faq_id']: f for f in content['faqs']}

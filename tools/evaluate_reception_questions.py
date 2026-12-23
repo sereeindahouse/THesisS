@@ -51,7 +51,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('questions', type=Path)
     parser.add_argument('--out', type=Path, required=True)
-    parser.add_argument('--port', type=int, default=8765)
+    parser.add_argument('--port', type=int, default=8780)
     args = parser.parse_args(argv)
     data = json.loads(args.questions.read_text(encoding='utf-8'))
     rows, summary = [], collections.Counter()

@@ -6,13 +6,12 @@ import threading
 import unittest
 
 from content_store import ContentStore
-from demo_server import make_server
+from chat_http import fixture, make_server
 from project_policy import ContentUsePolicy
 from rag_runtime import ChatRAG
 from tools.serve_device_demo import allowed_path
 import test_teacher_media as media_fixtures
 import test_clarification_http as http_fixtures
-from test_demo_server import fixture
 
 
 class TeacherMediaHTTPTests(unittest.TestCase):
@@ -70,7 +69,6 @@ class TeacherMediaHTTPTests(unittest.TestCase):
     def test_profile_tts_uses_cached_exact_teacher_text_without_new_generation(self):
         result=self.profile();status,audio,_=self.speak(result)
         self.assertEqual(status,200,audio);self.assertEqual(self.voice.spoken[0][0],result['answer'])
-        self.assertFalse(audio['text_generated']);self.assertEqual(audio['answer_llm_calls'],0)
         self.assertEqual(audio['answer_kind'],'official_teacher_profile')
 
     def test_generic_request_clarifies_from_available_captured_subset(self):
@@ -153,8 +151,7 @@ class TeacherMediaHTTPTests(unittest.TestCase):
     def test_tampered_source_invalidates_previous_profile_tts_before_provider(self):
         result=self.profile();page=self.media.store/'page.html';page.write_bytes(page.read_bytes()+b' changed')
         self.assertEqual(self.speak(result)[0],409);self.assertFalse(self.voice.spoken)
-        status,catalog,_=self.request('GET','/api/teachers')
-        self.assertEqual(status,200);self.assertFalse(catalog['available']);self.assertEqual(catalog['profiles'],[])
+        self.assertFalse(self.media.manager.status()['available'])
 
     def test_source_changes_during_synthesis_never_return_stale_audio_url(self):
         result=self.profile();original=self.voice.synthesize
@@ -166,16 +163,16 @@ class TeacherMediaHTTPTests(unittest.TestCase):
         self.assertEqual(self.voice.deleted,['b'*32])
 
     def test_catalog_media_identity_host_origin_and_traversal_are_bounded(self):
-        status,catalog,_=self.request('GET','/api/teachers')
-        self.assertEqual(status,200);self.assertEqual(len(catalog['profiles']),1)
+        picture=self.profile()['teacher_cards'][0]['image_url']
+        self.assertEqual(self.request('GET',picture)[0],200)
         for path in ('/api/teacher-media/teacher-'+'0'*24,'/api/teacher-media/../../private.txt','/api/teacher-media/not-a-picture'):
             self.assertEqual(self.request('GET',path)[0],404)
-        self.assertEqual(self.request('GET','/api/teachers',headers={'Origin':'https://attacker.example'})[0],403)
-        self.assertEqual(self.request('GET','/api/teachers',headers={'Host':'attacker.example'})[0],403)
+        self.assertEqual(self.request('GET',picture,headers={'Origin':'https://attacker.example'})[0],403)
+        self.assertEqual(self.request('GET',picture,headers={'Host':'attacker.example'})[0],403)
 
     def test_gateway_exposes_only_public_teacher_get_routes_and_never_admin(self):
-        self.assertTrue(allowed_path('GET','/api/teachers'))
-        self.assertTrue(allowed_path('GET','/api/explorer/tree'))
+        self.assertTrue(allowed_path('GET','/api/knowledge'))
+        self.assertFalse(allowed_path('GET','/api/voice/gemini/session'))
         self.assertTrue(allowed_path('GET','/api/teacher-media/teacher-'+'a'*24))
         for method,path in (('POST','/api/teachers'),('GET','/api/teacher-media/../../x'),
                             ('GET','/api/admin/state'),('POST','/api/admin/publish'),('GET','/runtime/quality-media-20261021/teacher-media/manifest.json')):

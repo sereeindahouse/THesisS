@@ -5,7 +5,6 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import demo_server
 from llm_runtime import LLMRuntime
 from rag_runtime import ChatRAG, GroundedGenerator
 from rule_selector import (GEMMA_SELECTOR, RULE_SELECTOR, RuleSelectionGenerator, SAFE_DEFAULT,
@@ -74,17 +73,6 @@ class ConfigurationTests(unittest.TestCase):
     def test_gemma_remains_selectable_by_configuration(self):
         self.write(json.dumps(dict(selector=GEMMA_SELECTOR, local_llm_enabled=True)))
         self.assertIsInstance(default_generator(self.root), GroundedGenerator)
-
-    def test_environment_cannot_reenable_correction_llm(self):
-        (self.root / 'runtime').mkdir()
-        (self.root / 'runtime/rag-model.json').write_text(json.dumps(dict(
-            model='fixture-model', stt_correction_from_rag=True)), encoding='utf-8')
-        with patch.dict('os.environ', THESIS_LLM_MODEL='fixture-model'):
-            runtime = demo_server._transcription_corrector(self.root, None)
-        self.assertFalse(runtime.configured)
-        self.assertEqual(runtime.status()['llm_calls'], 0)
-        self.assertFalse(runtime.status()['network_probe'])
-
 
 class CommonQuestionAliasTests(unittest.TestCase):
     def test_closed_wordings_reach_the_stored_question_and_others_do_not(self):

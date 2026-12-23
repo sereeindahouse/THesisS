@@ -6,7 +6,6 @@ from urllib.parse import quote
 
 import report_room
 import seminar_room
-import test_demo_server as server_fixture
 
 SPEECH = '''# Семинарын яриа — слайд бүрээр (2026.11.24)
 
@@ -182,44 +181,6 @@ class ReportRoomTests(unittest.TestCase):
         files = report_room.report_files(root)
         self.assertGreaterEqual(len(files), 10)
         self.assertIn('Эх сурвалж', report_room.report_page(root, files[0].name[:-3]))
-
-
-class SeminarRoomHTTPTests(unittest.TestCase):
-    def setUp(self):
-        self.helper = server_fixture.DemoServerTests()
-        self.helper.setUp()
-        make_root_into = self.helper.root
-        for relative in ('CORE', 'papers', 'runtime'):
-            (make_root_into / relative).mkdir(exist_ok=True)
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        source = make_root(temp.name)
-        for path in source.rglob('*'):
-            target = make_root_into / path.relative_to(source)
-            if path.is_dir():
-                target.mkdir(parents=True, exist_ok=True)
-            elif not target.exists():
-                target.write_bytes(path.read_bytes())
-
-    def tearDown(self):
-        self.helper.tearDown()
-
-    def test_routes(self):
-        status, body = self.helper.request('GET', '/seminar')
-        self.assertEqual(status, 200)
-        self.assertIn('Яриагаа давтах', body.decode('utf-8'))
-        self.assertEqual(self.helper.request('GET', '/seminar/seminar-2026-11-17')[0], 200)
-        status, body = self.helper.request('GET', quote('/seminar-slide/28_Семинар_ШМТК_v105_16x10/01.png'))
-        self.assertEqual((status, body), (200, b'\x89PNG\x01'))
-        self.assertEqual(self.helper.request('GET', '/reports')[0], 200)
-        self.assertEqual(self.helper.request('GET', '/reports/52-latin-script-questions-20261123.mn')[0], 200)
-        for path in ('/seminar/../CLAUDE.md', '/seminar/seminar-2099-01-01', '/seminar-slide/28_Семинар_ШМТК_v105_16x10/01',
-                     '/seminar-slide/../../CLAUDE.md', '/reports/../CLAUDE', '/reports/CLAUDE'):
-            self.assertEqual(self.helper.request('GET', quote(path))[0], 404, path)
-
-    def test_routes_refuse_cross_site_and_wrong_host(self):
-        self.assertEqual(self.helper.request('GET', '/seminar', headers={'Sec-Fetch-Site': 'cross-site'})[0], 403)
-        self.assertEqual(self.helper.request('GET', '/reports', headers={'Host': 'evil.example'})[0], 403)
 
 
 if __name__ == '__main__':

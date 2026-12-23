@@ -73,6 +73,7 @@ PUBLIC_SITE_DEFAULTS = {'enabled': False, 'hosts': [], 'origins': [], 'voice': F
 PUBLIC_SITE_FORCED = {'enabled': True, 'hosts': [], 'origins': [], 'voice': False, 'listen': False,
                       'teacher_media': False, 'dataset_tab': False}
 VOICE_LIMITS_DEFAULTS = {'enabled': False, 'stt_per_day': 0, 'tts_per_day': 0}
+LOG_SWITCHES = ('enabled', 'delete_by', 'retention_days', 'review_queue', 'review_days', 'count_opt_outs')
 QUESTION_LOG_FORCED = {'enabled': False, 'review_queue': False, 'count_opt_outs': False, 'delete_by': None}
 # 2026-12-21 (board U1214-2, U1214-3): the «Тус болсон уу?» counts, too, start off in the school's copy.
 FEEDBACK_FORCED = {'enabled': False, 'delete_by': None}
@@ -385,6 +386,23 @@ def stop_if_private(paths, where):
                          'Remove them, or build into a new empty folder.')
 
 
+def kept_log_settings(target, source):
+    """config/question-log.json for a local copy built again (2026-12-23): the copy's own switches stay.
+
+    The text-free question count was switched on in the 8780 copy on 12/18 (delete_by set); every later build wrote the
+    repository's file over it, and the count stopped without a word. The repository's file stays switched off, and
+    the public build never gets here: it always writes QUESTION_LOG_FORCED."""
+    path = Path(target) / 'config/question-log.json'
+    try:
+        own = json.loads(path.read_text(encoding='utf-8-sig'))
+        settings = json.loads(source)
+    except (OSError, ValueError):
+        return source
+    if not isinstance(own, dict) or not isinstance(settings, dict):
+        return source
+    return settings_bytes({**settings, **{key: own[key] for key in LOG_SWITCHES if key in own}})
+
+
 def build(target, *, root=ROOT, with_model=True, with_key=True, port=8780, dry_run=False, python=None,
           public=False):
     target = Path(target).resolve()
@@ -393,6 +411,8 @@ def build(target, *, root=ROOT, with_model=True, with_key=True, port=8780, dry_r
         raise SystemExit('The copy must live outside the project folder.')
     items = plan(root, with_model=with_model, public=public)
     outbound = {}
+    if not public and isinstance(items.get('config/question-log.json'), bytes):
+        items['config/question-log.json'] = kept_log_settings(target, items['config/question-log.json'])
     if public:
         # 2026-12-09 (website report 3.4-1): no key ever, and no path of this computer in the launcher.
         with_key = False

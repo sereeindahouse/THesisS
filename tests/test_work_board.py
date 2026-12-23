@@ -7,7 +7,6 @@ import tempfile
 import unittest
 
 import work_board
-import test_demo_server as server_fixture
 
 REPO = Path(__file__).resolve().parents[1]
 TODAY = date(2026, 11, 20)
@@ -242,41 +241,6 @@ class RealBoardTests(unittest.TestCase):
         for item in view['items']:
             self.assertTrue(item['said_mn'].strip(), item['id'])
             self.assertIn(item['about'], work_board.ABOUT, item['id'])
-
-
-class WorkBoardHTTPTests(unittest.TestCase):
-    def setUp(self):
-        self.helper = server_fixture.DemoServerTests()
-        self.helper.setUp()
-        make_root(self.helper.root)
-        shutil.copy(REPO / 'demo/work.html', self.helper.root / 'demo/work.html')
-
-    def tearDown(self):
-        self.helper.tearDown()
-
-    def test_page_and_api(self):
-        status, body = self.helper.request('GET', '/work')
-        self.assertEqual(status, 200)
-        self.assertIn('Ажлын самбар', body.decode('utf-8'))
-        status, view = self.helper.request('GET', '/api/work')
-        self.assertEqual(status, 200)
-        self.assertEqual({row['key'] for row in view['question_sets']}, {'system', 'w04'})
-        token = view['csrf_token']
-        status, saved = self.helper.request('POST', '/api/work/item', {'id': 'A1120-1', 'status': 'doing', 'note': 'Засахыг зөвшөөрөв.'},
-                                            headers={'X-Work-Token': token})
-        self.assertEqual((status, saved['result']['status']), (200, 'doing'))
-
-    def test_writes_need_the_page_token_and_same_site(self):
-        self.assertEqual(self.helper.request('POST', '/api/work/item', {'id': 'A1120-1', 'note': 'x'})[0], 403)
-        self.assertEqual(self.helper.request('POST', '/api/work/item', {'id': 'A1120-1', 'note': 'x'},
-                                             headers={'X-Work-Token': 'guess'})[0], 403)
-        self.assertEqual(self.helper.request('GET', '/api/work', headers={'Sec-Fetch-Site': 'cross-site'})[0], 403)
-        self.assertEqual(self.helper.request('GET', '/api/work', headers={'Host': 'evil.example'})[0], 403)
-        token = self.helper.request('GET', '/api/work')[1]['csrf_token']
-        self.assertEqual(self.helper.request('POST', '/api/work/unknown', {}, headers={'X-Work-Token': token})[0], 404)
-        self.assertEqual(self.helper.request('POST', '/api/work/question', {'set': 'system', 'id': 'F01', 'base_sha': '0' * 64,
-                                             'fields': {'user_review': 'OK'}}, headers={'X-Work-Token': token})[0], 409)
-        self.assertEqual(json.loads((self.helper.root / work_board.BOARD).read_text(encoding='utf-8')), BOARD)
 
 
 if __name__ == '__main__':

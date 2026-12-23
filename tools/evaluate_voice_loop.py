@@ -171,7 +171,7 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cases',type=Path,default=ROOT/'data/voice-loop-dev-20261014.json')
     parser.add_argument('--output-dir',type=Path)
-    parser.add_argument('--base-url',default='http://127.0.0.1:8765')
+    parser.add_argument('--base-url',default='http://127.0.0.1:8780')
     parser.add_argument('--reuse-audio',type=Path,help='Replay byte-identical question audio from an earlier private run.')
     parser.add_argument('--render-report',type=Path,help='Render an existing private results.json without model/network calls.')
     parser.add_argument('--open-report',action='store_true',help='Open the local HTML report in the default browser.')

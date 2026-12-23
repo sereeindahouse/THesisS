@@ -128,6 +128,20 @@ class BuildChatCloneTest(unittest.TestCase):
         local = json.loads((self.normal / 'config/question-log.json').read_text(encoding='utf-8'))
         self.assertTrue(local['enabled'])                       # the local copy keeps the developer's settings
 
+    def test_a_local_copy_built_again_keeps_its_own_question_count(self):
+        # 12/23: switched on in the copy on 12/18, and every later build switched it off again.
+        clone.build(self.normal, root=self.src, with_model=False)
+        path = self.normal / 'config/question-log.json'
+        _write(path, dict(enabled=True, delete_by='2027-06-30', review_queue=False))
+        _write(self.src / 'config/question-log.json', dict(enabled=False, delete_by=None, review_days=9))
+        clone.build(self.normal, root=self.src, with_model=False)
+        log = json.loads(path.read_text(encoding='utf-8'))
+        self.assertEqual((log['enabled'], log['delete_by'], log['review_days']), (True, '2027-06-30', 9))
+        _write(self.public / 'config/question-log.json', dict(enabled=True, delete_by='2027-06-30'))
+        clone.build(self.public, root=self.src, with_model=False, public=True)      # the school's copy: always off
+        log = json.loads((self.public / 'config/question-log.json').read_text(encoding='utf-8'))
+        self.assertEqual((log['enabled'], log['delete_by']), (False, None))
+
     def test_public_build_carries_the_current_search_cache(self):
         cache = 'runtime/website-e5-' + 'a' * 64 + '.npz'
         _write(self.src / cache, b'npz')

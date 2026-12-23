@@ -799,6 +799,7 @@ class FollowupContactTests(unittest.TestCase):
         self.assertIsNone(result['answer'])
         self.assertIn('406 тоот', result['message'])
         self.assertIn('тусдаа утасны дугаар бүртгэлд алга', result['message'])
+        self.assertIn('Ажилтнуудын сургуулийн имэйл: З.Алба z.alba@nmct.edu.mn.', result['message'])
         self.assertIn('Зохиомол сан', self.ask('Зохиомол сангийн утас хэд вэ?')['message'])
 
     def test_office_email_lists_the_staff_school_emails_or_says_none_recorded(self):

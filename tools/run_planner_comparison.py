@@ -58,7 +58,7 @@ def run(label, port, extra_args=()):
 
 
 def with_server(port, body):
-    process = subprocess.Popen([server_python(), '-X', 'utf8', str(ROOT / 'demo_server.py'), '--port', str(port)],
+    process = subprocess.Popen([server_python(), '-X', 'utf8', str(ROOT / 'chat_server.py'), '--port', str(port)],
                                cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         status = wait_ready(port)

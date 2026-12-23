@@ -89,7 +89,7 @@ class PublicLauncherTests(unittest.TestCase):
                 if command[0] == str(fake_binary):
                     command = [base_python, '-u', '-c',
                         'import time; print("https://local-fixture.trycloudflare.com",flush=True); time.sleep(60)']
-                elif str(launcher.ROOT/'demo_server.py') in command:
+                elif str(launcher.ROOT/'chat_server.py') in command:
                     program = ('from http.server import BaseHTTPRequestHandler,HTTPServer\n'
                         'class H(BaseHTTPRequestHandler):\n'
                         ' def log_message(self,*args): pass\n'
@@ -170,7 +170,7 @@ class PublicLauncherTests(unittest.TestCase):
         base = dict(lifetime=120, backend_port=8766, port=8787,
                     cloudflared=launcher.ROOT/'runtime/nonexistent-fixture.exe', listening_dir=None)
         for changed in ({'lifetime': 7201}, {'lifetime': True}, {'lifetime': 60},
-                        {'backend_port': 8765}, {'port': 8765}, {'port': 8766}):
+                        {'backend_port': 8780}, {'port': 8780}, {'port': 8766}):
             with self.subTest(changed=changed), patch.object(launcher.subprocess, 'Popen') as spawn:
                 with self.assertRaises(ValueError): launcher.run_trial(argparse.Namespace(**dict(base, **changed)))
                 spawn.assert_not_called()

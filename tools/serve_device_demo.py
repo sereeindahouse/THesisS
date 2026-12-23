@@ -21,10 +21,10 @@ from urllib.parse import urlsplit
 
 COOKIE = '__Host-nmct_device'
 MAX_AUDIO = 8 * 1024 * 1024
-GET_PATHS = {'/', '/index.html', '/data', '/data.html', '/data.js', '/data.css', '/api/status', '/api/explorer', '/api/explorer/tree', '/api/teachers'}
-POST_PATHS = {'/api/route', '/api/search', '/api/preview', '/api/website-search',
-              '/api/conversation/reset', '/api/voice/transcribe', '/api/voice/speak',
-              '/api/voice/reset', '/api/voice/correct'}
+# The chat server's own routes (chat_server.py); never /api/voice/gemini/* (key setup, session token).
+GET_PATHS = {'/', '/index.html', '/app.js', '/api/status', '/api/knowledge'}
+POST_PATHS = {'/api/route', '/api/conversation/reset', '/api/voice/transcribe', '/api/voice/speak',
+              '/api/voice/reset', '/api/feedback'}
 CHECK_PAGE = '''<!doctype html><html lang="mn"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Android холболтын шалгалт</title>
 <style>body{font:17px system-ui;max-width:650px;margin:24px auto;padding:0 16px;line-height:1.6}button,a{display:inline-block;padding:12px;margin:8px 0}label{display:block;margin:12px 0}pre{white-space:pre-wrap}</style>
 <h1>Төхөөрөмжийн шалгалт</h1><p>Микрофоны зөвшөөрлийг шалгахдаа дуу бичихгүй, илгээхгүй. Доорх тэмдэглэл зөвхөн таны компьютерийн локал серверт хадгалагдана.</p>
@@ -45,8 +45,7 @@ def allowed_path(method, path):
     if method == 'GET':
         return path in GET_PATHS or bool(re.fullmatch(r'/api/voice/audio/[0-9a-f]{32}', path)) or bool(
             re.fullmatch(r'/api/teacher-media/teacher-[0-9a-f]{24}', path)) or bool(
-            re.fullmatch(r'/api/explorer/document/(?:png|pdf)-[0-9a-f]{20}', path)) or bool(
-            re.fullmatch(r'/demo/audio/q0[123]\.wav', path))
+            re.fullmatch(r'/api/dataset/[A-Za-z0-9_-]{1,64}', path))
     return method == 'POST' and path in POST_PATHS
 
 
@@ -55,8 +54,8 @@ def make_gateway(*, bind, port, backend_port, token, cert, key, result_dir, life
     if address.version != 4 or not address.is_private or address.is_unspecified:
         raise ValueError('Bind an explicit private IPv4 or loopback address, never all interfaces/public internet.')
     if (type(port) is not int or type(backend_port) is not int or not 1 <= port <= 65535
-            or not 1 <= backend_port <= 65535 or backend_port in {8765, port}):
-        raise ValueError('Use a separate loopback backend; preserve the main8765 demo.')
+            or not 1 <= backend_port <= 65535 or backend_port in {8780, port}):
+        raise ValueError('Use a separate loopback backend; preserve the main 8780 chat.')
     if not isinstance(token, str) or not re.fullmatch(r'[A-Za-z0-9_-]{40,100}', token):
         raise ValueError('Require a random capability of at least240bits.')
     if not 60 <= lifetime <= 7200:

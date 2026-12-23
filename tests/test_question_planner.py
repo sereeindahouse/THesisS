@@ -867,5 +867,37 @@ class ReviewRegressionTests(unittest.TestCase):
         self.assertEqual(parts[0], 'Клубын бүртгэл хэзээ эхлэх вэ?')
 
 
+class FreshQuestionWordingTests(unittest.TestCase):
+    """12/23: 40 fresh questions read blind; the answer was stored, the wording was not read."""
+
+    def one(self, query, previous=None):
+        parts = [part['query'] for part in planner().plan(query, previous=previous)['parts']]
+        self.assertEqual(len(parts), 1, parts)
+        return parts[0]
+
+    def test_everyday_wordings_reach_the_stored_question(self):
+        for query, want in (
+                ('Танай сургуулийг төгссөн хүн шууд их сургуулийн 3-р курст орж чаддаг юм уу?', '5-р курс төгссөний дараа ямар зам байдаг вэ?'),
+                ('Төгсөгчид голдуу юу хийдэг вэ', '5-р курс төгссөний дараа ямар зам байдаг вэ?'),
+                ('Одоо элсэлт авч байна уу?', 'Элсэлтийн бүртгэл хэзээ явагддаг вэ?'),
+                ('Ярилцлагын шалгалт хэдэн цагт болох вэ?', 'Элсэлтийн шалгалт хэзээ болдог вэ?'),
+                ('Хичээл завсарлага хэдэн минут үргэлжилдэг вэ?', 'Завсарлага хэдэн минут вэ?'),
+                ('Манай хүү гар бөмбөг тоглодог, секц байдаг уу?', 'Секц, дугуйлан байдаг уу?'),
+                ('Цээж зурганд ямар шаардлага тавьдаг вэ', 'Элсэхэд ямар бичиг баримт хэрэгтэй вэ?'),
+                ('Танай сургууль хувийн юм уу, улсын юм уу?', 'Сургуулийн өмчийн хэлбэр юу вэ?'),
+                ('Энэ улсын сургууль уу?', 'Сургуулийн өмчийн хэлбэр юу вэ?')):
+            with self.subTest(query=query):
+                self.assertEqual(self.one(query), want)
+
+    def test_another_thing_with_the_same_words_is_left_as_asked(self):
+        for query in ('Улсын олимпиадад хэн оролцсон бэ?', 'Төгсөгчдөөс алдартай хүн байгаа юу?', 'Захирлын туслахын нэрийг хэлнэ үү',
+                      'Хувийн мэдээллээ яаж өөрчлөх вэ?'):
+            with self.subTest(query=query):
+                self.assertNotIn(self.one(query), ('Сургуулийн өмчийн хэлбэр юу вэ?', '5-р курс төгссөний дараа ямар зам байдаг вэ?', 'Захирал хэн бэ?'))
+
+    def test_a_follow_up_that_points_with_ter(self):
+        self.assertEqual(self.one('тэр хэд дугаар өрөөнд байгаа вэ', previous='Эмч хаана суудаг вэ'), 'Эмч хаана байдаг вэ')
+
+
 if __name__ == '__main__':
     unittest.main()

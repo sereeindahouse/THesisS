@@ -487,6 +487,10 @@ def answering_sentences(query, text):
     body, tail = _split_tail(text)
     blocks = body.split('\n\n')
     for index, block in enumerate(blocks):
+        # 12/23: «Сургалт явуулж ирсэн түүх, туршлага:» above the paragraph is its heading, not an answer.
+        headed = block.split('\n')
+        if len(headed) == 2 and headed[0].rstrip().endswith(':') and len(headed[0].split()) <= 7:
+            block = headed[1]
         sentences = _sentences(block) if '\n' not in block else []
         if len(sentences) < 3:
             continue

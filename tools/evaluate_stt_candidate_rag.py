@@ -3,6 +3,9 @@
 prepare is entirely offline. run calls only the existing loopback /api/route,
 never a voice, correction, TTS, admin, training or external provider endpoint.
 Human correctness remains pending until a separately bound review is supplied.
+
+History (2026-12-23): this trial ran against the old 127.0.0.1:8765 server, which was removed; the file stays as
+the record of how that trial was done. A new trial needs the chat server's own requests (chat_server.py, 8780).
 """
 from __future__ import annotations
 

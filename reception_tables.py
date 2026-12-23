@@ -239,6 +239,8 @@ def spoken_form(text):
     text = re.sub(r'(?<!\w)(?:имейл|имеил|майл)(?=\w*)', 'имэйл', text, flags=re.I)
     # «даавуу тал» (fabric) typed for «давуу тал» (advantage), 11/28 (5).
     text = re.sub(r'(?<!\w)даавуу(?=\s+тал)', 'давуу', text, flags=re.I)
+    # «бодоо уулзаж болох болов уу»: the speech reader's «одоо» (12/23, a user-style chat).
+    text = re.sub(r'^\s*бодоо(?=\s+(?:уулз|байг|байн|завтай|чөлөөтэй|хаана|өрөөндөө))', 'одоо', text, flags=re.I)
     # «нөгөө … билээ» (that … again?) recalls a thing: «нөгөө» is a filler there, not «the other» (review).
     if re.search(r'\sбилээ\s*[?!.]*\s*$', text, re.I):
         text = re.sub(r'^\s*нөгөө\s+(?=\S)', '', text, flags=re.I)
@@ -294,6 +296,39 @@ def strip_context_clause(text):
     return re.sub(r'^\s*уулз\w*\s+гэсэн\s+юм(?:\s+аа)?\s*[,.]\s*(?=' + _LOCATION_ASK + r')', '', text, count=1, flags=re.I)
 
 
+# 12/23: other ways to ask what the tables answer. «хэдийд» is «хэдэн цагт»; «Эмч-ийн» is «Эмчийн» (a class code «ХИ-3» has
+# no small letter before the hyphen); «Барилга, дэд бүтцийн …» is one department's name; «багш нарын нэрийг хэлж өгөөч» asks
+# who they are; «Биеийн тамирын багшийн өрөө аль давхарт вэ» asks where the teacher sits; «Өнөөдөр 402 тоот сул уу» asks the
+# room's lessons that day; «…тай уулзмаар байна, яаж цаг авах вэ» asks how to meet; a parent who comes to fetch a child
+# asks when the class finishes.
+_ROOM_DAY_FREE = r'(?P<room>[а-яөүё]?\d{1,4}[а-яөүё]?)\s+(?:тоот|өрөө)(?:нд|д)?(?:\s+өрөө(?:нд)?)?'
+_FRESH_WORDINGS = tuple((re.compile(pattern, re.I), replacement) for pattern, replacement in (
+    (r'(?<!\w)хэдийд(?=\s+(?:эхэл|эхл|дуус|тар|ажилла|нээ|хаа|уулз|орох|ордог))', 'хэдэн цагт'),
+    (r'(?<!\w)хичээл\s+(хэдэн\s+цагт)\s+(эхлэх|эхэлдэг|тарах|дуусах)\s+(?:вэ\s+)?(өнөөдөр|маргааш|нөгөөдөр)(?=\s*[?!.]*$)',
+     r'\3 хичээл \1 \2 вэ'),
+    (r'(?<!\w)(барилга),\s+(?=дэд\s+бүтц)', r'\1 '),
+    (r'(?<!\w)хими\s+судлалын(?!\w)', 'химийн'),
+    (r'(?<!\w)багш\s+нарын\s+нэр(?:с)?(?:ийг)?\s+(?:' + _TELL_ME + r'|(?:юу|хэн)\s+(?:вэ|бэ)(?=\s*[?!.]*$))', 'багш нар хэн бэ'),
+    (r'(?<=\S\s)багшийн\s+(?:ажлын\s+)?өрөө\s+(?:аль|хэдэн|хэддүгээр|хэд)\s+давхарт(?:\s+(?:байдаг|байна|байрладаг))?(?=\s+(?:вэ|бэ)(?!\w))',
+     'багш хаана байдаг'),
+    (r'^\s*(?P<day>өнөөдөр|маргааш)\s+' + _ROOM_DAY_FREE + r'\s+сул(?:\s+(?:байна|байгаа|байх))?\s+(?:уу|юу)(?=\s*[?!.]*$)',
+     r'\g<room> өрөөнд \g<day> ямар хичээл орох вэ'),
+    (r'^\s*' + _ROOM_DAY_FREE + r'\s+(?P<day>өнөөдөр|маргааш)\s+сул(?:\s+(?:байна|байгаа|байх))?\s+(?:уу|юу)(?=\s*[?!.]*$)',
+     r'\g<room> өрөөнд \g<day> ямар хичээл орох вэ'),
+    (r'(уулзмаар\s+байна|уулзах\s+гэсэн\s+юм)[\s,.]+(?:яаж|хэрхэн|хаанаас)\s+(?:уулзах\s+)?цаг(?:аа)?\s+(?:авах|захиалах)(?:\s+(?:вэ|бэ))?(?=\s*[?!.]*$)',
+     r'\1'),
+    (r'(?<!\w)(ямар\s+хамтын\s+ажиллагаа)\s+(?:байдаг|байна|бий)(?=\s+(?:вэ|бэ)(?!\w))', r'\1тай'),
+    (r'(?<!\w)китами(?:гийн)?\s+(?:технологийн\s+)?(?:их\s+)?сургуультай(?!\w)', 'Китамигийн ТИС-тэй'),
+    (r'(?<!\w)ирээдүйн\s+жил(?!\w)', 'ирэх жилийн'),
+    # «Эмч байдаг уу танайд?»: the place said after the question.
+    (r'(?<=\w)\s+(уу|үү|юу|вэ|бэ)\s+(?:танайд|танай\s+сургуульд|энд)(?=\s*[?!.]*$)', r' \1'),
+)) + (
+    (re.compile(r'(?<=[а-яөүё]{2})-(?=(?:ийн|ын|ний|ны|тай|тэй)(?!\w))'), ''),
+    (re.compile(r'^(?=.*(?<!\w)(?i:хүүхдээ|хүүгээ|охиноо|дүүгээ)(?!\w))(?=.*(?<!\w)(?i:авахаар|авах|авч)(?!\w))(?=.*(?<!\w)(?i:цагт)(?!\w))'
+                r'.*?(?<!\w)(?P<group>[А-ЯӨҮЁ]{2,3}-\d)(?!\w).*$', re.S), r'\g<group> анги хичээл хэдэн цагт тардаг вэ'),
+)
+
+
 def normalize_wording(text):
     """Spoken and typed wordings in one form (round 8): «хэд/хэдэн давхарт» asks «хэддүгээр
     давхарт», «лаб» is «лаборатори», «хаана суудаг» is «хаана байдаг». The question planner and
@@ -302,6 +337,9 @@ def normalize_wording(text):
     for pattern, replacement in _SHORT_FORMS:
         text = re.sub(pattern, replacement, text, flags=re.I)
     text = strip_context_clause(text)
+    # 12/23 (40 fresh questions, read blind): the data was recorded, the wording was not read.
+    for pattern, replacement in _FRESH_WORDINGS:
+        text = pattern.sub(replacement, text)
     # 12/20 (Latin bank): «захирал одоо сургуульд байгаа юу», «… сургууль дээр байгаа юу» is «захирал одоо байгаа юу»; the
     # place word hid the post from the desk and a news item about a Japanese school's director was shown instead.
     text = re.sub(r'(?<!\w)сургуул(?:ь|и)д(?:ээ)?\s+(?=(?:байгаа юу|байна уу|байх уу)(?!\w))', '', text, flags=re.I)
@@ -498,6 +536,11 @@ _DATE_SCHOOL = re.compile(r'хичээл|хуваарь|амар|амр|ажил
 _DATE_REST = re.compile(r'(?<!\w)(?:амра(?:х|на)|амар(?:даг|на)(?!\w)|амралт)', re.I)
 # «1/10-ээс дээш тасалбал», «7/24 ажилладаг»: a bare M/D with these is a fraction or a figure of speech.
 _FRACTION_CUE = re.compile(r'тасал|тасл|ирц|кредит|хувь|дээш|доош', re.I)
+# «Дараа долоо хоногийн лхагва гарагт»: one date too — next week's Wednesday, which near the end of the term is after it
+# (12/23: the term's Wednesday lessons were told for 12/30).
+_NEXT_WEEK_DAY = re.compile(r'(?<!\w)(?:дараа(?:гийн)?|дараачийн|ирэх|ирж\s+буй)\s+(?:долоо|7)\s+хоног(?:ийн|т)?\s+'
+                            r'(?P<weekday>даваа|мягмар|лхагва|пүрэв|баасан|бямба|ням)(?:\s+гараг)?'
+                            r'(?:т|д|ийн|ын|ны)?(?!\w)', re.I)
 # A message that is only a date («12 сарын 28-нд?», «тэгвэл 12/23?»).
 _DATE_ONLY = re.compile(r'\s*(?:(?:тэгвэл|харин|за)\s+)?(?:(?:' + _CALENDAR_DATE.pattern + r'))\s*[?？!.]*\s*', re.I)
 _DATE_OTHER = re.compile(r'элсэ|бүртг|шалгалт|олимпиад|хурал|хаалга|өдөрлөг|төлбөр|тэмцээн|арга\s+хэмжээ|наадам|'
@@ -513,6 +556,12 @@ def asked_date(query, today):
     """(date, (start, end)) of the one calendar date the question names, or None. Without a year, the date nearest to
     today («1 сарын 5» asked in December is next January)."""
     found = list(_CALENDAR_DATE.finditer(query))
+    if not found:
+        said = _NEXT_WEEK_DAY.search(query)
+        if said is None:
+            return None
+        monday = today + timedelta(days=7 - today.weekday())
+        return monday + timedelta(days=_DAY_LOOKUP[said['weekday'].casefold()]), said.span()
     if len(found) != 1:
         return None
     match = found[0]
@@ -1387,7 +1436,8 @@ class ReceptionAnswerPath:
             # 11/23 (check set Q36): a class code alone, without «анги» («КУ-4 мягмар гарагт хэдэн цагаас хичээлтэй вэ?»).
             ('class_day', r'([А-ЯӨҮЁ]{2,3}-\d) (?:(даваа|мягмар|лхагва|пүрэв|баасан|бямба|ням) гарагт|'
                           r'(өнөөдөр|маргааш|нөгөөдөр)) хэдэн цагт хичээлтэй вэ'),
-            ('term_dates', r'(?:(?:энэ|сургуулийн) )?(?:улирал|улирлын хичээл|хичээлийн улирал) хэзээ (дуус\w*|эхл\w*|эхэл\w*)(?: (?:вэ|бэ))?'),
+            # 12/23: «Намрын улирал хэзээ эхэлдэг вэ?» too, while the stored term is the autumn's.
+            ('term_dates', r'(?:(?:энэ|сургуулийн) )?(?:(?:намрын|1-р|нэгдүгээр) )?(?:улирал|улирлын хичээл|хичээлийн улирал) хэзээ (дуус\w*|эхл\w*|эхэл\w*)(?: (?:вэ|бэ))?'),
             # Round 16: «Хичээл хэзээ эхэлсэн бэ?» showed a unit's founding in 2014. Only the past: «Хичээл
             # хэзээ дуусах вэ?» may ask about today's lessons.
             ('term_dates', r'(?:энэ )?(?:хичээлийн (?:шинэ )?жил|хичээл) хэзээ (эхэлсэн)(?: (?:вэ|бэ))?'),
@@ -1432,7 +1482,7 @@ class ReceptionAnswerPath:
                             r'(?:хэдээс хэд хүртэл|хэдэн цагаас хэдэн цаг хүртэл|хэдэн цагт|хэдэн цагаас|хэзээ)'
                             r'(?: (?:байдаг|болдог|эхэлдэг))?(?: вэ)?'),
             # Round 9: «Хичээлийн хуваарь хаанаас харах вэ?» — the class timetable is shown here, by class.
-            ('timetable_where', r'(?:хичээлийн |ангийн )?хуваар\w* (?:хаанаас|хаана) (харах|үзэх|олох|харж болох)(?: вэ)?'),
+            ('timetable_where', r'(?:хичээлийн |ангийн |цагийн )?хуваар\w* (?:хаанаас|хаана) (харах|үзэх|олох|харж болох)(?: вэ)?'),
             # 11/25: «Н.Соронзонболд багш гэж хэн бэ?», «… багшийн талаар хэлж өгөөч», or the name alone — who the
             # person is (post, room, school e-mail, lessons); «… гэж хэн бэ?» reached «Асуусан хүний нэр олдсонгүй».
             # Only a name written with its initial (the planner adds it), so «Математикийн багш хэн бэ?» stays a
@@ -1513,7 +1563,8 @@ class ReceptionAnswerPath:
             ('class_hours', r'(.{1,120}?) анги(?:йн)? хичээл(?:үүд)? (?:хэдэн цагт|хэдэн цагаас) (?:дуус|тар|эхэл|эхл)\w*'
                             r'(?: (?:вэ|бэ))?'),
             # Round 18: «КУ-2 ангийн хуваарь» — the timetable asked as at the desk, without a question word.
-            ('class_week', r'(.{1,120}?) анги(?:йн)? (?:хичээлийн )?хуваарь(?: (?:юу|ямар) (?:вэ|бэ)| (?:харуулна уу|харуулаач|'
+            ('class_week', r'(?:энэ )?(?:долоо|7) хоногийн (?:хичээлийн )?хуваарь ([А-ЯӨҮЁа-яөүё]{2,3}-\d)(?: анги(?:йн)?)?'),
+            ('class_week', r'(.{1,120}?) анги(?:йн)? (?:энэ )?(?:хичээлийн |цагийн |(?:долоо|7) хоногийн )*хуваарь(?: (?:юу|ямар) (?:вэ|бэ)| (?:харуулна уу|харуулаач|'
                            r'хэлнэ үү|хэлээч))?'),
             # Round 12: «Маргааш амралтын өдөр үү?», «Өнөөдөр хичээлтэй юу?» — the school calendar.
             ('calendar_day', r'(өнөөдөр|маргааш|(?:ирэх|дараа(?:гийн)?) долоо хоногт?) (?:амралтын өдөр|амралт|хичээлтэй|хичээл орох|хичээл орно|хичээл байх)(?: (?:үү|уу|юу))?'),
@@ -1617,7 +1668,7 @@ class ReceptionAnswerPath:
             return True
         if self.complete and self._department_staff(query) is not None:
             return True
-        if self._labs(query) is not None:
+        if self._labs(query) is not None or self._class_subject(query) is not None:
             return True
         if self._asks_lunch_break(query) or self._asks_school_hours(query) or self._asks_weekend_hours(query):
             return True
@@ -1887,7 +1938,9 @@ class ReceptionAnswerPath:
             if not person.role.strip():
                 continue      # no recorded post: never a post holder
             own = re.findall(r'[а-яөүё]+', _key(person.role + ' ' + person.department))
-            if all(any(other == word or (len(word) >= 4 and other.startswith(word[:4])) for other in own)
+            # «Эмчийн имэйл хаяг юу вэ?» (12/23): a three-letter post is known without its ending.
+            if all(any(other == word or other == re.sub(r'(?:ийн|ын|ний|ны)$', '', word)
+                       or (len(word) >= 4 and other.startswith(word[:4])) for other in own)
                    for word in words):
                 found.append(person)
         # «захирлын нэр» names the director, not also «Захирлын туслах»: a post whose every word was
@@ -2233,6 +2286,27 @@ class ReceptionAnswerPath:
             return None, 'reception_lookup_missing'
         return day, self._calendar_reason(now, day)
 
+    def _weekday_after_term(self, word, reason, now):
+        """«Мягмар гарагт …» asked when the coming Tuesday is after the term's end (from 12/23 on): the question is about
+        the timetable's Tuesday, not that date, so the term's timetable answers and this sentence says until when it
+        holds. None for a date, «өнөөдөр», «маргааш»: those are days, and then the term's end is the answer; and None once
+        the term is over: the stored timetable is then the last term's."""
+        name = _key(word).replace(' гарагт', '').replace(' гараг', '').strip()
+        if (reason != 'reception_outside_term' or name not in _DAY_LOOKUP
+                or not self.tables.term_start <= now.date() <= self.tables.term_end):
+            return None
+        return ' Энэ улирлын хуваарь; улирал ' + self.tables.term_end.isoformat() + '-нд дуусна.'
+
+    def _term_note(self, word, now):
+        """Until when the timetable of a weekday word holds, once that is close: the _weekday_after_term sentence in the
+        term's last days, and after the term that it is the ended term's timetable; '' otherwise."""
+        if not isinstance(now, datetime) or not self._calendar_known():
+            return ''
+        if now.date() > self.tables.term_end:
+            return ' Энэ нь ' + self.tables.term_end.isoformat() + '-нд дууссан улирлын хуваарь.'
+        _, reason = self._day_from_word(word, now)
+        return self._weekday_after_term(word, reason, now) or ''
+
     def _school_time_reply(self, query, intent, value, now, reply, missing):
         """12/21 (board time-8 … time-12, followup-8): questions about the school day and an hour that the timetable and the
         confirmed hours answer. Only what the tables hold; a calendar they lack is said to be missing, with the office."""
@@ -2293,7 +2367,10 @@ class ReceptionAnswerPath:
             label = label[:1].upper() + label[1:]
             if reason == 'reception_holiday':
                 return reply(label + ' нь бүртгэсэн амралтын өдөр; хуваарьт хичээл байхгүй.', 'timetable', 'reception_holiday')
-            if reason == 'reception_outside_term':
+            after_term = self._weekday_after_term(value, reason, now)
+            if after_term:
+                label = _MN_DAYS[day.weekday()].capitalize() + ' гарагт'
+            elif reason == 'reception_outside_term':
                 return reply(label + ' хичээлийн улирлаас (' + tables.term_start.isoformat() + ' – ' + tables.term_end.isoformat()
                              + ') гадуур.', 'timetable', 'reception_outside_term')
             lessons = [lesson for lesson in tables.timetable if lesson.day == _DAYS[day.weekday()]]
@@ -2302,7 +2379,8 @@ class ReceptionAnswerPath:
             first = min(lesson.interval[0] for lesson in lessons)
             groups = {lesson.group for lesson in lessons}
             return reply(label + ' хуваарьт ' + str(len(groups)) + ' анги хичээлтэй; хамгийн эрт хичээл ' + _clock(first)
-                         + '-д эхэлнэ. Эхлэх цаг ангиас хамаарна: ангийн кодоо хэлбэл тухайн ангийн хуваарийг харуулна.',
+                         + '-д эхэлнэ. Эхлэх цаг ангиас хамаарна: ангийн кодоо хэлбэл тухайн ангийн хуваарийг харуулна.'
+                         + (after_term or ''),
                          'timetable', 'reception_day_start')
         if intent in ('time_classes', 'now_classes'):
             if intent == 'now_classes':
@@ -2319,7 +2397,10 @@ class ReceptionAnswerPath:
             label = label[:1].upper() + label[1:]
             if reason == 'reception_holiday':
                 return reply(label + ' нь бүртгэсэн амралтын өдөр; хуваарьт хичээл байхгүй.', 'timetable', 'reception_holiday')
-            if reason == 'reception_outside_term':
+            after_term = self._weekday_after_term(word, reason, now)
+            if after_term:
+                label = _MN_DAYS[day.weekday()].capitalize() + ' гарагт'
+            elif reason == 'reception_outside_term':
                 return reply(label + ' хичээлийн улирлаас (' + tables.term_start.isoformat() + ' – ' + tables.term_end.isoformat()
                              + ') гадуур.', 'timetable', 'reception_outside_term')
             hour, minute_text = clock.split(':')
@@ -2332,11 +2413,13 @@ class ReceptionAnswerPath:
             if not rows:
                 if not tables.timetable_complete:
                     return missing('reception_timetable_incomplete')
-                return reply(said + ' ' + _clock(minute) + '-д хуваарьт хичээлтэй анги алга.', 'timetable', 'reception_time_classes')
+                return reply(said + ' ' + _clock(minute) + '-д хуваарьт хичээлтэй анги алга.' + (after_term or ''), 'timetable',
+                             'reception_time_classes')
             shown = '; '.join(group + (' (' + ', '.join(dict.fromkeys(room for room in rooms if room)) + ' тоот)'
                                        if any(rooms) else '') for group, rooms in sorted(rows.items()))
             return reply(said + ' ' + _clock(minute) + '-д хуваарьт хичээлтэй ' + str(len(rows)) + ' анги: ' + shown
-                         + '. Хуваарь өөрчлөгдсөн байж болно; бодит байршлыг батлахгүй.', 'timetable', 'reception_time_classes')
+                         + '. Хуваарь өөрчлөгдсөн байж болно; бодит байршлыг батлахгүй.' + (after_term or ''), 'timetable',
+                         'reception_time_classes')
         # class_at
         name, day_word, clock, period = value
         group = next((group for group in tables.classes if _key(group.group) == _key(name)), None)
@@ -2348,7 +2431,8 @@ class ReceptionAnswerPath:
         if reason == 'reception_holiday':
             return reply(group.group + ' — ' + _key(day_word) + ' нь бүртгэсэн амралтын өдөр; хуваарьт хичээл байхгүй.',
                          'timetable', 'reception_holiday')
-        if reason == 'reception_outside_term':
+        after_term = self._weekday_after_term(day_word, reason, now)
+        if reason == 'reception_outside_term' and not after_term:
             return reply(group.group + ' — ' + _key(day_word) + ' хичээлийн улирлаас (' + tables.term_start.isoformat() + ' – '
                          + tables.term_end.isoformat() + ') гадуур.', 'timetable', 'reception_outside_term')
         lessons = sorted((lesson for lesson in tables.timetable if _key(lesson.group) == _key(group.group)
@@ -2366,7 +2450,7 @@ class ReceptionAnswerPath:
         when = (_key(day_word) + ' (' + _MN_DAYS[day.weekday()] + ' гараг)') if _key(day_word) in _RELATIVE_DAYS \
             else _MN_DAYS[day.weekday()] + ' гарагт'
         whole = '; '.join(slot_text(items) for items in by_time.values())
-        tail = ' Хуваарь өөрчлөгдсөн байж болно; бодит байршлыг батлахгүй.'
+        tail = ' Хуваарь өөрчлөгдсөн байж болно; бодит байршлыг батлахгүй.' + (after_term or '')
         if period:
             number = int(period)
             slots = list(by_time.values())
@@ -2440,14 +2524,15 @@ class ReceptionAnswerPath:
             return None
         return now.weekday()
 
-    def _day_lessons(self, weekday, *, teacher=None, group=None, room=None):
+    def _day_lessons(self, weekday, *, teacher=None, group=None, room=None, subjects=None):
         """One day's lessons of a teacher, a class or a room in time order, a joint lesson once:
         «09:35-11:05 Алгоритмын үндэс (КУ-1; 612 тоот)»."""
         slots = {}
         for lesson in self.tables.timetable:
             if (lesson.day != _DAYS[weekday] or teacher is not None and _key(lesson.teacher) != _key(teacher)
                     or group is not None and _key(lesson.group) != _key(group)
-                    or room is not None and _key(lesson.room) != _key(room)):
+                    or room is not None and _key(lesson.room) != _key(room)
+                    or subjects is not None and lesson.subject not in subjects):
                 continue
             slot = slots.setdefault((lesson.interval, lesson.time, lesson.subject), dict(groups=[], rooms=[], teachers=[]))
             for field, value in (('groups', lesson.group), ('rooms', lesson.room), ('teachers', lesson.teacher)):
@@ -3175,6 +3260,34 @@ class ReceptionAnswerPath:
         r'|лаборатори(?:уд)?\s+(?:нь\s+)?(?:ямар(?:\s+ямар)?|хаана(?:\s+(?:байдаг|байна|байрладаг))?)\s+(?:вэ|бэ)'
         r'|(?:ямар\s+(?:ямар\s+)?)?лаборатори(?:уд)?\s+(?:байдаг|бий|байгаа)\s+(?:вэ|бэ|уу|юу))\s*[?？.!]*\s*', re.I)
 
+    # 12/23 (40 fresh questions): «КУ-1 ангийн англи хэл хэзээ орох вэ?» asked back «аль ангийн» though the timetable holds it.
+    _CLASS_SUBJECT = re.compile(
+        r'\s*(?P<group>[А-ЯӨҮЁа-яөүё]{2,3}-\d)(?:\s+анги(?:йн|д)?)?\s+(?P<subject>[А-ЯӨҮЁа-яөүё][А-ЯӨҮЁа-яөүё ]{2,60}?)(?:\s+хичээл)?\s+'
+        r'(?:хэзээ|хэдэн\s+цагт|(?:аль|ямар)\s+(?:өдөр|өдрүүдэд|гарагт))(?:\s+(?:ордог|орох|орно|байдаг|байх|болдог|эхэлдэг))?'
+        r'(?:\s+(?:вэ|бэ))?\s*[?？.!]*\s*', re.I)
+
+    def _class_subject(self, query):
+        """(class, {subject, …}) when a recorded class's lessons of one subject are asked, or None."""
+        if self.tables is None or not isinstance(query, str) or len(query) > 160:
+            return None
+        asked = self._CLASS_SUBJECT.fullmatch(normalize_wording(query))
+        group = asked and self._group_named(asked['group'].upper())
+        # A teacher, a day or an exam is asked by other readers.
+        if not group or re.search(r'(?<!\w)(?:багш|өнөөдөр|маргааш|нөгөөдөр|гараг|шалгалт|даваа|мягмар|лхагва|пүрэв|баасан)', asked['subject'], re.I):
+            return None
+        named = self._subject_teachers(asked['subject'])
+        subjects = {lesson.subject for lesson in self.tables.timetable
+                    if _key(lesson.group) == _key(group.group) and lesson.subject in named}
+        return (group, subjects) if subjects else None
+
+    def _class_subject_reply(self, query, group, subjects, now):
+        prefix = '[FAKE / ЗОХИОМОЛ ЖИШЭЭ] ' if self.tables.is_fake else ''
+        days = [(_MN_DAYS[weekday], self._day_lessons(weekday, group=group.group, subjects=subjects)) for weekday in range(len(_DAYS))]
+        note = self._term_note('даваа', now)
+        return self._result(query, prefix + group.group + ' анги — ' + ', '.join(sorted(subjects)) + ' долоо хоногт:\n'
+                            + '\n'.join('• ' + day[:1].upper() + day[1:] + ': ' + '; '.join(lessons) for day, lessons in days if lessons)
+                            + '\nХуваарь өөрчлөгдөж болно.' + note, 'reception_class_subject', source_table='timetable')
+
     def _labs(self, query):
         """(department or None for every lab, that department's lab rooms, the labs no department is recorded for), or
         None when the question is not about the labs."""
@@ -3399,6 +3512,10 @@ class ReceptionAnswerPath:
         tail = (' Албан тушаал: ' + person.role + '.' if person.role else '') + self._workplace(person) + \
             ' Хуваарь өөрчлөгдөж болно; өрөөндөө байгааг батлахгүй.' + \
             (' Уулзах цагаа сургуулийн имэйлээр тохирно уу: ' + person.email + '.' if person.email else '')
+        # 12/23 (blind reading): «2 дахь өдөр 11 цагийн үед уулзвал …» in the term's last days asks about the timetable's Tuesday.
+        weekly = self._weekday_after_term(day_word, reason, now) if day_word else None
+        if weekly:
+            reason, tail = None, tail + weekly
         if reason == 'reception_outside_term':
             # 12/17 audit: after the term the reply lost the office and the e-mail, which do not end with it.
             when = 'одоо' if day_word is None else target.strftime('%m/%d')
@@ -3407,6 +3524,8 @@ class ReceptionAnswerPath:
                                 + ') гадуур тул хичээлийн хуваарь алга.' + tail, reason, source_table='timetable')
 
         def label(day):
+            if weekly:
+                return _MN_DAYS[day.weekday()] + ' гарагт'
             said = {0: 'өнөөдөр', 1: 'маргааш', 2: 'нөгөөдөр'}.get((day - today).days)
             return (said + ' (' + _MN_DAYS[day.weekday()] + ', ' if said else _MN_DAYS[day.weekday()] + ' (') \
                 + day.strftime('%m/%d') + ')'
@@ -3614,6 +3733,9 @@ class ReceptionAnswerPath:
         labs = self._labs(query)
         if labs is not None:
             return self._labs_reply(query, *labs)
+        subject = self._class_subject(query)
+        if subject is not None:
+            return self._class_subject_reply(query, *subject, now)
         slots = self._teacher_time_slots(query) if self.complete else None
         if slots is not None:
             made = self._teacher_time_reply(query, slots, now)
@@ -3872,7 +3994,7 @@ class ReceptionAnswerPath:
                 return reply(text + '. Бодит байдлыг батлахгүй.', 'timetable', 'reception_room_now')
             listed = '; '.join(dict.fromkeys(lesson_text(lesson) for lesson in today))
             return reply(room + ' тоот — ' + when + ' ' + ('бүртгэсэн хичээл: ' + listed if today else 'хуваарьт хичээл бүртгэгдээгүй')
-                         + '. Хуваарь өөрчлөгдсөн байж болно.', 'timetable', 'reception_room_day')
+                         + '.' + self._term_note(value[1], now) + ' Хуваарь өөрчлөгдсөн байж болно.', 'timetable', 'reception_room_day')
         if intent in ('teacher_day', 'teacher_day_rooms'):
             # «Б.Сэлмаа багш маргааш хичээлтэй юу?»: lessons in the published timetable that day
             # only (busy/free and times); presence in the office is never confirmed.
@@ -3891,8 +4013,8 @@ class ReceptionAnswerPath:
             times = list(dict.fromkeys(lesson.time + (' (' + lesson.room + ' тоот)' if intent == 'teacher_day_rooms' else '')
                                        for lesson in lessons))
             status = ('хуваариар хичээлтэй: ' + ', '.join(times)) if times else 'хуваарьт хичээл бүртгэгдээгүй (сул)'
-            return reply(person.name + ' — ' + when + ' ' + status
-                         + '. Хуваарь өөрчлөгдсөн байж болно; өрөөндөө байгааг батлахгүй.', 'timetable',
+            return reply(person.name + ' — ' + when + ' ' + status + '.' + self._term_note(day, now)
+                         + ' Хуваарь өөрчлөгдсөн байж болно; өрөөндөө байгааг батлахгүй.', 'timetable',
                          'reception_teacher_day_rooms' if intent == 'teacher_day_rooms' else 'reception_teacher_day')
         if intent == 'place_exists':
             found = self._service(value)
@@ -3933,6 +4055,10 @@ class ReceptionAnswerPath:
                 # general phone (added to a note like this one).
                 text = ((found[1].name + ' — тусдаа утасны дугаар бүртгэлд алга. ' + self._office_text(found[1], found[0]))
                         if found else (people[0].department + ' — тусдаа утасны дугаар бүртгэлд алга.'))
+                # 12/23: without a phone the staff's school e-mails are the way to reach the office.
+                mails = [person.name + ' ' + person.email for person in people if person.email][:4]
+                if mails:
+                    text += ' Ажилтнуудын сургуулийн имэйл: ' + ', '.join(mails) + '.'
                 result = self._result(query, None, 'reception_office_phone', source_table='rooms')
                 result['message'] = prefix + text
                 return result
@@ -4353,6 +4479,8 @@ class ReceptionAnswerPath:
             return reply(text, 'timetable', 'reception_week_holidays')
         if intent == 'term_dates':
             if not (self.tables.calendar_bound and self.tables.term_start and self.tables.term_end):
+                return missing('reception_calendar_unknown')
+            if self.tables.term_start.month < 8 and re.search(r'(?<!\w)(?:намрын|1-р|нэгдүгээр)\s+улир', _key(query)):
                 return missing('reception_calendar_unknown')
             return reply('Ресепшний хуваарийн хүснэгтэд бүртгэсэн энэ улирлын хугацаа: '
                          + self.tables.term_start.isoformat() + '-оос ' + self.tables.term_end.isoformat()

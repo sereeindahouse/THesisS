@@ -6,7 +6,7 @@ A follow-up pair asks the previous question first, then the follow-up with that 
 Staff mobiles never reach the output: the server hides them, and the saved text is masked again.
 
     .venv/Scripts/python.exe tools/probe_questions.py runtime/eval/probe-bank.json \
-        --port 8765 --out runtime/eval/probe-<label>.json
+        --port 8780 --out runtime/eval/probe-<label>.json
 """
 import argparse
 import json
@@ -39,7 +39,7 @@ def row(query, result):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('bank', type=Path)
-    parser.add_argument('--port', type=int, default=8765)
+    parser.add_argument('--port', type=int, default=8780)
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--no-context', action='store_true', help='send follow-ups without the previous question')
     args = parser.parse_args()

@@ -353,6 +353,8 @@ class ReadableRagAnswerTests(unittest.TestCase):
         shown = answering_sentences('Гадаад хэлний хичээл байдаг уу?', paragraph)
         self.assertEqual(shown, 'Тэнхим байгалийн ухаан, гадаад хэл, биеийн тамир зэрэг хичээлүүдийг заана.')
         # Not a yes/no question about existence: the paragraph stays whole.
+        # 12/23: a heading line above the paragraph goes with it.
+        self.assertEqual(answering_sentences('Гадаад хэлний хичээл байдаг уу?', 'Түүх, туршлага:\n' + paragraph), shown)
         self.assertEqual(answering_sentences('Гадаад хэлний хичээл хэзээ эхлэх вэ?', paragraph), paragraph)
         # Fewer than three sentences, or no sentence that shares two words: nothing is cut.
         two = 'Тэнхим гадаад хэл, биеийн тамир зэрэг хичээлүүдийг заана. Спортын тэмцээн болно.'

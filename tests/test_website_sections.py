@@ -12,7 +12,7 @@ from answer_presentation import drop_yes, named_first, present  # noqa: E402
 import build_website_sections as cutter  # noqa: E402
 from reception_tables import ReceptionAnswerPath  # noqa: E402
 from website_sections import (MAX_ANSWER_CHARS, Section, SectionIndex, asks_what, content_stems, describes, holds,  # noqa: E402
-                              same_word, section_text, stem)
+                              news_date, news_series, same_word, section_text, stem)
 
 SITE = 'https://school.example'
 PARAGRAPH = 'Энд оюутнууд бие даан суралцаж, багаар ажиллаж, чөлөөт цагаа өнгөрөөдөг тохилог орчин бүрдсэн.'
@@ -39,6 +39,47 @@ def index():
         section('/news/naadam', 'НАМРЫН НААДАМ', 'НАМРЫН НААДАМ', 'Намрын наадам амжилттай боллоо. ' + PARAGRAPH),
         section('/news/zaal', 'Уншлагын танхим шинэчлэгдлээ', 'Уншлагын танхим шинэчлэгдлээ'),
     ], 'corpus1')
+
+
+def post(slug, heading, date, text='Тайлбар бичвэр энд байна, оюутнуудад мэдээлэл хүргэлээ.', title=None):
+    return section('/news/' + slug, title or heading, heading, date + ' 12 үзсэн\n' + text)
+
+
+class SeriesTests(unittest.TestCase):
+    """A title posted again and again names the series: the newest items, each with its date (12/21 g6)."""
+    SERIES = [post('karyer', 'Төгсөгчдийн карьерын мэдээлэл', '2026 оны арван нэгдүгээр сарын 9'),
+              post('karyer-2', 'Төгсөгчдийн карьерын мэдээлэл', '2026 оны арван хоёрдугаар сарын 18'),
+              post('karyer-3', 'Төгсөгчдийн карьерын мэдээлэл', '2026 оны аравдугаар сарын 30'),
+              post('karyer-4', 'Төгсөгчдийн карьерын мэдээлэл', '2026 оны есдүгээр сарын 1')]
+
+    def test_the_date_under_a_title_is_read(self):
+        self.assertEqual(news_date(self.SERIES[1]), (2026, 12, 18))
+        self.assertEqual(news_date(self.SERIES[2]), (2026, 10, 30))
+        self.assertIsNone(news_date(section('/news/x', 'A', 'A', 'Огноогүй бичвэр')))
+
+    def test_the_newest_items_come_first_and_at_most_three(self):
+        series = news_series(self.SERIES)
+        self.assertEqual([item.url[-8:] for item in series], ['karyer-2', 's/karyer', 'karyer-3'])
+
+    def test_the_index_answers_a_series_title_with_the_series(self):
+        found = SectionIndex(self.SERIES, 'c').find('Төгсөгчдийн карьерын мэдээлэл')
+        self.assertEqual(len(found['series']), 3)
+        self.assertEqual(found['section'].url, SITE + '/news/karyer-2')
+        self.assertTrue(found['news'])
+
+    def test_a_tie_that_is_not_a_series_is_still_no_answer(self):
+        other = SectionIndex([section('/orchin', 'Нэгдүгээр мэдээ', 'Нэгдүгээр мэдээ'),
+                              section('/other', 'Нэгдүгээр мэдээ', 'Нэгдүгээр мэдээ')], 'c')
+        self.assertIsNone(other.find('Нэгдүгээр мэдээ'))
+        self.assertIsNone(news_series([self.SERIES[0], section('/orchin', 'Төгсөгчдийн карьерын мэдээлэл',
+                                                                'Төгсөгчдийн карьерын мэдээлэл')]))
+        self.assertIsNone(news_series([self.SERIES[0], post('b', 'Өөр гарчиг', '2026 оны арван сарын 1')]))
+        self.assertIsNone(news_series([self.SERIES[0], section('/news/c', 'Төгсөгчдийн карьерын мэдээлэл',
+                                                                'Төгсөгчдийн карьерын мэдээлэл', 'Огноогүй.')]))
+
+    def test_one_item_alone_is_still_one_section(self):
+        found = SectionIndex(self.SERIES[:1], 'c').find('Төгсөгчдийн карьерын мэдээлэл')
+        self.assertIsNone(found['series'])
 
 
 class WordKeyTests(unittest.TestCase):
@@ -304,6 +345,16 @@ class ChatRouteTests(unittest.TestCase):
         self.assertEqual(result['llm_calls'], 0)
         self.assertFalse(result['generated'])
         self.assertNotIn('referral', {key for key, value in result.items() if value})
+
+    def test_a_series_title_gets_the_newest_items_each_with_its_date(self):
+        chat = self.chat(sections=SectionIndex(SeriesTests.SERIES, 'corpus1'))
+        result = chat.route('content.db', 'Төгсөгчдийн карьерын мэдээлэл')
+        self.assertEqual(result['answer_kind'], 'website_section')
+        dates = ['2026 оны арван хоёрдугаар сарын 18', '2026 оны арван нэгдүгээр сарын 9', '2026 оны аравдугаар сарын 30']
+        positions = [result['answer'].index(date) for date in dates]
+        self.assertEqual(positions, sorted(positions))
+        self.assertNotIn('есдүгээр сарын 1', result['answer'])
+        self.assertEqual(len(result['citations']), 3)
 
     def test_the_section_reply_can_be_recalled_for_listening_also_after_a_stop_of_the_router(self):
         for reason in ('no_supported_question_match', 'missing_entity'):

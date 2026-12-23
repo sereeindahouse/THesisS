@@ -68,5 +68,11 @@ class LatinQueryTests(unittest.TestCase):
         self.assertIsNone(to_cyrillic('send email please'))
 
 
+    def test_a_person_named_before_and_the_lesson_hour_in_latin_letters(self):
+        # 12/23: «туунтэй» lost the person, «хедиид» and «цагийн» the timetable.
+        self.assertEqual(to_cyrillic('tuuntei yaj uulzah ve'), 'түүнтэй яаж уулзах вэ')
+        self.assertEqual(to_cyrillic('hicheel hediid ehleh ve').split()[1], 'хэдийд')
+
+
 if __name__ == '__main__':
     unittest.main()

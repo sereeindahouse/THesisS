@@ -120,7 +120,17 @@ def _has_term(term, words, verb_stem=False):
     size = max(3, len(term) - 3)
     if verb_stem and _CONVERB.fullmatch(term):
         size = max(size, len(term) - 1)
-    return any(word.startswith(term[:size]) and same_family(term, word) for word in words)
+    return any((word.startswith(term[:size]) or _short_stem_case(term, word)) and same_family(term, word)
+               for word in words)
+
+
+# A two-letter stem is shorter than the three-letter prefix: «эх» does not begin with «эхи», so «Эцэг эхийн хурал» did
+# not find «ЭЦЭГ ЭХ, АСРАН ХАМГААЛАГЧДЫН … ХУРАЛ» (12/21). The stem meets its own genitive or accusative form.
+_STEM_CASE_ENDINGS = frozenset({'ийн', 'ын', 'ний', 'ны', 'ийг', 'ыг', 'ээс', 'аас'})
+
+
+def _short_stem_case(term, word):
+    return len(word) == 2 and term.startswith(word) and term[2:] in _STEM_CASE_ENDINGS
 
 
 # Mongolian drops a stem's last short vowel before a vowel suffix (ажил → ажлаа, өдөр → өдрийн).
@@ -354,6 +364,21 @@ def _near(text, first, second, distance=2, ordered=False):
     return any(abs(i - j) <= distance for i in left for j in right)
 
 
+def _listed_before_head(query, text, first, second):
+    """«байгалийн ухаан, гадаад хэл, эрүүл мэнд … зэрэг … хичээлүүдийг» names «гадаад хэлний хичээл» (12/23): the
+    modifier is an item of a comma list closed by «зэрэг», and the head follows within four words. The sentence must hold
+    every topic word of the question: «Англи хэл, математик зэрэг хичээл» is no «солонгос хэлний хичээл»."""
+    from answer_types import normalise_units
+    for sentence in re.split(r'(?<=[.!?])\s+|\n+', text):
+        for listed in re.finditer(r'зэрэг(?!\w)((?:\s+\w+){1,5})', sentence, re.I):
+            items = sentence[:listed.start()].split(',')
+            if (len(items) >= 2 and _has_term(second, set(re.findall(r'\w+', normalise_units(listed.group(1)))))
+                    and any(_has_term(first, set(re.findall(r'\w+', normalise_units(item))[-3:])) for item in items)
+                    and all(_has_term(term, _words(sentence)) for term in key_terms(query))):
+                return True
+    return False
+
+
 _VERB_FORM = (r'(?:[аэоөиу]?х|н[аэоө]|с[аэоө]н|[аэоөиу]?[жч]|[аэоө]{2}д|д[аэоө]г|т[аэоө]й|[аэоө]?гд|л[аэоө]{2}|'
               r'[аэоө]{2}р[аэ]й|[аэоө]р[аэ]й)')
 
@@ -523,6 +548,7 @@ _HABIT_VERB = re.compile(r'(?<!\w)(\w{3,}?)д[аэоө]г\s+(?:уу|үү|юу|ю
 # Roots that say nothing of their own (be, become, enter, take, give, do, go, come, work) and the existence verbs.
 _LIGHT_ROOTS = frozenset('бай бол ор ав өг хий яв ир ажилла гар оч өгө байр'.split())
 _SPOKEN_LANGUAGES = ('монгол', 'англи', 'япон', 'орос', 'хятад', 'солонгос', 'герман', 'франц')
+_TEACHING = re.compile(r'(?<!\w)(?:хичээл|заа(?:[джнх]|с[аэ]н)|сургалт|сур(?:а?лц|[аг]?д[аэ]г|ах|ч)|явагд)', re.I)
 _LANGUAGE_OF_TEACHING = re.compile(r'(?<!\w)\w+\s+хэлээр\s+(?:\w+\s+){0,2}?(?:хичээл|заа|сур|суралц)', re.I)
 
 
@@ -630,7 +656,11 @@ def _says_asked_thing(query, text, contexts=None):
         # хичээл заадаг вэ?» a contest's «C/C++ хэлээр»: the text must name a spoken language (the asked one) «хэлээр».
         named = re.match(r'\s*(\w+)', language.group()).group(1).casefold()
         spoken = named if named in _SPOKEN_LANGUAGES else '|'.join(_SPOKEN_LANGUAGES)
-        if not re.search(r'(?<!\w)(?:' + spoken + r')\w*\s+хэл(?:ээр|\s+дээр)', text, re.I):
+        # 12/23: and the same sentence must speak of teaching: a contest's «япон хэлээр илтгэл тавьсан» joined with a
+        # placement test's «хичээлүүдээр» is no language of teaching.
+        said = re.compile(r'(?<!\w)(?:' + spoken + r')\w*\s+хэл(?:ээр|\s+дээр)', re.I)
+        if not any(said.search(sentence) and _TEACHING.search(sentence)
+                   for sentence in re.split(r'(?<=[.!?])\s+|\n+', text)):
             return False
     words = _words(text)
     # Only for a yes/no question: «Номын сан спорт заал» (a keyword list) or «имэйл хаяг» beside «Имэйл: …» name
@@ -668,8 +698,9 @@ def _says_asked_thing(query, text, contexts=None):
             return False
         # «Солонгос хэлний курс байдаг уу?»: the genitive pair stands together («хэлний курс»), not «Англи хэл … курсийн».
         for first, second in genitive_pairs(query):
-            if _has_term(first, words) and _has_term(second, words) and not _near(text, first, second, distance=1,
-                                                                                  ordered=True):
+            if (_has_term(first, words) and _has_term(second, words)
+                    and not _near(text, first, second, distance=1, ordered=True)
+                    and not _listed_before_head(query, text, first, second)):
                 return False
     if _asks_where_without_place(query, text):
         return False

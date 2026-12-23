@@ -50,8 +50,8 @@ def make_gateway(*, port, backend_port, token, external_origin, lifetime=7200,
                  listening_trial=None, result_dir=None):
     if (type(port) is not int or type(backend_port) is not int
             or not 0 <= port <= 65535 or not 1 <= backend_port <= 65535
-            or backend_port in {8765, port}):
-        raise ValueError('Use a separate loopback backend, never the main8765 server.')
+            or backend_port in {8780, port}):
+        raise ValueError('Use a separate loopback backend, never the main 8780 server.')
     if not isinstance(token, str) or not re.fullmatch(r'[A-Za-z0-9_-]{40,100}', token):
         raise ValueError('Require a random capability of at least240bits.')
     if type(lifetime) is not int or not 60 <= lifetime <= 7200:

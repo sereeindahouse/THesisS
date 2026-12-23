@@ -27,7 +27,7 @@ sys.stdout.reconfigure(encoding='utf-8')
 
 data = json.loads((ROOT / args.questions).read_text(encoding='utf-8'))
 questions = [ev.normalise(q) for q in data['questions']]
-process = subprocess.Popen([server_python(), '-X', 'utf8', str(ROOT / 'demo_server.py'), '--port', str(args.port)],
+process = subprocess.Popen([server_python(), '-X', 'utf8', str(ROOT / 'chat_server.py'), '--port', str(args.port)],
                            cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 try:
     wait_ready(args.port)

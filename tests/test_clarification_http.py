@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from clarification_context import ClarificationContext
 from content_store import ContentStore
-from demo_server import make_server
+from chat_http import make_server
 from project_policy import ContentUsePolicy
 from rag_runtime import ChatRAG
 from test_question_router import fixture
@@ -107,7 +107,8 @@ class ClarificationHTTPTests(unittest.TestCase):
         (self.root / 'config' / 'content-use.json').write_text(json.dumps(dict(
             basis='user_acceptance_of_official_website', enabled=True,
             official_hosts=['nmct.edu.mn'], accepted_on='2026-10-10')), encoding='utf-8')
-        self.db = self.root / 'content.db'
+        self.db = self.root / 'runtime/content.db'
+        self.db.parent.mkdir()
         self.content = fixture('approved')
         # Broad test-only validity prevents the machine's date from changing the contract.
         for kind in ('sources', 'facts', 'faqs'):
@@ -143,14 +144,14 @@ class ClarificationHTTPTests(unittest.TestCase):
         finally:
             connection.close()
 
-    def route(self, query, identifier=None, draft=False):
-        body = dict(query=query, allow_draft=draft)
+    def route(self, query, identifier=None):
+        body = dict(query=query)
         if identifier is not None:
             body['clarification_id'] = identifier
         return self.request('/api/route', body)
 
-    def pending(self, query=FEE_QUERY, draft=False):
-        status, result = self.route(query, draft=draft)
+    def pending(self, query=FEE_QUERY):
+        status, result = self.route(query)
         self.assertEqual(status, 200)
         self.assertEqual(result['route'], 'D')
         token = result['conversation']['clarification_id']
@@ -304,7 +305,6 @@ class ClarificationHTTPTests(unittest.TestCase):
             applied=False, reason='fresh_query', clarification_id=None)
         self.assertEqual({key: result['conversation'][key] for key in expected}, expected)
         self.assertGreaterEqual(result['conversation']['context_latency_ms'], 0)
-        self.assertIn('excludes_rag_route_http_stt_tts', result['conversation']['latency_scope'])
 
     def test_unknown_valid_id_refused_without_routing_or_source_query(self):
         routed, searched = len(self.rag.routed), len(self.retriever.calls)
@@ -326,12 +326,6 @@ class ClarificationHTTPTests(unittest.TestCase):
         self.assertEqual(self.route('Элсэлтийнх', token)[0], 200)
         routed = len(self.rag.routed)
         self.assertEqual(self.route('Олимпиадынх', token)[0], 409)
-        self.assertEqual(len(self.rag.routed), routed)
-
-    def test_draft_change_invalidates_before_routing(self):
-        token, _ = self.pending(draft=True)
-        routed = len(self.rag.routed)
-        self.assertEqual(self.route('Элсэлтийнх', token, draft=False)[0], 409)
         self.assertEqual(len(self.rag.routed), routed)
 
     def test_content_package_change_invalidates_before_routing(self):
@@ -417,7 +411,6 @@ class ClarificationHTTPTests(unittest.TestCase):
         self.assertEqual(spoken['spoken_text'], expected_spoken)
         self.assertEqual(spoken['citations'], result['citations'])
         self.assertEqual(len(self.rag.routed), routed)
-        self.assertEqual(spoken['llm_calls'], 0)
         self.assertEqual(self.voice.spoken, [(expected_spoken, 'mn-MN-BataaNeural')])
 
     def test_id_and_reset_validation_reject_control_fields(self):

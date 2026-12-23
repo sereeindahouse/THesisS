@@ -344,6 +344,15 @@ class AnchorBindingTests(unittest.TestCase):
         self.assertFalse(rule_selector.topic_covered('Оюутны байр хаана байдаг вэ?',
                                                      '1-р байр: ЦЭИ-2 ангийн оюутан Л.Эрдэмбаяр\n2-р байр: МИ-4 ангийн оюутан'))
 
+    def test_a_two_letter_stem_meets_its_own_case_forms_only(self):
+        # 12/21 g6: «Эцэг эхийн хурал» did not find «ЭЦЭГ ЭХ, АСРАН ХАМГААЛАГЧДЫН … ХУРАЛ» («эх» is shorter than «эхи»).
+        self.assertTrue(rule_selector._has_term('эхийн', rule_selector._words('ЭЦЭГ ЭХ, АСРАН ХАМГААЛАГЧДЫН ХУРАЛ')))
+        self.assertTrue(rule_selector._has_term('усны', {'ус'}))
+        # A different word that starts with the same two letters is not the stem.
+        self.assertFalse(rule_selector._has_term('эхлэл', {'эх'}))
+        self.assertFalse(rule_selector._has_term('эхийн', {'эхлэх'}))
+        self.assertFalse(rule_selector._has_term('оны', {'ор'}))
+
     def test_round16_word_families_list_numbers_how_verbs_and_split_pairs(self):
         from answer_types import value_supported
         # «хаяг» (an address) is not «хаягдал» (waste); «хуваан» (dividing) is not «Хувийн» (personal).
@@ -1221,6 +1230,52 @@ class ReceptionWordingTests(unittest.TestCase):
         self.assertEqual(bound.answer('Даваа гарагт хичээлтэй юу?', now=datetime(2027, 2, 1, 10, 0))['reason_code'],
                          'reception_outside_term')
 
+    def test_a_weekday_past_the_terms_end_is_still_the_timetables_weekday(self):
+        # 12/23: from this day on «Мягмар гарагт …» meant 12/29, after the term, and the timetable was refused.
+        timetable = (Lesson('tue', '11:10-12:40', 'КУ-2', '612', 'Б.Багш', 'Хими'),)
+        path = ReceptionAnswerPath(ReceptionTables(rooms=(), staff=(), classes=(), timetable=timetable, timetable_complete=True,
+                                                   calendar_bound=True, term_start=date(2026, 9, 7), term_end=date(2026, 12, 25),
+                                                   holidays_reviewed=True), enabled=True)
+        told = path.answer('Мягмар гарагт хичээл хэдэн цагт эхлэх вэ?', now=datetime(2026, 12, 23, 10, 0))
+        self.assertEqual(told['reason_code'], 'reception_day_start')
+        self.assertTrue(told['answer'].startswith('Мягмар гарагт хуваарьт 1 анги хичээлтэй; хамгийн эрт хичээл 11:10-д эхэлнэ.'))
+        self.assertTrue(told['answer'].endswith('Энэ улирлын хуваарь; улирал 2026-12-25-нд дуусна.'))
+        # A day («маргааш») past the end, and a weekday once the term is over, are still told to be outside it.
+        for query, now in (('Маргааш хичээл хэдэн цагт эхлэх вэ?', datetime(2026, 12, 28, 10, 0)),
+                           ('Мягмар гарагт хичээл хэдэн цагт эхлэх вэ?', datetime(2027, 1, 13, 10, 0))):
+            with self.subTest(query=query):
+                self.assertEqual(path.answer(query, now=now)['reason_code'], 'reception_outside_term')
+
+    def test_next_weeks_weekday_is_a_date(self):
+        # 12/23: «Дараа долоо хоногийн лхагва гарагт КУ-2 хичээлтэй юу?» told the term's lessons for 12/30, after the term.
+        timetable = (Lesson('wed', '08:00-09:30', 'КУ-2', '612', 'Б.Багш', 'Хими'),)
+        path = ReceptionAnswerPath(ReceptionTables(rooms=(Room(6, '612'),), staff=(Staff('Б.Багш', 'Тэнхим', 'Багш', '612'),),
+                                                   classes=(), timetable=timetable, timetable_complete=True, calendar_bound=True,
+                                                   term_start=date(2026, 9, 7), term_end=date(2026, 12, 25),
+                                                   holidays_reviewed=True), enabled=True)
+        for said in ('Дараа долоо хоногийн лхагва гарагт', 'Ирэх 7 хоногийн лхагвад', 'дараагийн долоо хоногийн лхагва гарагт'):
+            query = said + ' КУ-2 хичээлтэй юу?'
+            with self.subTest(query=query):
+                self.assertEqual(path.date_reading(query, datetime(2026, 12, 10, 10, 0))[:2],
+                                 ('лхагва гарагт КУ-2 хичээлтэй юу?', '12/16 (лхагва)'))
+                self.assertIsNone(path.date_reading(query, datetime(2026, 12, 23, 10, 0)))
+                told = path.answer(query, now=datetime(2026, 12, 23, 10, 0))
+                self.assertEqual(told['reason_code'], 'reception_outside_term')
+                self.assertTrue(told['answer'].startswith('12/30 (лхагва)'))
+        # 12/23: the autumn term by its name (the stored term's dates; a spring term would not answer).
+        shown = path.answer('Намрын улирал хэзээ эхэлдэг вэ?', now=datetime(2026, 12, 23, 10, 0))
+        self.assertEqual(shown['reason_code'], 'reception_term_dates')
+        self.assertIn('2026-09-07', shown['answer'])
+        # A weekday alone is the timetable's: the reply says until when it holds, and later that the term is over.
+        for query in ('Б.Багш багш лхагва гарагт хичээлтэй юу?', '612 өрөөнд лхагва гарагт ямар хичээл орох вэ?'):
+            for now, note in ((datetime(2026, 12, 10, 10, 0), ''),
+                              (datetime(2026, 12, 24, 10, 0), 'Энэ улирлын хуваарь; улирал 2026-12-25-нд дуусна.'),
+                              (datetime(2026, 12, 28, 10, 0), 'Энэ нь 2026-12-25-нд дууссан улирлын хуваарь.')):
+                with self.subTest(query=query, now=now):
+                    shown = path.answer(query, now=now)['answer']
+                    self.assertIn('08:00-09:30', shown)
+                    self.assertEqual(note in shown if note else 'улирал' not in shown, True)
+
     def test_corrections_confirmed_after_the_import(self):
         from reception_tables import ReceptionDataError, _corrected
         tables = ReceptionTables(
@@ -1500,6 +1555,10 @@ class WrongValuePlanTests(unittest.TestCase):
         self.assertFalse(says('Англи хэлээр хичээл орох уу?', 'Англи хэл, Япон хэлний хичээлүүдээр шалгалт өгнө.'))
         self.assertFalse(says('Ямар хэлээр хичээл заадаг вэ?', 'Оюутнууд C/C++ хэлээр бодлого бодсон.'))
         self.assertTrue(says('Ямар хэлээр хичээл заадаг вэ?', 'Хичээлийг монгол хэлээр заадаг.'))
+        # 12/23: a speech given in Japanese, beside another page's «хичээлүүдээр», is no language of teaching.
+        self.assertFalse(says('Ямар хэлээр хичээл заадаг вэ?', 'Оюутан маань япон хэлээр илтгэл тавьсан юм.\n'
+                              'Англи хэл, Япон хэлний хичээлүүдээр түвшин тогтоох шалгалт өгч байна.'))
+        self.assertTrue(says('Япон хэлээр хичээл ордог уу?', 'Зарим мэргэжлийн хичээл япон хэл дээр явагддаг.'))
         # not a yes/no question: words may stand apart («Номын сан спорт заал», «имэйл хаяг» beside «Имэйл:»)
         self.assertTrue(says('Сургуулийн имэйл хаяг юу вэ?', 'Хаяг: Зохиомол хот. Имэйл: info@school.example'))
 
@@ -1509,6 +1568,12 @@ class WrongValuePlanTests(unittest.TestCase):
         self.assertFalse(says('Цэцэрлэг байдаг уу?', text, ['Мэдээ\nhttps://school.example/news/7']))
         self.assertTrue(says('Цэцэрлэг байдаг уу?', text, ['Бидний тухай\nhttps://school.example/about']))
         self.assertFalse(says('Солонгос хэлний курс байдаг уу?', 'Англи хэл, 2-4 курсийн оюутнууд. Солонгос Улс.'))
+        # 12/23: an item of a list closed by «зэрэг … хичээлүүдийг» names the lesson; another language's list does not.
+        general = 'Тэнхим нь байгалийн ухаан, гадаад хэл, эрүүл мэнд, биеийн тамир зэрэг ерөнхий эрдмийн хичээлүүдийг заадаг.'
+        self.assertTrue(says('Гадаад хэлний хичээл байдаг уу?', general))
+        self.assertFalse(says('Солонгос хэлний хичээл байдаг уу?', general))
+        self.assertFalse(says('Гадаад хэлний хичээл байдаг уу?', 'Гадаад хэл, соёл зэрэг олон салбарын төлөөлөгчид ирж, '
+                              'сургуулийн хичээл үзсэн.'))
 
     def test_an_asked_month_must_be_named_in_the_text(self):
         says = rule_selector._says_asked_thing
@@ -1613,6 +1678,52 @@ class WrongNewsTests(unittest.TestCase):
         # a classroom page is no more a live timetable than news is
         self.assertFalse(rule_selector._says_asked_thing(q, 'Анги танхим, хичээл', ['https://www.nmct.edu.mn/about']))
         self.assertTrue(rule_selector._says_asked_thing('Одоо элсэлт явагдаж байна уу?', 'Элсэлт явагдаж байна', ['https://www.nmct.edu.mn/about']))
+
+
+class FreshReceptionWordingTests(unittest.TestCase):
+    """12/23: wordings of 40 fresh questions the tables could answer."""
+
+    def setUp(self):
+        self.now = datetime(2026, 12, 23, 10, 0)          # Wednesday of the term's last week
+        self.path = ReceptionAnswerPath(ReceptionTables(
+            rooms=(Room(6, '607'), Room(6, '604'), Room(4, '402')),
+            staff=(Staff(name='Ц.Зохиомол', department='Захиргаа', room='607', role='Эмч', email='fake.doctor@nmct.edu.mn'),
+                   Staff(name='Б.Жишээ', department='Компьютерын ухааны тэнхим', room='604', role='багш', email='fake.teacher@nmct.edu.mn')),
+            classes=(ClassGroup(group='КУ-1', room='402', course='1', department='Компьютерын ухааны тэнхим', teacher='Б.Жишээ'),),
+            timetable=(Lesson('mon', '08:00-09:30', 'КУ-1', '402', 'Б.Жишээ', 'Англи хэл'),
+                       Lesson('tue', '09:35-11:05', 'КУ-1', '402', 'Б.Жишээ', 'Алгебр'),
+                       Lesson('wed', '09:35-11:05', 'КУ-1', '402', 'Б.Жишээ', 'Алгебр')),
+            timetable_complete=True, calendar_bound=True, term_start=date(2026, 9, 7), term_end=date(2026, 12, 25),
+            holidays_reviewed=True, school_hours='08:00–17:00'), enabled=True)
+
+    def test_a_post_of_three_letters_in_the_genitive(self):
+        for query in ('Эмчийн имэйл хаяг юу вэ?', 'Эмч-ийн имэйл хаяг юу вэ?'):
+            with self.subTest(query=query):
+                self.assertIn('fake.doctor@nmct.edu.mn', self.path.answer(query, now=self.now)['answer'])
+
+    def test_one_subject_of_a_class(self):
+        found = self.path.answer('КУ-1 ангийн англи хэл хэзээ орох вэ?', now=self.now)
+        self.assertEqual(found['reason_code'], 'reception_class_subject')
+        self.assertIn('Даваа: 08:00-09:30 Англи хэл', found['answer'])
+        self.assertNotIn('Алгебр', found['answer'])
+        # A subject the class does not have, or another thing of the class, is not claimed.
+        self.assertIsNone(self.path._class_subject('КУ-1 ангийн түүх хэзээ орох вэ?'))
+        self.assertIsNone(self.path._class_subject('КУ-1 ангийн шалгалт хэзээ болох вэ?'))
+
+    def test_a_room_free_that_day_and_the_week_of_a_class(self):
+        self.assertIn('09:35-11:05 КУ-1', self.path.answer('Өнөөдөр 402 тоот сул уу?', now=self.now)['answer'])
+        for query in ('КУ-1 ангийн долоо хоногийн хуваарь', 'Энэ долоо хоногийн хуваарь КУ-1',
+                      'КУ-1 ангийн хуваарь'):
+            with self.subTest(query=query):
+                self.assertEqual(self.path.answer(query, now=self.now)['reason_code'], 'reception_class_week')
+
+    def test_a_teacher_at_a_weekday_after_the_terms_last_one(self):
+        # The next Tuesday (12/29) is after the term: the timetable's Tuesday is told, with the term's end.
+        path = ReceptionAnswerPath(self.path.tables, enabled=True, complete=True)
+        found = path.answer('Б.Жишээ багш мягмар гарагт 10 цагт завтай юу?', now=self.now)
+        self.assertIn('мягмар гарагт 10:00-д', found['answer'])
+        self.assertIn('09:35–11:05', found['answer'])
+        self.assertIn('улирал 2026-12-25-нд дуусна', found['answer'])
 
 
 if __name__ == '__main__':

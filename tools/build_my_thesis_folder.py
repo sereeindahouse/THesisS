@@ -37,7 +37,7 @@ SECTIONS = {
 }
 
 KEY_DOCS = [
-    ('Ажлын самбарын бүртгэл (хуудас: http://127.0.0.1:8765/work)', 'CORE/workboard.json'),
+    ('Ажлын самбарын бүртгэл (харах: tools/claude_context.py --brief)', 'CORE/workboard.json'),
     ('Миний ажил нэг хуудсанд', 'CORE/THESIS-START.mn.md'),
     ('Долоо хоногийн төлөвлөгөө ба унших жагсаалт', 'CORE/WEEKLY-PLAN-2026-2027.mn.md'),
     ('Өдөр бүрийн хийсэн ажил, нотолгоо', 'CORE/PROJECT-NOTE.mn.md'),
@@ -246,12 +246,8 @@ def render_index(rows, edited, link_ok):
         lines.append('')
     lines += ['## Үндсэн баримтууд (эх файлыг нь нээж уншина)', '']
     lines += [f'- {label}: `{path}`' for label, path in KEY_DOCS]
-    lines += ['', '## Локал хуудсууд (`CORE/DEMO.cmd` асаасны дараа)', '',
-              '- Ажлын самбар (багшийн зөвлөгөө, энэ долоо хоног, шалгах асуулт): http://127.0.0.1:8765/work',
-              '- Чат: http://127.0.0.1:8765/',
-              '- Мэдлэгийн атлас, мод, одны зураг: http://127.0.0.1:8765/data',
-              '- Өгүүлэл унших өрөө: http://127.0.0.1:8765/reader',
-              '- Кодын хот: http://127.0.0.1:8765/code-map', '']
+    lines += ['', '## Чат', '', '- ШМТК-ийн ухаалаг туслах: http://127.0.0.1:8780/ '
+              '(асаах: `Downloads/shmtk-assistant/start.cmd`)', '']
     return '\n'.join(lines)
 
 

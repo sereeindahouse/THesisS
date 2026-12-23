@@ -23,13 +23,13 @@
 
 Нийтлэх үеийн нийтийн checkout: **1513 шалгалт = 1511 PASS + 2 SKIP** (хувийн эх, Windows-symlink). Хувийн эхтэй локал суит **1512 PASS + 1 SKIP**. Бэлэн project venv ашигласан; цэвэр компьютерт суулгасан баталгаа биш. Bulk backup цуцлагдсан; шинэ хувийн аудио/DB/runtime/модель архивыг нийтлээгүй. Одоогийн жинг дахин татах шаардлагагүй.
 
-[Төслийн төв](CORE/README.mn.md) · [Төлөвлөгөө](CORE/WEEKLY-PLAN-2026-2027.mn.md) · [Бодит явц](CORE/ROADMAP-PROGRESS.mn.md) · [Дипломын ноорог](papers/thesis-draft.mn.md) · [Локал чат](http://127.0.0.1:8765/) · [Локал явц](http://127.0.0.1:8765/data#progress)
+[Төслийн төв](CORE/README.mn.md) · [Төлөвлөгөө](CORE/WEEKLY-PLAN-2026-2027.mn.md) · [Бодит явц](CORE/ROADMAP-PROGRESS.mn.md) · [Дипломын ноорог](papers/thesis-draft.mn.md) · [Локал чат](http://127.0.0.1:8780/)
 
 Сургуулийн албан эхэд тулгуурлан Монгол дуугаар мэдээлэл өгөх дипломын хөгжүүлэлтийн төсөл.
 
 **Төслийн нэг эхлэх төв: [CORE/README.mn.md](CORE/README.mn.md).**
 `CORE/OPEN-PROJECT.cmd` нь бүх код, үндсэн ойлголт, тайлантай VS Code workspace нээнэ;
-`CORE/DEMO.cmd` нь demo-г нээнэ. [Roadmap-ийн бодит явц](CORE/ROADMAP-PROGRESS.mn.md).
+[Roadmap-ийн бодит явц](CORE/ROADMAP-PROGRESS.mn.md).
 
 Албан `nmct.edu.mn` сайтаас **75 HTML хуудас, нэг PDF/дөрвөн журмын зураг**
 локал SQLite эхийн санд хадгалсан. Одоогийн хайлт **196 хэсэгтэй**
@@ -51,10 +51,9 @@ q01–q03 дууны өмнөх жишээ мөн байна. Хуучин со�
 
 ## Demo-г нээх
 
-Windows дээр төслийн үндсэн хавтасны **DEMO.cmd** дээр хоёр дарна.
-Эхлүүлэгч серверийг шалгаж, хэрэгтэй үед асаагаад браузерыг нээнэ.
-Шинэ clone-д draft DB-г нэг удаа импортлоно. Python 3.11+ хэрэгтэй;
-байгаа `.venv`-ийг түрүүлж ашиглана.
+Чатын сервер нэг: `python chat_server.py --port 8780 --open` (http://127.0.0.1:8780/).
+Бие даасан хуулбарыг `python tools/build_chat_clone.py`-аар угсарна; хуулбарын **start.cmd** дээр хоёр дарна.
+Шинэ clone-д draft DB-г нэг удаа импортлоно (доорх «Терминалаас ажиллуулах»). Python 3.11+ хэрэгтэй.
 
 Тайлангууд **reports/** хавтаст төвлөрсөн. [Одоогийн ахиц](reports/current/PROGRESS.mn.md),
 [унших заавар](reports/research/STUDENT-READING-GUIDE.mn.md),
@@ -82,14 +81,14 @@ Windows дээр төслийн үндсэн хавтасны **DEMO.cmd** дэ�
 Python 3.11 ашиглана. Одоогийн төсөлд `runtime/content.db` байгаа бол үндсэн хавтсаас:
 
 ```powershell
-python demo_server.py
+python chat_server.py --port 8780
 ```
 
-**http://127.0.0.1:8765** нээнэ. `Ctrl+C` серверийг зогсооно. Шинэ clone-д DB үүсгэх эхний алхам:
+**http://127.0.0.1:8780** нээнэ. `Ctrl+C` серверийг зогсооно. Шинэ clone-д DB үүсгэх эхний алхам:
 
 ```powershell
 py -3.11 import_content.py import data/content-draft-v2-20261015.json --allow-draft
-py -3.11 demo_server.py
+py -3.11 chat_server.py --port 8780
 ```
 
 Бичгэн demo, SQLite, BM25-д Python standard library хангалттай. Дууны урсгалд `requirements.txt`-ийн сангууд ба локал Cafet жин хэрэгтэй; байгаа жинг дахин татахгүй. Шинэ clone-ийн v2 багц **14 эхийн хувилбар, 40 fact, 30 FAQ бүхий draft**. Launcher мөн v2-г сонгоно. «Холбоо барих утас хэд вэ?» гэж хайгаад draft горимыг илэрхий сонгож, candidate-ийн ноорог хариултыг үзэж болно. Ердийн горим хэрэглэгчийн зөвшөөрсөн албан эхийн бодлогыг мөрдөнө;

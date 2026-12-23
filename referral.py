@@ -113,5 +113,9 @@ def attach_referral(result, referral, *, rules=(), locate=None):
     result['referral'] = dict(text=text, office=office, office_source=source, office_reviewed=reviewed,
                               source=general.get('source'))
     message = (result.get('message') or '').strip()
+    if office and message.startswith(office.split(' (')[0]) and ' тоот' in message:
+        # 12/23: «Сургалтын алба — тусдаа утасны дугаар бүртгэлд алга. Сургалтын алба: 4-р давхар, 406 тоот …» already
+        # says where that office is; only the school's general phone and e-mail are added.
+        text = general.get('with_office_mn', general['text_mn'])
     result['message'] = (message + ' ' + text).strip()
     return result

@@ -228,7 +228,7 @@ def run(data,output,single_unit=None,rrf_k=None):
     def forbidden(*args,**kwargs):
         raise AssertionError('LLM request attempted')
     llm_runtime._http_json=forbidden
-    from demo_server import make_server
+    from chat_server import make_server
     from website_retrieval import WebsiteRetriever
     retriever=WebsiteRetriever(root=ROOT)
     def search(query,mode):

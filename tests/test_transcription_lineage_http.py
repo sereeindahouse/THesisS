@@ -8,11 +8,10 @@ import threading
 import unittest
 
 from content_store import ContentStore
-from demo_server import make_server
+from chat_http import fixture, make_server
 from project_policy import ContentUsePolicy
 from rag_runtime import ChatRAG
 from test_clarification_http import Retriever
-from test_demo_server import fixture
 from voice_runtime import VoiceRuntime
 
 

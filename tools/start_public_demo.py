@@ -263,8 +263,8 @@ def run_trial(args):
         raise ValueError('A public session lasts120–7200seconds including tunnel startup.')
     if (type(args.backend_port) is not int or type(args.port) is not int
             or not 1 <= args.backend_port <= 65535 or not 1 <= args.port <= 65535
-            or 8765 in {args.backend_port, args.port} or args.backend_port == args.port):
-        raise ValueError('Use distinct trial ports and preserve the main8765 demo.')
+            or 8780 in {args.backend_port, args.port} or args.backend_port == args.port):
+        raise ValueError('Use distinct trial ports and preserve the main8780 demo.')
     binary = bounded_runtime_path(args.cloudflared)
     if hashlib.sha256(binary.read_bytes()).hexdigest() != PINNED_SHA256:
         raise ValueError('cloudflared differs from the verified official2026.10.1 Windowsamd64 release.')
@@ -321,7 +321,7 @@ def run_trial(args):
     reason = 'startup_failure'
     try:
         # The separate backend is never publicly routed: only the gateway is tunneled.
-        backend = spawn('backend', python_command('demo_server.py', '--port', args.backend_port))
+        backend = spawn('backend', python_command('chat_server.py', '--port', args.backend_port))
         wait_status(f'http://127.0.0.1:{args.backend_port}/api/status', 30, backend)
         command = [str(binary), 'tunnel', '--no-autoupdate', '--url',
                    f'http://127.0.0.1:{args.port}', '--metrics', '127.0.0.1:0', '--loglevel', 'info']
@@ -377,7 +377,7 @@ def run_trial(args):
                 backend.wait(timeout=5)
                 state['owned_processes'].remove(record)
                 processes.remove(backend)
-                backend = spawn('backend', python_command('demo_server.py', '--port', args.backend_port))
+                backend = spawn('backend', python_command('chat_server.py', '--port', args.backend_port))
                 wait_status(f'http://127.0.0.1:{args.backend_port}/api/status', 30, backend)
                 history.update(completed=True, completed_utc=datetime.now(timezone.utc).isoformat(),
                     current_process=next(row for row in state['owned_processes'] if row['role'] == 'backend'))

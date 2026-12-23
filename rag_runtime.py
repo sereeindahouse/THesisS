@@ -1517,6 +1517,8 @@ class ChatRAG:
     # schools may answer; any other question about «хамтын ажиллагаа» is still asked back (review, 12/04).
     # 12/21: a wording that names Sakura or ARC in Cyrillic («Сакура Интернэттэй …») is not the stored English name, so the
     # router asked «Аль хамтын ажиллагааны тухай …?» although the own-wording mapping names the one partner.
+    NAMED_PARTNER = re.compile(r'(?<!\w)[^\W\d_]+(?:\s+[^\W\d_]+)*\s+(?:их\s+сургууль|коллеж|их\s+дээд\s+сургууль|компани|корпораци)'
+                               r'(?:тай|тэй|той)(?!\w)|(?<!\w)(?:ХХК|ХК)\s*-?\s*(?:тай|тэй)(?!\w)', re.I)
     MISSING_ENTITY_FAQS = frozenset({"faq.career.japan_transfer", "faq.sakura", "faq.arc.courses"})
     # 11/25: outcomes that only say «nothing matching was found»; after them a page section that the question
     # names may answer (website_sections.py). A refusal with a reason of its own — a future admission round, a
@@ -1798,25 +1800,77 @@ class ChatRAG:
             return result
         # An extract stays when the section is too long to show whole (the extract may hold the asked part of
         # it), and a news item replaces an extract only when the extract is a part of that item.
-        if extract and (not found['whole'] or (found['news'] and not holds(
-                found['section'], remove_rendered_citations(answer, len(result.get('citations') or []))))):
+        if extract and (not found['whole'] or (found['news'] and not any(holds(
+                item, remove_rendered_citations(answer, len(result.get('citations') or [])))
+                for item in found.get('series') or [found['section']]))):
             return result
         return self._as_section(result, found)
+
+    # 12/23: replies that found nothing, or asked back, though the question names one news item word for word.
+    NAMED_ITEM_REASONS = SECTION_REASONS | {'requested_value_not_found', 'requested_scope_ambiguous',
+                                            'constrained_wording_not_exact', 'clarify_staff_scope'}
+
+    def _named_item_answer(self, result, query):
+        """The whole news item the question names, or the list of the newest news (website_sections.py, 12/23).
+
+        Only in place of a reply that found nothing or asked back. And when the shown sentence is a part of the one item
+        a «юу …сан бэ» question names («Эцэг эхийн хурлаар юу ярилцсан бэ?»), the item is shown whole."""
+        if not isinstance(result, dict) or not self.policy.enabled or result.get('exact_matches'):
+            return result
+        answer = result.get('answer')
+        unanswered = (not answer and result.get('route') in {'B', 'D', 'E'}
+                      and result.get('reason_code') in self.NAMED_ITEM_REASONS)
+        part = (bool(answer) and result.get('answer_kind') == 'rag_generated'
+                and self.TOLD_WHAT.search(query.casefold()) is not None)
+        if not (unanswered or part):
+            return result
+        index = self._section_index()
+        if not index:
+            return result
+        listed = index.news_list(query) if unanswered else None
+        if listed:
+            return self._as_news_list(result, listed)
+        found = index.named_item(query)
+        # «Багш нар …» is asked back for the department, unless the question says an item's whole title.
+        if found is not None and result.get('reason_code') == 'clarify_staff_scope' and found['said'] < 1.0:
+            return result
+        if found is None or (part and not holds(found['section'], remove_rendered_citations(
+                answer, len(result.get('citations') or [])))):
+            return result
+        return self._as_section(result, found)
+
+    TOLD_WHAT = re.compile(r'(?<!\w)(?:юу|юуны|юуг|ямар)(?!\w).*с[аэоө]н\s+(?:бэ|вэ|юм)\s*[?.!]*\s*$')
+
+    def _as_news_list(self, result, listed):
+        """The reply turned into dated lines of the newest news, each in the item's own words, with every item cited."""
+        lines = []
+        for row in listed:
+            title = '' if row['agreement'] else ' '.join(row['section'].title.split())
+            lines.append('• ' + row['date'] + ' — ' + (title + ': ' if title.casefold() not in row['sentence'].casefold() else '')
+                         + row['sentence'])
+        result = self._as_section(result, dict(section=listed[0]['section'], series=[row['section'] for row in listed],
+                                               said=1.0, all_named=True, candidates=len(listed)))
+        heading = 'Хамтын ажиллагааны сүүлийн мэдээ:' if listed[0]['agreement'] else 'Сургуулийн сайтын сүүлийн мэдээ:'
+        result.update(answer=heading + '\n' + '\n'.join(lines),
+                      message='Сайтын мэдээг огноогоор нь, өөрийнх нь үгээр жагсаав.')
+        return result
 
     def _as_section(self, result, found):
         """The reply turned into the found section's own text, with the page as its source."""
         section = found['section']
+        shown = found.get('series') or [section]
         replaced = dict(reason_code=result.get('reason_code'), answer_kind=result.get('answer_kind'))
-        result.update(route='C', answer=section_text(section), generated=False, answer_kind='website_section',
+        result.update(route='C', answer='\n\n'.join(section_text(item) for item in shown), generated=False,
+                      answer_kind='website_section',
                       reason_code='website_section', reason_codes=['website_section'], clarification=None,
                       suggestions=[], related_sources=[], candidates=[],
                       message='Асуултад нэрлэсэн хуудасны хэсгийг үг өөрчлөхгүй үзүүлэв.',
-                      citations=[dict(document_id='section:' + section.url + '#' + section.heading,
-                                      version=section.version, title=section.title,
-                                      source_url_or_filename=section.url, locator=section.heading,
+                      citations=[dict(document_id='section:' + item.url + '#' + item.heading,
+                                      version=item.version, title=item.title,
+                                      source_url_or_filename=item.url, locator=item.heading,
                                       extraction_method='html_heading_section', reviewer_kind=None,
-                                      retrieved_at=section.retrieved_at, source_accepted_for_project=True,
-                                      approval_status='draft', school_staff_approval=False)])
+                                      retrieved_at=item.retrieved_at, source_accepted_for_project=True,
+                                      approval_status='draft', school_staff_approval=False) for item in shown])
         result.pop('withheld_answer', None)
         rag = result.setdefault('rag', {})
         rag.update(reason='website_section', llm_calls=rag.get('llm_calls', 0),
@@ -2025,6 +2079,7 @@ class ChatRAG:
         result = withhold_fragment(result)
         # A describing question that names a page section gets the whole section (website_sections.py, 11/25).
         result = self._section_answer(result, search_query)
+        result = self._named_item_answer(result, search_query)
         # «<алба> юу хийдэг вэ?» with nothing found: the office's recorded card (place, hours, staff and posts).
         result = self._office_card(result, search_query,
                                    now=self.reception_clock() if self.reception_clock is not None else None)
@@ -2191,7 +2246,11 @@ class ChatRAG:
             ((result.get('reason_code') == 'constrained_wording_not_exact' and
               bool(re.search(r'(?<!\d)(?:19|20)\d{2}(?!\d)|(?<!\d)[1-5]\s*-?\s*(?:р|дугаар|дүгээр)\s+курс', query))) or
              (result.get('reason_code') == 'unmatched_numeric_constraints' and bool(re.search(r'\d',query)))))
-        if not self.policy.enabled or (result.get("reason_code") not in self.EXTEND and not tuition_handoff and not year_handoff and not broader_handoff and not field_handoff) or result.get('exact_matches'):
+        # 12/21 (g6): «Хөдөө аж ахуйн их сургуультай ямар хамтын ажиллагаа хийсэн бэ?» names the partner, so the router's
+        # «Аль хамтын ажиллагааны тухай …?» asks what the visitor already said; the saved pages may hold that partner.
+        partner_handoff = (result.get('reason_code') == 'missing_entity' and not result.get('exact_matches')
+                           and self.NAMED_PARTNER.search(query) is not None)
+        if not self.policy.enabled or (result.get("reason_code") not in self.EXTEND and not tuition_handoff and not year_handoff and not broader_handoff and not field_handoff and not partner_handoff) or result.get('exact_matches'):
             return result
         if tuition_handoff or year_handoff or broader_handoff:
             result['faq_scope_handoff'] = {'reason_code': result['reason_code']}

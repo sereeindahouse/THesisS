@@ -13,9 +13,8 @@ from unittest.mock import patch
 from gemini_stt_runtime import GeminiSTT, GeminiSTTError
 from tools.compare_stt_candidate import CandidateError, MODEL
 from voice_runtime import VoiceRuntime, VoiceRuntimeError
-from demo_server import make_server
 from content_store import ContentStore
-from test_demo_server import fixture
+from chat_http import fixture, make_server
 
 
 KEY = 'fixture-key-never-valid-0000000000'
@@ -294,7 +293,7 @@ class GeminiHTTPTests(unittest.TestCase):
             store.import_content(fixture(), allow_draft=True)
         self.voice = VoiceRuntime(root)
         self.voice.gemini = GeminiSTT(Transport)
-        self.server = make_server(database, port=0, project_root=root, voice_service=self.voice, legacy_stt=True)
+        self.server = make_server(database, port=0, project_root=root, voice_service=self.voice)
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -332,7 +331,7 @@ class GeminiHTTPTests(unittest.TestCase):
             wav.setparams((1,2,16000,0,'NONE','not compressed'))
             wav.writeframes(b'\x10\0'*16000)
         raw=stream.getvalue()
-        headers={**token,'Content-Type':'audio/wav','X-STT-Provider':'gemini'}
+        headers={**token,'Content-Type':'audio/wav'}
         with patch.object(self.voice,'transcribe') as whisper:
             self.assertEqual(self.request('POST','/api/voice/transcribe',raw,headers)[0],400)
             status,result=self.request('POST','/api/voice/transcribe',raw,
@@ -340,32 +339,6 @@ class GeminiHTTPTests(unittest.TestCase):
         whisper.assert_not_called()
         self.assertEqual(status,200)
         self.assertEqual(result['provider'],'google_gemini')
-        self.assertEqual(self.voice.transcription_lineage(result['id'],result['text'])['kind'],'raw_stt')
-
-    def test_live_endpoint_uses_exact_model_input_caption_and_raw_lineage(self):
-        from gemini_live_transport import LIVE_MODEL
-        class Live(Transport):
-            def transcribe(self, wav, **kwargs):
-                return dict(text='Монгол асуулт', model=LIVE_MODEL,
-                    transcript_source='serverContent.inputTranscription',
-                    translated_output_used=False, input_transcription_finished=True)
-        self.voice.gemini._live_factory = Live
-        _, session = self.request('GET','/api/voice/gemini/session')
-        token={'X-Gemini-Token':session['csrf_token']}
-        self.request('POST','/api/voice/gemini/configure',CONFIG,token)
-        from test_gemini_live import wav_bytes
-        headers={**token, 'Content-Type':'audio/wav','X-STT-Provider':'gemini_live'}
-        with patch.object(self.voice, 'transcribe') as whisper, patch.object(self.voice.gemini, '_factory') as transcribe:
-            self.assertEqual(self.request('POST','/api/voice/transcribe',wav_bytes(),headers)[0],400)
-            status, result = self.request('POST','/api/voice/transcribe',wav_bytes(),
-                {**headers, 'X-Gemini-Audio-Consent':'send-this-audio'})
-        whisper.assert_not_called()
-        transcribe.assert_not_called()
-        self.assertEqual(status,200)
-        self.assertEqual(result['model'],LIVE_MODEL)
-        self.assertEqual(result['text'],'Монгол асуулт')
-        self.assertFalse(result['translated_output_used'])
-        self.assertFalse(result['reference_confirmed'])
         self.assertEqual(self.voice.transcription_lineage(result['id'],result['text'])['kind'],'raw_stt')
 
     def test_main_has_only_transcribe_and_default_request_never_routes_to_whisper(self):
@@ -385,10 +358,10 @@ class GeminiHTTPTests(unittest.TestCase):
         self.request('POST','/api/voice/gemini/configure',CONFIG,token)
         headers={**token,'Content-Type':'audio/wav','X-Gemini-Audio-Consent':'send-this-audio'}
         with patch.object(self.voice,'transcribe') as whisper, patch.object(self.voice.gemini,'_live_factory') as live:
-            for rejected in ['cafet','gemini_live']:
-                self.assertEqual(self.request('POST','/api/voice/transcribe',wav_bytes(),
-                    {**headers,'X-STT-Provider':rejected})[0],400)
-            status,result=self.request('POST','/api/voice/transcribe',wav_bytes(),headers)
+            # Whatever provider a page names, the chat has one: gemini-3.5-transcribe.
+            for named in ({'X-STT-Provider':'cafet'}, {'X-STT-Provider':'gemini_live'}):
+                status,result=self.request('POST','/api/voice/transcribe',wav_bytes(),{**headers,**named})
+                self.assertEqual((status,result['model']),(200,MODEL))
         self.assertEqual(status,200)
         self.assertEqual(result['model'],MODEL)
         whisper.assert_not_called();live.assert_not_called()

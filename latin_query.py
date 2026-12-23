@@ -32,6 +32,9 @@ SHORT.update({
     'tolboroo': 'төлбөрөө', 'tulburuu': 'төлбөрөө', 'ymar': 'ямар', 'hrhn': 'хэрхэн', 'hrgtei': 'хэрэгтэй',
     'bdg': 'байдаг', 'bolh': 'болох', 'tuunii': 'түүний', 'imeil': 'имэйл', 'emeil': 'имэйл', 'hayag': 'хаяг',
     'bagshiin': 'багшийн',
+    # 12/23 (blind reading): «tuuntei yaj uulzah ve» was read «туунтэй», so the person just named was lost.
+    'tuuntei': 'түүнтэй', 'tvvntei': 'түүнтэй', 'hediid': 'хэдийд', 'cagiin': 'цагийн', 'huwaari': 'хуваарь',
+    'zurgiin': 'зургийн', 'tsee': 'цээж', 'tseej': 'цээж',
 })
 # 12/21 (board names-9): «emiin uruu» (the doctor's room) — «эмийн» (of a medicine) is no room.
 DOCTOR_ROOM = re.compile(r'(?<![a-z])emiin(?=\s+(?:uruu|oroo|uruund|oroond)(?![a-z]))', re.I)

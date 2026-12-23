@@ -170,6 +170,26 @@ class SQLiteRetrievalTests(unittest.TestCase):
             self.assertEqual(reader.package_id(), original)
         self.assertNotEqual(self.search()['package_id'], original)
 
+    def test_a_connection_parses_a_package_once_and_export_stays_a_fresh_copy(self):
+        # 12/23: one question parsed the whole package once per stored answer (~1.1 s of every reply).
+        self.import_fixture(fixture())
+        with ReadOnlyContentStore(self.path) as reader:
+            calls, parse = [], reader.export
+            reader.export = lambda package_id=None: calls.append(package_id) or parse(package_id)
+            faq_id = parse()['faqs'][0]['faq_id']
+            first = reader.preview('faq', faq_id, allow_draft=True)
+            self.assertEqual(first, reader.preview('faq', faq_id, allow_draft=True))
+            self.assertEqual(len(calls), 1)
+            # The preview equals the importing store's own, which parses every time.
+            self.assertEqual(first, self.store_preview(faq_id))
+            # A caller that changes its export does not change what the next preview reads.
+            parse()['faqs'][0]['answer'] = 'өөрчилсөн'
+            self.assertEqual(first, reader.preview('faq', faq_id, allow_draft=True))
+
+    def store_preview(self, faq_id):
+        with ContentStore(self.path) as store:
+            return store.preview('faq', faq_id, allow_draft=True)
+
     def test_missing_or_wrong_database_never_creates_files_or_schema(self):
         missing = Path(self.temp.name) / 'missing' / 'new.db'
         with self.assertRaises(FileNotFoundError):

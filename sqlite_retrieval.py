@@ -47,6 +47,15 @@ class ReadOnlyContentStore(ContentStore):
         except Exception:
             self.connection.close()
             raise
+        self._parsed = {}
+
+    def _content(self, package_id):
+        """One parse per package and connection (12/23): the read transaction freezes the view, so every preview reads
+        the same records. Without it one question parsed the whole package once per stored answer (119 times, ~1.1 s).
+        `export` still gives its caller a fresh copy."""
+        if package_id not in self._parsed:
+            self._parsed[package_id] = self.export(package_id)
+        return self._parsed[package_id]
 
 
 def exact_key(text):

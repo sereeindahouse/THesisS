@@ -283,7 +283,7 @@ def write(root=ROOT, website_database=None, corpus_id=None):
 
 def refresh(root=ROOT):
     """Cut the sections again when the stored ones were cut from another corpus than the one served now;
-    returns whether they were cut. Called before the main server starts (open_demo.py)."""
+    returns whether they were cut. The chat copy's build (build_chat_clone.py) always cuts them."""
     root = Path(root)
     website_database, corpus_id = served(root)
     if not corpus_id:               # the corpus cannot be read: nothing to cut for

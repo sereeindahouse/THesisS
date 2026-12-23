@@ -6,7 +6,6 @@ import tempfile
 import unittest
 
 import code_map
-import test_demo_server as server_fixture
 
 FILES = {
     'server_app.py': '"""Serve the app."""\nimport rag_engine\nfrom tools import helper\nimport json\nSECRET = "do-not-leak"\n',
@@ -61,24 +60,6 @@ class CodeMapTests(unittest.TestCase):
         except (OSError, subprocess.SubprocessError):
             self.skipTest('git is not available')
         self.assertEqual(code_map.tracked_python(self.root), ['rag_engine.py'])
-
-
-class CodeMapHTTPTests(unittest.TestCase):
-    def setUp(self):
-        self.helper = server_fixture.DemoServerTests()
-        self.helper.setUp()
-        (self.helper.root / 'demo' / 'code-map.html').write_text('<html>Кодын хот</html>', encoding='utf-8')
-
-    def tearDown(self):
-        self.helper.tearDown()
-
-    def test_page_and_api(self):
-        status, body = self.helper.request('GET', '/code-map')
-        self.assertEqual((status, body.decode('utf-8')), (200, '<html>Кодын хот</html>'))
-        status, result = self.helper.request('GET', '/api/code-map')
-        self.assertEqual(status, 200)
-        self.assertFalse(result['contents_included'])
-        self.assertEqual(self.helper.request('GET', '/api/code-map', headers={'Sec-Fetch-Site': 'cross-site'})[0], 403)
 
 
 if __name__ == '__main__':

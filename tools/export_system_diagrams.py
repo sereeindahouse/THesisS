@@ -4,6 +4,9 @@ Reads the page the local server renders (headless Chrome), keeps the two
 diagrams exactly as drawn there, and prints each to its own A4 landscape/portrait
 PDF in docs/diagrams/. Local only: needs http://127.0.0.1:8765/ running; no
 network beyond localhost, no model calls.
+
+History (2026-12-23): this trial ran against the old 127.0.0.1:8765 server, which was removed; the file stays as
+the record of how that trial was done. A new trial needs the chat server's own requests (chat_server.py, 8780).
 """
 from __future__ import annotations
 

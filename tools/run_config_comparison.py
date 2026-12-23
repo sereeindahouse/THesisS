@@ -53,7 +53,7 @@ def main():
             data = json.loads(before)
             data[args.key] = value
             path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-            process = subprocess.Popen([server_python(), '-X', 'utf8', str(ROOT / 'demo_server.py'), '--port', str(args.port)],
+            process = subprocess.Popen([server_python(), '-X', 'utf8', str(ROOT / 'chat_server.py'), '--port', str(args.port)],
                                        cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             try:
                 wait_ready(args.port)

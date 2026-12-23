@@ -4,6 +4,9 @@ This tool collects explicit human self-reports, never AI-filled human scores.
 The fixed local demo forwards explicitly submitted audio to Gemini Live;
 prepared TTS files are reused. Retained legacy local-ASR trials stay historical.
 Run with --run-dir runtime/<new-private-dir>. No public listener is opened.
+
+History (2026-12-23): this trial ran against the old 127.0.0.1:8765 server, which was removed; the file stays as
+the record of how that trial was done. A new trial needs the chat server's own requests (chat_server.py, 8780).
 """
 from datetime import datetime, timezone
 import argparse

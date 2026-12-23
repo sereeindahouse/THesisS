@@ -172,7 +172,7 @@ def make_local_server(bundle_dir, port=8788):
             if not self.valid(): return
             if self.path in {'/', '/listening'}:
                 # The chat runs on its established loopback port, not this server.
-                return self.send(200, trial.page_bytes().replace(b'href="/"', b'href="http://127.0.0.1:8765/"'), 'text/html; charset=utf-8')
+                return self.send(200, trial.page_bytes().replace(b'href="/"', b'href="http://127.0.0.1:8780/"'), 'text/html; charset=utf-8')
             if self.path == '/api/listening':
                 return self.send(200, json.dumps(trial.manifest(), ensure_ascii=False).encode())
             match = re.fullmatch(r'/api/listening/audio/([a-z0-9-]{1,40})', self.path)
