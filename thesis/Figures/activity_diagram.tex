@@ -1,109 +1,99 @@
-% Асуултад хариулах үйл явц — UML үйл ажиллагааны диаграмм, гурван зурвастай (TikZ).
-% 2026.11.30 (багш, Үзлэг №1-ийн өмнө: «3.4 граф хэт ойлгомжгүй»): өмнөх нэг баганат хувилбарт шийдвэрийн
-% асуулт ромбоос хол, «[тодорхойгүй]» гэх мэт нөхцөл сумнаас тусдаа хөвж, урт буцах сум олон байсан. Иймд
-% хэн гүйцэтгэхээр нь Зочин | Систем | Гадны үйлчилгээ гэсэн гурван зурваст хувааж, асуултыг ромбын дотор
-% бичиж, сумыг зөвхөн хэвтээ/босоо болгов.
-% 2026.12.08 (Үзлэг №1-ийн шүүмжийн шалгалт): хадгалсан хариултын алхам энэ диаграммд байгаагүй (Зураг 3.3-т байсан).
-% Код эх сурвалжийг нэг нэгээр шалгадаг (rag_runtime.py): сургуулийн хүснэгт -> хадгалсан хариулт -> вэб сайтын
-% хайлт -> хандах алба. «Хадгалсан хариулттай таарах уу?» шийдвэрийг нэмж, хүснэгт ба хадгалсан хариултын замыг
-% баруун талын нэг босоо шугамаар «Хариулт олдсон уу?» руу оруулав. Хуучин хувилбар: thesis/archive-20261208/.
-% 2026.12.09 (5 шалгагчийн шалгалт; хэрэглэгч зөвшөөрсөн): хүснэгтийн замын ромбыг 3.4.2-ын (а) нөхцөлтэй
-% тааруулав («Өрөө, анги, багш, хуваарь уу?» → ажилтан, албан тушаал, өрөө, анги бүлэг, алба). Ромб томорсон тул
-% хажуугийн алхмууд, гадны үйлчилгээний зурвасыг баруун тийш, доод алхмуудыг доош зөөж, [тийм]/[үгүй] бичиг
-% хайрцагт давхцахгүй болгов. Нэр томьёо (2-р шат): «Яриа таних», «Текстийг яриа болгох», «хайлтын хэсэг», «бичвэр».
+% Асуултад хариулах үйл ажиллагааны диаграмм (TikZ). 2026.12.24: номын (改訂3版 基礎UML) хэв маягаар дахин зурав:
+% хүрээтэй зурвас, задгай үзүүртэй сум, харуулын нөхцөл [ ] дотор; замууд нийлэх цэгт бичээсгүй жижиг ромб (merge) —
+% UML-д нэг үйлдэлд хэд хэдэн сум шууд орвол «бүгдийг хүлээнэ» гэсэн утгатай. «Асуулт тодорхой юу?» шийдвэрийн цэг
+% болсон; таньсан бичвэрийг зочин шалгадаг (3.5) тул уг алхам «Зочин» зурваст.
 \begin{tikzpicture}[
     font=\footnotesize,
     act/.style={draw=nmBlueD, fill=nmBlue, line width=0.7pt, rounded corners=6pt, align=center, text width=2.9cm,
                 minimum height=0.9cm, inner sep=2pt},
-    side/.style={act, text width=2.5cm},
+    side/.style={act, text width=2.35cm},
     ext/.style={act, draw=nmOrangeD, fill=nmOrange},
     ref/.style={act, draw=nmVioletD, fill=nmViolet},
     dec/.style={draw, fill=white, diamond, aspect=2.5, align=center, text width=1.9cm, inner sep=0pt,
                 font=\scriptsize\itshape},
-    arr/.style={-{Stealth[length=2mm]}, semithick},
+    mrg/.style={draw, fill=white, diamond, minimum size=4.2mm, inner sep=0pt},
+    arr/.style={-{Straight Barb[length=1.7mm, width=2mm]}, semithick},
     g/.style={font=\scriptsize, inner sep=1.5pt},
-    lane/.style={font=\small\bfseries, align=center},
     key/.style={minimum width=4mm, minimum height=3mm, inner sep=0pt, line width=0.7pt},
-    note/.style={font=\scriptsize, inner sep=1.5pt}]
+    note/.style={font=\scriptsize, inner sep=1.5pt},
+    lane/.style={font=\small\bfseries, align=center}]
+% Зурвас: номын 3-р бүлэг, Think IT 2008/04/01 зураг 3-ын адил хүрээтэй, дээрээ гүйцэтгэгчийн нэртэй.
+\fill[black!6] (-4.75,1.6) rectangle (15.6,0.85);
+\draw[black!60] (-4.75,1.6) rectangle (15.6,-23.85);
+\draw[black!60] (-4.75,0.85) -- (15.6,0.85);
+\draw[black!60] (-0.4,1.6) -- (-0.4,-23.85);
+\draw[black!60] (11.8,1.6) -- (11.8,-23.85);
+\node[lane] at (-2.55,1.22)  {Зочин};
+\node[lane] at (5.7,1.22)   {Систем};
+\node[lane] at (13.7,1.22)  {Гадны үйлчилгээ};
 
-% --- зурвасууд
-\draw[gray!70, dashed] (-0.4,1.4) -- (-0.4,-19.6);
-\draw[gray!70, dashed] (11.8,1.4) -- (11.8,-19.6);
-\node[lane] at (-2.4,1.0)  {Зочин};
-\node[lane] at (5.0,1.0)   {Систем};
-\node[lane] at (13.6,1.0)  {Гадны үйлчилгээ};
-\draw[gray!70] (-4.3,0.6) -- (15.5,0.6);
-
-% --- Зочин
-\node[circle, fill=black, minimum size=3.2mm, inner sep=0pt] (start) at (-2.4,0.05) {};
-\node[act] (ask)  at (-2.4,-1.3) {Асуултаа ярих эсвэл бичих};
-\node[act] (clar) at (-2.4,-2.9) {Асуултаа тодруулах};
-
-% --- Систем
-\node[dec] (dvoice) at (5.0,-1.3) {Дуугаар асуусан уу?};
-\node[act] (route)  at (5.0,-2.9) {Асуултыг ангилах};
-% 2026.12.09: ромбын баруун үзүүр ба хайрцгийн хооронд «[тийм]» бичиг багтахаар хажуугийн гурван алхмыг 0.2 см
-% баруун тийш, босоо шугамыг 11.4 -> 11.55 болгов.
-\node[side] (edit)  at (10.1,-2.9) {Таньсан бичвэрийг засах};
-% хүснэгтийн замын нөхцөл = 3.4.2-ын (а): ажилтны нэр, албан тушаал, өрөөний дугаар, анги бүлэг, албаны нэр орсон,
-% эсвэл хичээлийн хуваарь, улирлын хугацааг асуусан (2026.12.09 шалгалтын дараа «хуваарь»-ыг буцааж нэмэв:
-% reception_tables.py term_dates, calendar_day, course_today).
-% 2026.12.09 (дахин шалгалт REV-10): ромбод «улирлын хугацаа»-г нэмж 3.4.2-ын (а)-тай бүрэн тааруулав; ромбыг
-% дөрвөн мөрөөр бичиж (text width 2.4 -> 3.2 см) ромбын хэмжээг өмнөхтэй ойролцоо үлдээв.
-\node[dec, aspect=2, text width=3.2cm] (dtab) at (5.0,-4.95) {Ажилтан, албан тушаал,\\ өрөө, анги бүлэг, алба,\\ хуваарь, улирлын\\ хугацааны асуулт уу?};
-\node[side] (table) at (10.1,-4.95) {Сургуулийн хүснэгтээс мөр хайх};
-\node[dec] (dfaq)   at (5.0,-7.45) {Хадгалсан хариулттай таарах уу?};
-\node[side] (faq)   at (10.1,-7.45) {Хадгалсан хариултыг авах};
-\node[act] (search) at (5.0,-9.35) {BM25 ба \mbox{E5-аар} хайж, \mbox{RRF-ээр} нэгтгэх};
-\node[act] (select) at (5.0,-10.65) {Дүрмээр хайлтын хэсэг сонгох};
-\node[act] (guard)  at (5.0,-11.95) {Сонгосон хайлтын хэсгийг шалгах};
-\node[dec] (dpass)  at (5.0,-13.45) {Хариулт олдсон уу?};
-\node[ref, text width=2.5cm] (refer) at (1.1,-13.45) {Хандах алба, өрөөг заах};
-\node[act] (answer) at (5.0,-15.2) {Эх сурвалжийн үгээр хариулт бүрдүүлэх};
-\node[act] (show)   at (5.0,-16.5) {Хариулт, эх сурвалжийг харуулах};
-\node[dec] (dlisten) at (5.0,-17.9) {Дуугаар сонсох уу?};
-\node[circle, draw, minimum size=4.4mm, inner sep=0pt] (end) at (5.0,-19.2) {};
+\node[circle, fill=black, minimum size=3.2mm, inner sep=0pt] (start) at (-2.4,0.4) {};
+\node[mrg] (m1) at (-2.4,-0.35) {};
+\node[act] (ask)  at (-2.4,-1.4) {Асуултаа ярих эсвэл бичих};
+\node[dec] (dvoice) at (5.0,-1.4) {Дуугаар асуусан уу?};
+\node[ext] (stt) at (13.6,-1.4)  {Яриа таних\\{\scriptsize Gemini 3.5 Transcribe}};
+\node[act] (edit)  at (-2.4,-2.75) {Таньсан бичвэрийг шалгаж, засах};
+\node[mrg] (m2) at (5.0,-3.55) {};
+\node[act] (route)  at (5.0,-4.45) {Асуултыг ангилах};
+\node[dec] (dclear) at (5.0,-5.95) {Асуулт тодорхой юу?};
+\node[act] (clar) at (-2.4,-5.95) {Асуултаа тодруулах};
+\node[dec, text width=2.5cm] (dtab) at (5.0,-8.00) {Сургуулийн хүснэгтийн\\ асуулт уу?};
+\node[side] (table) at (9.6,-8.00) {Сургуулийн хүснэгтээс мөр хайх};
+\node[dec] (dfaq)   at (5.0,-10.25) {Хадгалсан хариулттай таарах уу?};
+\node[side] (faq)   at (9.6,-10.25) {Хадгалсан хариултыг авах};
+\node[mrg] (m6) at (11.52,-10.25) {};
+\node[act] (search) at (5.0,-12.20) {BM25 ба \mbox{E5-аар} хайж, \mbox{RRF-ээр} нэгтгэх};
+\node[act] (select) at (5.0,-13.50) {Дүрмээр хайлтын хэсэг сонгох};
+\node[act] (guard)  at (5.0,-14.70) {Сонгосон хайлтын хэсгийг шалгах};
+\node[mrg] (m5) at (5.0,-15.65) {};
+\node[dec] (dpass)  at (5.0,-16.85) {Хариулт олдсон уу?};
+\node[ref, text width=2.1cm] (refer) at (0.95,-16.85) {Хандах алба, өрөөг заах};
+\node[act] (answer) at (5.0,-18.60) {Эх сурвалжийн үгээр хариулт бүрдүүлэх};
+\node[mrg] (m3) at (5.0,-19.65) {};
+\node[act] (show)   at (5.0,-20.50) {Хариулт, эх сурвалжийг харуулах};
+\node[dec] (dlisten) at (5.0,-21.90) {Дуугаар сонсох уу?};
+\node[circle, draw, minimum size=4.4mm, inner sep=0pt] (end) at (5.0,-23.30) {};
 \node[circle, fill=black, minimum size=2.6mm, inner sep=0pt] at (end) {};
+\node[ext] (tts) at (13.6,-21.90) {Текстийг яриа болгох\\{\scriptsize Edge TTS}};
 
-% --- Гадны үйлчилгээ
-\node[ext] (stt) at (13.6,-1.3)  {Яриа таних\\{\scriptsize Gemini 3.5 Transcribe}};
-\node[ext] (tts) at (13.6,-17.9) {Текстийг яриа болгох\\{\scriptsize Edge TTS}};
-
-% --- сумнууд
-\draw[arr] (start) -- (ask);
+\draw[arr] (start) -- (m1);
+\draw[arr] (m1) -- (ask);
 \draw[arr] (ask) -- (dvoice);
 \draw[arr] (dvoice) -- node[g, above] {[тийм]} (stt);
-\draw[arr] (dvoice) -- node[g, right] {[үгүй]} (route);
-\draw[arr] (stt) |- (edit);
-\draw[arr] (edit) -- (route);
-\draw[arr] (route) -- node[g, above] {[тодорхойгүй]} (clar);
-\draw[arr] (clar) -- (ask);
-\draw[arr] (route) -- (dtab);
-\draw[arr] (dtab) -- node[g, above] {[тийм]} (table);
+\draw[arr] (dvoice) -- node[g, right, pos=0.2] {[үгүй]} (m2);
+\draw[arr] (stt) |- (edit.east);
+\draw[arr] (edit) |- (m2);
+\draw[arr] (m2) -- (route);
+\draw[arr] (route) -- (dclear);
+\draw[arr] (dclear) -- node[g, above, pos=0.35] {[үгүй]} (clar);
+\draw[arr] (clar.west) -- ++(-0.45,0) |- (m1.west);
+\draw[arr] (dclear) -- node[g, right] {[тийм]} (dtab);
+\draw[arr] (dtab) -- node[g, above, pos=0.4] {[тийм]} (table);
 \draw[arr] (dtab) -- node[g, right] {[үгүй]} (dfaq);
 \draw[arr] (dfaq) -- node[g, above] {[тийм]} (faq);
 \draw[arr] (dfaq) -- node[g, right] {[үгүй]} (search);
+\draw[arr] (table.east) -| (m6.north);
+\draw[arr] (faq) -- (m6);
+\draw[arr] (m6.south) |- (m5.east);
 \draw[arr] (search) -- (select);
 \draw[arr] (select) -- (guard);
-\draw[arr] (guard) -- (dpass);
-% хүснэгт ба хадгалсан хариултын зам: баруун талын нэг босоо шугам (x = 11.55)
-\coordinate (rail) at (11.55,0);
-\draw[arr] (table.east) -- (table.east -| rail) |- (dpass.east);
-\draw[semithick] (faq.east) -- (faq.east -| rail);
-\draw[arr] (dpass) -- node[g, above] {[үгүй]} (refer);
+\draw[arr] (guard) -- (m5);
+\draw[arr] (m5) -- (dpass);
+\draw[arr] (dpass) -- node[g, above, pos=0.45] {[үгүй]} (refer);
 \draw[arr] (dpass) -- node[g, right] {[тийм]} (answer);
-\draw[arr] (answer) -- (show);
-\draw[arr] (refer) |- (show);
+\draw[arr] (answer) -- (m3);
+\draw[arr] (refer) |- (m3);
+\draw[arr] (m3) -- (show);
 \draw[arr] (show) -- (dlisten);
 \draw[arr] (dlisten) -- node[g, above] {[тийм]} (tts);
 \draw[arr] (dlisten) -- node[g, right] {[үгүй]} (end);
 \draw[arr] (tts) |- (end);
 
 % --- өнгөний тайлбар
-\node[key, draw=nmBlueD, fill=nmBlue] (k1) at (-3.9,-20.2) {};
+\node[key, draw=nmBlueD, fill=nmBlue] (k1) at (-3.9,-24.35) {};
 \node[note, anchor=west] at (k1.east) {зочин ба системийн алхам};
-\node[key, draw=nmOrangeD, fill=nmOrange] (k2) at (1.6,-20.2) {};
+\node[key, draw=nmOrangeD, fill=nmOrange] (k2) at (1.6,-24.35) {};
 \node[note, anchor=west] at (k2.east) {гадны үйлчилгээ};
-\node[key, draw=nmVioletD, fill=nmViolet] (k3) at (6.2,-20.2) {};
+\node[key, draw=nmVioletD, fill=nmViolet] (k3) at (6.2,-24.35) {};
 \node[note, anchor=west] at (k3.east) {хариулт олдоогүй үеийн чиглүүлэлт};
 \end{tikzpicture}

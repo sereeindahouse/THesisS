@@ -1,76 +1,75 @@
-% Дуугаар асуусан нэг асуултын дарааллын (sequence) диаграмм (TikZ).
-% Эх: demo_server.py — /api/voice/transcribe, /api/route, /api/voice/speak;
-% reception_tables.py (хүснэгтийн зам), website_retrieval.py (хайлт), referral.py.
-% Босоо шугам = оролцогч, хэвтээ сум = мессеж; y тэнхлэг доошоо цаг.
-% 2026.12.08 (Үзлэг №1-ийн шүүмжийн шалгалт): «бусад асуулт» замд хадгалсан хариулттай тулгах алхам байгаагүй —
-% код эхлээд хадгалсан хариулттай тулгаж, таараагүй бол BM25 + E5-аар хайдаг (rag_runtime.py). Нэмэв.
-% Хуучин хувилбар: thesis/archive-20261208/.
-% 2026.12.09 (5 шалгагчийн шалгалт; хэрэглэгч зөвшөөрсөн): «alt»-ын хүснэгтийн замын нөхцөлийг 3.4.2-ын (а)-тай
-% тааруулав (ажилтан, албан тушаал, өрөө, анги бүлэг, алба). Нэр томьёо (2-р шат): «Зочин», «өгөгдлийн сан»,
-% «Текстийг яриа болгох», «хайлтын хэсэг», «таньсан/асуултын/хариултын бичвэр», «яриа».
+% Дуугаар тавьсан асуултын дарааллын диаграмм (TikZ). 2026.12.24: номын 7.20-р зураг (х.140), Think IT 2008/04/22
+% зураг 1-ийн хэв маягаар дахин зурав: зочин хүний дүрсээр, ажиллаж буй хугацааг босоо нарийн тэгш өнцөгтөөр, дуудлага
+% дүүрэн, буцах мессеж тасархай задгай сумаар, хүрээний нэр (sd, alt, opt) таван өнцөгтөд.
 \begin{tikzpicture}[
     font=\footnotesize,
     obj/.style={draw=nmBlueD, fill=nmBlue, line width=0.7pt, align=center, text width=2.2cm, minimum height=1.3cm},
     ext/.style={obj, draw=nmOrangeD, fill=nmOrange},
-    usr/.style={obj, draw=nmBlueD, fill=nmBlueS},       % 2026.11.23: зочин хөх (Зураг 1.1-тэй нэг)
     dat/.style={obj, draw=nmGreenD, fill=nmGreen},
     life/.style={dashed, black!60},
-    msg/.style={-{Stealth[length=2mm]}, semithick},
-    ret/.style={-{Stealth[length=2mm]}, semithick, dashed},
-    lab/.style={font=\scriptsize, inner sep=1.5pt, above=0.5pt, fill=white},   % 2026.12.09: босоо шугам бичгийг дайрахгүй
+    bar/.style={draw=black!75, fill=white, line width=0.6pt},
+    msg/.style={-{Triangle[length=2mm, width=1.8mm]}, semithick},
+    ret/.style={-{Straight Barb[length=1.8mm, width=2mm]}, semithick, dashed},
+    lab/.style={font=\scriptsize, inner sep=0.8pt, above=1.6pt, fill=white},
     note/.style={font=\scriptsize\itshape, anchor=west, fill=white, inner sep=1pt},
     frame/.style={draw, black!70},
-    tag/.style={font=\scriptsize\bfseries, anchor=north west, inner sep=2pt, draw, black!70, fill=white}]
-
-% --- оролцогчид (x байрлал)
-\def\xu{0}\def\xb{2.9}\def\xs{5.8}\def\xg{8.7}\def\xk{11.6}\def\xt{14.5}
-\node[usr] (u) at (\xu,0) {Зочин};
+    tag/.style={font=\scriptsize\bfseries, anchor=north west, inner xsep=3.5pt, inner ysep=2.5pt, text=black!80},
+    man/.pic={\draw[line width=1pt, pic actions] (0,0.62) circle (0.17);
+              \draw[line width=1pt, draw=#1] (0,0.45) -- (0,-0.05) (-0.32,0.27) -- (0.32,0.27) (-0.27,-0.5) -- (0,-0.05) -- (0.27,-0.5);}]
+% Хүрээний нэр: баруун доод булан нь тайрагдсан таван өнцөгт (номын 7.20-р зургийн sd).
+\newcommand{\ftag}[2]{\node[tag] (tg) at #1 {#2};
+  \draw[black!70, fill=white] (tg.north west) -- (tg.north east) -- ([yshift=1.6mm]tg.south east) -- ([xshift=-1.6mm]tg.south east) -- (tg.south west) -- cycle;
+  \node[tag] at #1 {#2};}
+\def\xu{0}\def\xb{2.9}\def\xs{5.8}\def\xg{9.15}\def\xk{12.05}\def\xt{14.95}\def\h{0.11}
+\draw[frame] (-1.4,1.75) rectangle (16.65,-16.4);
+\ftag{(-1.4,1.75)}{sd Дуугаар тавьсан асуулт}
+\pic[draw=nmBlueD, fill=nmBlueS] at (\xu,0.25) {man=nmBlueD};
+\node[font=\footnotesize, inner sep=1pt] (u) at (\xu,-0.5) {Зочин};
 \node[obj] (b) at (\xb,0) {Вэб хуудас};
-\node[obj] (s) at (\xs,0) {Сервер\\{\scriptsize ангилагч}};
+\node[obj] (s) at (\xs,0) {Сервер\\{\scriptsize (Python)}};
 \node[ext] (g) at (\xg,0) {Яриа таних\\{\scriptsize Gemini}};
 \node[dat] (k) at (\xk,0) {Сургуулийн хүснэгт,\\өгөгдлийн сан};
 \node[ext, text width=2.6cm] (t) at (\xt,0) {Текстийг яриа болгох\\{\scriptsize Edge TTS}};
-\foreach \n/\x in {u/\xu,b/\xb,s/\xs,g/\xg,k/\xk,t/\xt} \draw[life] (\n.south) -- (\x,-16.0);
-
-% --- яриа таних
-\draw[msg] (\xu,-1.1) -- node[lab] {асуултаа хэлнэ} (\xb,-1.1);
-\draw[msg] (\xb,-1.7) -- node[lab] {бичлэг} (\xs,-1.7);
-\draw[msg] (\xs,-2.3) -- node[lab] {бичлэг, нэрийн жагсаалт} (\xg,-2.3);
-\draw[ret] (\xg,-2.9) -- node[lab] {таньсан бичвэр} (\xs,-2.9);
-\draw[ret] (\xs,-3.5) -- node[lab] {таньсан бичвэр} (\xb,-3.5);
-\node[note] at (\xg+0.12,-3.3) {хязгаарт хүрвэл: бичгээр асууна};
-\draw[msg] (\xu,-4.1) -- node[lab] {засаж, илгээнэ} (\xb,-4.1);
-\draw[msg] (\xb,-4.7) -- node[lab] {асуултын бичвэр} (\xs,-4.7);
-
-% --- хариулт хайх (alt)
+\foreach \n/\x in {u/\xu,b/\xb,s/\xs,g/\xg,k/\xk,t/\xt} \draw[life] (\n.south) -- (\x,-16.1);
 \draw[frame] (\xs-1.3,-5.2) rectangle (\xk+1.4,-12.1);
-\node[tag] at (\xs-1.3,-5.2) {alt};
-% хүснэгтийн замын нөхцөл = 3.4.2-ын (а): ажилтны нэр, албан тушаал, өрөөний дугаар, анги бүлэг, албаны нэр орсон,
-% эсвэл хичээлийн хуваарь, улирлын хугацааг асуусан (2026.12.09 шалгалтын дараа «хуваарь»-ыг буцааж нэмэв).
-% 2026.12.09 (дахин шалгалт REV-10): «улирлын хугацаа»-г нэмж нөхцөлийг хоёр мөрөөр бичив; хүснэгтийн замын
-% хоёр мессеж, тусгаарлах шугамыг 0.2 см доош зөөв.
-\node[note, anchor=north west, align=left] at (\xs-0.55,-5.27) {[ажилтан, албан тушаал, өрөө, анги бүлэг, алба,\\ хуваарь, улирлын хугацаа]};
-\draw[msg] (\xs,-6.4) -- node[lab] {хүснэгтээс харах} (\xk,-6.4);
-\draw[ret] (\xk,-6.95) -- node[lab] {мөр} (\xs,-6.95);
 \draw[frame, dashed] (\xs-1.3,-7.3) -- (\xk+1.4,-7.3);
-\node[font=\scriptsize\itshape, anchor=west] at (\xs-0.55,-7.55) {[бусад асуулт]};
-\draw[msg] (\xs,-8.2) -- node[lab] {хадгалсан хариулттай тулгах} (\xk,-8.2);
-\draw[ret] (\xk,-8.8) -- node[lab] {таарсан хариулт} (\xs,-8.8);
-\node[font=\scriptsize\itshape, anchor=west] at (\xs+0.1,-9.2) {таараагүй бол:};
-\draw[msg] (\xs,-9.9) -- node[lab] {BM25 + E5 хайлт} (\xk,-9.9);
-\draw[ret] (\xk,-10.5) -- node[lab] {олдсон хайлтын хэсгүүд} (\xs,-10.5);
-\draw[msg] (\xs,-11.1) -- ++(0.9,0) -- ++(0,-0.5) -- (\xs,-11.6);
-\node[note, font=\scriptsize] at (\xs+0.95,-11.35) {хайлтын хэсэг сонгож, шалгана};
+\draw[frame] (\xs-1.05,-9.03) rectangle (\xk+1.15,-11.9);
+\draw[frame] (\xb-1.05,-13.5) rectangle (\xt+1.4,-16.1);
+\foreach \x/\a/\z in {\xu/-1.0/-13.3, \xb/-1.0/-13.3, \xb/-14.1/-15.9, \xs/-1.6/-3.6, \xs/-4.6/-12.7, \xs/-14.2/-15.9,
+                      \xg/-2.2/-3.0, \xk/-6.3/-7.05, \xk/-8.1/-8.9, \xk/-9.8/-10.6, \xt/-14.7/-15.4}
+  \draw[bar] (\x-\h,\a) rectangle (\x+\h,\z);
+\draw[bar] (\xs,-11.05) rectangle (\xs+2*\h,-11.75);
 
-% --- хариулт
-\draw[ret] (\xs,-12.6) -- node[lab] {хариулт + эх сурвалж} (\xb,-12.6);
-\node[note] at (\xs+0.1,-12.85) {олдоогүй бол: хэнд, хаана хандах};
-\draw[ret] (\xb,-13.2) -- node[lab] {дэлгэцэнд} (\xu,-13.2);
-\node[note] at (\xb+0.1,-13.65) {зочин сонсохыг хүсвэл:};
+\draw[msg] (\xu+\h,-1.1) -- node[lab] {асуултаа хэлнэ} (\xb-\h,-1.1);
+\draw[msg] (\xb+\h,-1.7) -- node[lab] {бичлэг} (\xs-\h,-1.7);
+\draw[msg] (\xs+\h,-2.3) -- node[lab] {бичлэг, нэрийн жагсаалт} (\xg-\h,-2.3);
+\draw[ret] (\xg-\h,-2.9) -- node[lab] {таньсан бичвэр} (\xs+\h,-2.9);
+\draw[ret] (\xs-\h,-3.5) -- node[lab] {таньсан бичвэр} (\xb+\h,-3.5);
+\node[note] at (\xg+0.2,-3.3) {хязгаарт хүрвэл: бичгээр асууна};
+\draw[msg] (\xu+\h,-4.1) -- node[lab] {засаж, илгээнэ} (\xb-\h,-4.1);
+\draw[msg] (\xb+\h,-4.7) -- node[lab] {асуултын бичвэр} (\xs-\h,-4.7);
 
-% --- дуугаар унших
-\draw[msg] (\xb,-14.3) -- node[lab] {сонсох хүсэлт} (\xs,-14.3);
-\draw[msg] (\xs,-14.8) -- node[lab, pos=0.75] {бичвэр} (\xt,-14.8);
-\draw[ret] (\xt,-15.3) -- node[lab, pos=0.25] {яриа} (\xs,-15.3);
-\draw[ret] (\xs,-15.8) -- node[lab] {яриа} (\xb,-15.8);
+\ftag{(\xs-1.3,-5.2)}{alt}
+\ftag{(\xs-1.05,-9.03)}{opt}
+\ftag{(\xb-1.05,-13.5)}{opt}
+\node[note, anchor=north west, align=left] at (\xs+0.2,-5.27) {[ажилтан, албан тушаал, өрөө, анги бүлэг, алба,\\ хуваарь, улирлын хугацаа]};
+\draw[msg] (\xs+\h,-6.4) -- node[lab] {хүснэгтээс мөр хайх} (\xk-\h,-6.4);
+\draw[ret] (\xk-\h,-6.95) -- node[lab] {мөр} (\xs+\h,-6.95);
+\node[font=\scriptsize\itshape, anchor=west] at (\xs+0.2,-7.55) {[бусад асуулт]};
+\draw[msg] (\xs+\h,-8.2) -- node[lab] {хадгалсан хариулттай тулгах} (\xk-\h,-8.2);
+\draw[ret] (\xk-\h,-8.8) -- node[lab] {таарсан хариулт} (\xs+\h,-8.8);
+\node[font=\scriptsize\itshape, anchor=west] at (\xs+0.2,-9.25) {[хадгалсан хариулт таараагүй]};
+\draw[msg] (\xs+\h,-9.9) -- node[lab] {BM25 + E5 хайлт} (\xk-\h,-9.9);
+\draw[ret] (\xk-\h,-10.5) -- node[lab] {олдсон хайлтын хэсгүүд} (\xs+\h,-10.5);
+\draw[msg] (\xs+\h,-10.85) -- ++(0.85,0) -- ++(0,-0.4) -- (\xs+2*\h,-11.25);
+\node[note, font=\scriptsize] at (\xs+1.05,-11.1) {хайлтын хэсэг сонгож, шалгана};
+
+\draw[ret] (\xs-\h,-12.6) -- node[lab] {хариулт + эх сурвалж} (\xb+\h,-12.6);
+\node[note] at (\xs+0.2,-12.6) {олдоогүй бол: хэнд, хаана хандах};
+\draw[ret] (\xb-\h,-13.2) -- node[lab] {дэлгэцэнд} (\xu+\h,-13.2);
+\node[note] at (\xb+0.2,-13.78) {[зочин сонсохыг хүссэн]};
+\draw[msg] (\xb+\h,-14.3) -- node[lab] {сонсох хүсэлт} (\xs-\h,-14.3);
+\draw[msg] (\xs+\h,-14.8) -- node[lab, pos=0.8] {бичвэр} (\xt-\h,-14.8);
+\draw[ret] (\xt-\h,-15.3) -- node[lab, pos=0.2] {яриа} (\xs+\h,-15.3);
+\draw[ret] (\xs-\h,-15.8) -- node[lab] {яриа} (\xb+\h,-15.8);
 \end{tikzpicture}
