@@ -79,6 +79,13 @@ function table(rows, spec) {
   if (spec && spec.length === ncol) {
     const s = spec.reduce((a, b) => a + b, 0);
     const widths = spec.map(w => Math.round(total * w / s));
+    // a column never narrower than its longest word (Word would cut «Харуулдаггүй»); the widest column gives the room
+    for (let k = 0; k < ncol; k++) {
+      const word = Math.max(0, ...rows.map(r => Math.max(0, ...(r[k] || '').replace(/\*/g, '').split(/[\s\u00a0\/-]+/).map(w => w.length))));
+      const need = Math.min(word * 125 + 200, Math.round(total * 0.3)) - widths[k];
+      const widest = widths.indexOf(Math.max(...widths));
+      if (need > 0 && widest !== k) { widths[k] += need; widths[widest] -= need; }
+    }
     widths[ncol - 1] += total - widths.reduce((a, b) => a + b, 0);
     return tableWith(rows, ncol, total, widths);
   }
@@ -106,7 +113,7 @@ function tableWith(rows, ncol, total, widths) {
   });
 }
 function caption(kind, num, text) {
-  return new Paragraph({ alignment: AlignmentType.CENTER, keepNext: kind === 'Хүснэгт', spacing: { before: 120, after: 120 },
+  return new Paragraph({ alignment: AlignmentType.RIGHT, keepNext: kind === 'Хүснэгт', spacing: { before: 120, after: 120 },
     children: [new TextRun({ text: `${kind} ${num}  `, bold: true, font: FONT, size: 22 }), ...runs(text, { size: 22, italics: true })] });
 }
 
@@ -139,7 +146,7 @@ const acro = fs.readFileSync(acroPath, 'utf8').split(/\r?\n/).filter(l => !l.tri
 // \acro{KEY}[short]{long}: the optional short form (e.g. ТСА) is what the PDF prints
 for (const m of acro.matchAll(/\\acro\{([^}]+)\}(?:\[([^\]]+)\])?\{([^}]+)\}/g)) {
   front.push(new Paragraph({ spacing: { line: LINE }, tabStops: [{ type: TabStopType.LEFT, position: 1400 }], indent: { left: 1400, hanging: 1400 },
-    children: [new TextRun({ text: m[2] || m[1], bold: true, font: FONT, size: SIZE }), new TextRun({ text: '\t' + m[3].replace(/--/g, '–'), font: FONT, size: SIZE })] }));
+    children: [new TextRun({ text: m[2] || m[1], bold: true, font: FONT, size: SIZE }), new TextRun({ text: ' \t' + m[3].replace(/--/g, '–'), font: FONT, size: SIZE })] }));
 }
 
 // ---------- body ----------
