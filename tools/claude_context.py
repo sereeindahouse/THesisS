@@ -200,7 +200,7 @@ def compact_reading(rows, week_label: str):
 
 
 def board_rows(root: Path, today: date):
-    """Open items of the work board (/work): teacher feedback, the user's requests and decisions, audit findings."""
+    """Open items of the work board (CORE/workboard.json): teacher feedback, the user's requests and decisions, audit findings."""
     if not (root / "CORE/workboard.json").is_file():
         return ["(самбарын бүртгэл алга)"]
     sys.path.insert(0, str(root))

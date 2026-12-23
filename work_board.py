@@ -458,7 +458,7 @@ def brief_lines(root, today=None):
                              f"{item.get('said_mn', '')[:150]}"
                              + (f" ← хэрэглэгч {said[-1].get('date', '')[5:]}: {said[-1].get('text_mn', '')[:120]}" if said else ''))
     waiting = sum(1 for item in data['items'] if item['status'] == 'done')
-    lines.append(f'Хийсэн боловч хэрэглэгч шалгаагүй: {waiting} (самбар: /work#feedback).')
+    lines.append(f'Хийсэн боловч хэрэглэгч шалгаагүй: {waiting} (бүртгэл: CORE/workboard.json).')
     return lines
 
 
