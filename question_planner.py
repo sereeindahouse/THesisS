@@ -224,6 +224,8 @@ SCHOOL_OVERVIEW_QUESTION = 'Шинэ Монгол технологийн кол�
 TRAINING_FEATURE_QUESTION = 'Сургалтын онцлог нь юу вэ?'
 SCHOOL_HISTORY_QUESTION = 'Сургууль хэзээ байгуулагдсан бэ?'
 ADMISSION_QUESTION = 'Элсэхэд ямар шаардлагатай вэ?'
+# 12/23: what the software programme teaches, not the department's partners («Программ хангамжийн хөтөлбөр»).
+COMPUTER_PROGRAMME_QUESTION = 'Компьютерын ухааны мэргэжлээр юу сурдаг вэ?'
 _THIS = r'(?:(?:энэ|танай|танайх|манай|энд|ер\s+нь)\s+)?'
 _END = r'(?:\s+(?:вэ|бэ|юм|юм\s+бэ|юм\s+вэ|уу|юу|үү))?'
 EVERYDAY_QUESTIONS = tuple((re.compile(pattern), question) for pattern, question in (
@@ -269,7 +271,7 @@ EVERYDAY_QUESTIONS = tuple((re.compile(pattern), question) for pattern, question
     (r'(?!.*(?:хэн|хаана|хэзээ|цагт|өрөө|багш|хэдэн\s+жил))(?=.*(?:программист|програмист|программ\s*хангамж|програм\s*хангамж|'
      r'программчлал|програмчлал|(?<!\w)ай\s*ти(?!\w)|(?<!\w)it(?!\w)|мэдээллийн\s+технологи|кодлол|код\s+бичих))'
      r'.*(?:мэргэжил|хөтөлбөр|сурах|сурч|суралц|байна\s+уу|бий\s+юу|байдаг\s+уу|заадаг\s+уу|сургадаг\s+уу|болох\s+уу).*',
-     'Компьютерын ухааны тэнхимийн талаар тайлбарлана уу.'),
+     COMPUTER_PROGRAMME_QUESTION),
     # 11/26 (2), a second sweep of 101 random questions: wordings of questions the tables and the stored answers hold.
     (r'өнөөдөр\s+хичээл(?:тэй)?(?:\s+(?:байгаа|байна|орох|ордог))?' + _END, 'Өнөөдөр хичээлтэй юу?'),
     (r'(?:нэг\s+)?(?:хичээл|цаг)\s+хэдэн\s+минут(?:\s+(?:ордог|үргэлжилдэг|байдаг))?' + _END,
@@ -379,8 +381,8 @@ EVERYDAY_QUESTIONS = tuple((re.compile(pattern), question) for pattern, question
 ))
 # A department asked what it teaches or what it is like: the stored introduction of that department.
 DEPARTMENT_ABOUT = re.compile(r'(механик|хими|химийн|барилга|барилгын|цахилгаан|цахилгааны|компьютер|компьютерын|ерөнхий\s+эрдмийн)'
-                              r'(?:\s+инженер(?:ийн|ээр)?)?(?:\s+тэнхим(?:ийн)?)?(?:\s+(?:хөтөлбөр|мэргэжил)(?:ийн)?)?\s+'
-                              r'(?:ямар\s+мэргэжил|юу\s+(?:сурдаг|заадаг|сургадаг)|юуг\s+заадаг|тухай|талаар|онцлог(?:\s+нь)?(?:\s+юу)?)'
+                              r'(?:\s+(?:инженер(?:ийн|ээр|члэл(?:ийн)?)?|ухаан(?:ы)?))?(?:\s+тэнхим(?:ийн)?)?(?:\s+(?:хөтөлбөр|мэргэжил)(?:ийн)?)?\s+'
+                              r'(?:(?<=хөтөлбөр\s)(?:гэж|гэдэг(?:\s+нь)?)\s+юу|зорилго(?:\s+нь)?(?:\s+юу)?|ямар\s+мэргэжил|юу\s+(?:сурдаг|заадаг|сургадаг)|юуг\s+заадаг|тухай|талаар|онцлог(?:\s+нь)?(?:\s+юу)?)'
                               r'(?:\s+(?:вэ|бэ|хэлж\s+өгөөч|хэлнэ\s+үү))?')
 DEPARTMENT_INTRO = (('механик', 'Механик инженерийн тэнхимийн талаар танилцуулна уу.'),
                     ('хими', 'Химийн инженерийн тэнхимийн талаар танилцуулна уу.'),
@@ -1004,6 +1006,8 @@ class QuestionPlanner:
             return None
         about = DEPARTMENT_ABOUT.fullmatch(plain)
         if about:
+            if about.group(1).startswith('компьютер') and re.search(r'хөтөлбөр|мэргэжил', plain):
+                return COMPUTER_PROGRAMME_QUESTION
             return next(intro for stem, intro in DEPARTMENT_INTRO if about.group(1).startswith(stem))
         room = BARE_ROOM.fullmatch(plain)
         if room and room.group(1) in self.rooms:

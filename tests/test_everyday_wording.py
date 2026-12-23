@@ -74,8 +74,13 @@ class EverydayWordingTests(unittest.TestCase):
                             'Элсэхэд ямар бичиг баримт хэрэгтэй вэ?')
 
     def test_it_and_programming_is_the_computer_science_department(self):
-        for question in ('IT мэргэжил байна уу', 'программист болох мэргэжил байна уу'):
-            self.assertEqual(self.read(question), 'Компьютерын ухааны тэнхимийн талаар тайлбарлана уу.', question)
+        # 12/23: what the programme teaches (its own stored answer), not the department's partners.
+        for question in ('IT мэргэжил байна уу', 'программист болох мэргэжил байна уу', 'Программ хангамжийн хөтөлбөр',
+                         'Компьютерын ухааны хөтөлбөр гэж юу вэ', 'компьютерын ухааны хөтөлбөрийн зорилго юу вэ'):
+            self.assertEqual(self.read(question), 'Компьютерын ухааны мэргэжлээр юу сурдаг вэ?', question)
+        self.assertEqual(self.read('компьютерын ухааны тэнхимийн талаар'), 'Компьютерын ухааны тэнхимийн талаар тайлбарлана уу.')
+        self.assertEqual(self.read('Барилгын инженерийн хөтөлбөр гэж юу вэ'), 'Барилга, дэд бүтцийн инженерийн тэнхимийн талаар танилцуулна уу.')
+        self.assertEqual(self.read('Химийн инженерчлэлийн хөтөлбөр гэж юу вэ'), 'Химийн инженерийн тэнхимийн талаар танилцуулна уу.')
         # Who teaches a subject stays a timetable question.
         self.assertNotIn('тэнхимийн талаар', self.read('Программчлал хэн заадаг вэ?'))
 

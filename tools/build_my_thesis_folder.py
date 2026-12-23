@@ -98,6 +98,8 @@ def planned_copies(root: Path):
     add('06_Систем', _newest(root.glob('papers/*system-upgrade*.mn.md')), 'Системийн_сайжруулалтын_тайлан.mn.md')
     add('06_Систем', _newest(root.glob('papers/*mongolian-morphology-retrieval*.mn.md')), 'Монгол_үгийн_хэлбэр_ба_хайлт.mn.md')
     add('06_Систем', _newest(root.glob('papers/*answer-type-guard*.mn.md')), 'Хариугүй_асуулт_ба_багштай_холбогдох.mn.md')
+    # 12/23: seven versions asked the same questions, read without knowing the version.
+    add('06_Систем', _newest(root.glob('reports/Хоёр сарын ажил*.pdf')), '00_Хоёр_сарын_ажил_сайжруулсан_уу.pdf')
     add('06_Систем', root / 'reports/Систем яаж ажилладаг.md', '00_Систем_яаж_ажилладаг_бүх_дүрэм.md')
     add('06_Систем', root / 'reports/Миний систем бүтнээрээ.md', '00_Миний_систем_бүтнээрээ.md')
     add('06_Систем', root / 'reports/K систем яаж ажилладаг.md', '00_K_систем_яаж_ажилладаг.md')
