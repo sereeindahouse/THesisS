@@ -129,13 +129,14 @@ class ChatServerTests(ServerCase):
             self.assertNotIn('"' + other, page)
 
     def test_only_the_chat_is_reachable(self):
-        for path in ('/work', '/admin', '/admin.js', '/reader', '/reader/RAG01', '/seminar', '/reports', '/data',
-                     '/kiosk', '/code-map', '/api/work', '/api/admin/state', '/api/explorer', '/api/explorer/tree',
+        # 12/24 (board A1217-7): /admin, behind its own sign-in, is tested in test_admin_panel.
+        for path in ('/work', '/reader', '/reader/RAG01', '/seminar', '/reports', '/data',
+                     '/kiosk', '/code-map', '/api/work', '/api/explorer', '/api/explorer/tree',
                      '/api/review', '/api/code-map', '/api/teachers', '/demo/audio/q01.wav', '/listening'):
             with self.subTest(path=path):
                 self.assertEqual(self.request('GET', path)[0], 404)
         for path in ('/api/search', '/api/preview', '/api/website-search', '/api/voice/correct', '/api/work/item',
-                     '/api/admin/stage', '/api/review/stt-confirm'):
+                     '/api/review/stt-confirm'):
             with self.subTest(path=path):
                 self.assertEqual(self.request('POST', path, {'query': 'x'})[0], 404)
 
@@ -327,11 +328,12 @@ class PublicProfileTests(ServerCase):
 
     def test_never_public_routes_are_404(self):
         for path in ('/api/dataset/staff', '/api/teacher-media/teacher-0123456789abcdef01234567', '/index.html',
-                     '/api/voice/gemini/session', '/api/voice/audio/abc'):
+                     '/api/voice/gemini/session', '/api/voice/audio/abc', '/admin', '/admin.js', '/api/admin/state',
+                     '/api/admin/overview', '/api/admin/table/staff'):
             with self.subTest(path=path):
                 self.assertEqual(self.request('GET', path, headers=SITE)[0], 404)
         for path in ('/api/voice/gemini/configure', '/api/voice/gemini/clear', '/api/voice/transcribe',
-                     '/api/voice/speak', '/api/voice/reset'):
+                     '/api/voice/speak', '/api/voice/reset', '/api/admin/setup', '/api/admin/login', '/api/admin/table'):
             with self.subTest(path=path):
                 self.assertEqual(self.request('POST', path, {}, FROM_SITE)[0], 404)
         for path in ('/', '/app.js', '/api/status', '/api/knowledge'):

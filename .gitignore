@@ -762,6 +762,7 @@ __pycache__/
 !/papers/82-winter-reading-list-20261213.mn.md
 !/papers/83-w08-answer-selection-office-variants-20261213.mn.md
 !/papers/84-seminar-user-chat-fixes-20261215.mn.md
+!/papers/87-long-conversations-staff-page-20261224.mn.md
 
 # 2026-12-17: crisis help lines; archived PDF copies and compiled files stay local
 !/safety_support.py
@@ -780,3 +781,15 @@ thesis/archive-*/
 !/tests/test_news_g6.py
 !/tests/chat_http.py
 !/tests/test_chat_voice_http.py
+# 2026-12-24: what a conversation is about (dialogue_focus.py) and the staff page (board A1217-7). What staff publish
+# stays in runtime/admin, never in git.
+!/dialogue_focus.py
+!/topic_talk.py
+!/tests/test_topic_talk.py
+!/tests/test_wording_fixes_1224.py
+!/admin_panel.py
+!/admin_site.py
+!/web/admin.html
+!/web/admin.js
+!/tests/test_dialogue_focus.py
+!/tests/test_admin_panel.py

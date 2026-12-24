@@ -1,0 +1,215 @@
+"""Short questions that mean the subject of the talk, and matters no text of the school speaks of (2026-12-24)."""
+import http.client
+import json
+from pathlib import Path
+import sqlite3
+import tempfile
+import threading
+import unittest
+
+from chat_server import make_server
+from clarification_context import ClarificationContext
+from dialogue_focus import DialogueFocus
+from question_planner import QuestionPlanner
+from reception_tables import ReceptionAnswerPath
+from tests.test_chat_server import FakeQuestionLog, FakeRAG, FakeTeachers, FakeVoice, ROOT
+from tests.test_dialogue_focus import tables
+from topic_talk import (ADMISSION, CANTEEN, CLUB, DISCOUNT, DORMITORY, EXAM_QUESTION, FEE, FEE_QUESTION, Gaps, OLYMPIAD, PAPER,
+                        SCHOLARSHIP, SCHOLARSHIP_HOW, SECOND_COURSE, STUDY, texts_of, topic_of, unclear, whole_question)
+
+
+class SubjectTests(unittest.TestCase):
+    def test_the_subject_stays_until_another_is_named(self):
+        talk, before = [], None
+        for said in ('элсэлтийн бүртгэл хэзээ вэ', 'төлбөр нь хэд вэ', 'имэйл нь', 'олимпиадад түрүүлсэн бол', 'дотуур байр бий юу',
+                     'төлбөр нь хэд вэ', 'дахин шалгалт өгөх үү'):
+            before = topic_of(said, before)
+            talk.append(before)
+        self.assertEqual(talk, [ADMISSION, ADMISSION, ADMISSION, OLYMPIAD, DORMITORY, DORMITORY, STUDY])
+
+    def test_a_short_question_means_the_subject(self):
+        for topic, said, meant in (
+                (None, 'бүртгэл хэзээ эхлэх вэ?', 'Элсэлтийн бүртгэл хэзээ эхлэх вэ?'), (ADMISSION, 'шалгалт нь юу вэ', EXAM_QUESTION),
+                (ADMISSION, '10-р анги төгссөн бол болох уу', SECOND_COURSE), (None, '2-р курст шилжиж орж болох уу', SECOND_COURSE),
+                (OLYMPIAD, 'хэдэн хувь', DISCOUNT), (SCHOLARSHIP, 'яаж авах вэ', SCHOLARSHIP_HOW),
+                (CANTEEN, 'үдийн цайны цаг хэзээ', 'Үдийн цайны цаг хэзээ вэ?'), (ADMISSION, 'төлбөр нь хэд вэ', FEE_QUESTION + ' Бүртгэлийн хураамж хэд вэ?'),
+                (ADMISSION, 'хэзээ бүртгүүлэх вэ', 'Элсэлтийн бүртгэл хэзээ эхлэх вэ?'), (ADMISSION, 'байр байгаа юу', 'Дотуур байр байдаг уу?'),
+                (FEE, 'хэнтэй уулзах вэ', 'Сургалтын төлбөрийн талаар хэнд хандах вэ?'),
+                (SCHOLARSHIP, 'хэнд хандах вэ', 'Тэтгэлгийн талаар хэнд хандах вэ?'), (CLUB, 'хэн хариуцдаг вэ', 'Клубийн талаар хэнд хандах вэ?'),
+                (CLUB, 'манай сургууль оролцдог уу', 'Сургууль дээр ямар клуб байдаг вэ?'), (None, 'харин дэд захирал', 'Дэд захирал хэн бэ?'),
+                (None, 'танай сургуульд сурмаар байна', 'Сургуульд яаж элсэх вэ?'), (None, 'би оюутан болох гэсэн юм', 'Сургуульд яаж элсэх вэ?'),
+                (None, 'Оюутан болохын тулд яах вэ?', 'Сургуульд яаж элсэх вэ?'),
+                (FEE, 'инженерийн ангид', FEE_QUESTION), (None, 'амралт хэзээ', 'Улирал хэзээ дуусах вэ?'),
+                (None, 'химийн инженерийн анги ямар вэ', 'Химийн инженерийн тэнхимийн талаар танилцуулна уу.')):
+            with self.subTest(said=said, topic=topic):
+                self.assertEqual(whole_question(said, topic), meant)
+        both = whole_question('компьютер болон барилгын ялгаа')
+        self.assertIn('Компьютерын', both)
+        self.assertIn('Барилгын', both)
+        self.assertEqual(both.count('?'), 2)          # two questions, so both programmes are answered
+
+    def test_who_to_see_about_the_fee_inside_an_admission_talk(self):
+        asked = 'Сургалтын төлбөр хувааж төлж болох уу'
+        self.assertEqual(whole_question('хэнтэй уулзах вэ', ADMISSION, asked), 'Сургалтын төлбөрийн талаар хэнд хандах вэ?')
+        self.assertEqual(whole_question('хэнтэй уулзах вэ', ADMISSION, 'Элсэлтийн шалгалт хэзээ болдог вэ?'), 'Элсэлтийн талаар хэнд хандах вэ?')
+
+    def test_other_questions_are_left_as_asked(self):
+        for topic, said in ((None, 'хэдэн хувь'), (None, 'шалгалт нь юу вэ'), (DORMITORY, 'төлбөр нь хэд вэ'), (STUDY, 'төлбөртэй юу'),
+                            (None, 'төлбөрөө хаана төлөх вэ'), (None, 'химийн багш нар хэн бэ'), (None, 'химийн лаборатори хаана вэ'),
+                            (None, 'КУ-2 анги ямар вэ'), (None, ''),
+                            (None, 'химийн инженерээр сурах гэсэн юм'), (None, 'Японд сурах боломж бий юу')):
+            with self.subTest(said=said, topic=topic):
+                self.assertIsNone(whole_question(said, topic))
+
+    def test_a_crumb_says_nothing_by_itself(self):
+        self.assertTrue(unclear('Цаг?') and unclear('дараа нь') and unclear('үнэ'))
+        self.assertFalse(unclear('төлбөр') or unclear('номын сан') or unclear('КУ-2'))
+
+
+class GapTests(unittest.TestCase):
+    def setUp(self):
+        self.gaps = Gaps(tables=tables())
+
+    def test_a_matter_with_no_text_is_not_found_and_has_an_office(self):
+        for topic, said, office in ((None, 'дахин шалгалт өгөх төлбөр хэд вэ', 'шалгалт'), (None, 'F авбал яах вэ', 'шалгалт'),
+                                    (None, 'ангиа солих гэсэн юм', 'чөлөө авах'), (None, 'сургуулиас гарах бол', 'чөлөө авах'),
+                                    (None, 'ном хэд хоног авч болдог вэ', 'номын сан'), (STUDY, 'төлбөртэй юу', 'төлбөр'),
+                                    (PAPER, 'төлбөр нь хэд вэ', 'төлбөр'), (CLUB, 'яаж элсэх вэ', 'клуб')):
+            with self.subTest(said=said):
+                self.assertEqual(self.gaps.find(said, topic)['hint'], office)
+
+    def test_what_the_data_holds_is_searched(self):
+        for topic, said in ((None, 'номын сан хаана вэ'), (ADMISSION, 'шалгалт хэзээ вэ'), (None, 'элсэлтийн шалгалт хэзээ болдог вэ'),
+                            (ADMISSION, 'төлбөр нь хэд вэ'), (None, 'яаж элсэх вэ'), (None, 'КУ-2 ангийн хуваарь'), (None, 'захирал хэн бэ')):
+            with self.subTest(said=said):
+                self.assertIsNone(self.gaps.find(said, topic))
+
+    def test_a_new_text_of_the_school_switches_the_rule_off(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'texts.db'
+            connection = sqlite3.connect(path)
+            connection.execute('CREATE TABLE pages (body TEXT, size INTEGER)')
+            connection.execute('INSERT INTO pages VALUES (?, 1)', ('Дахин шалгалтыг улирлын эцэст авна. (зохиомол)',))
+            connection.commit()
+            connection.close()
+            gaps = Gaps(texts_of(path), tables())
+        self.assertIsNone(gaps.find('дахин шалгалт хэзээ вэ'))
+        self.assertIsNotNone(gaps.find('жилийн чөлөө авъя'))
+
+    def test_a_post_or_class_the_tables_do_not_have(self):
+        self.assertIn('дэд захирал', self.gaps.find('дэд захирал хэн бэ')['message'])
+        for said in ('ХУ-1', 'КУ-7 ангийн хуваарь'):
+            self.assertIn('хуваарьт алга', self.gaps.find(said)['message'])
+
+
+class ServerTests(unittest.TestCase):
+    def setUp(self):
+        self.rag = FakeRAG()
+        self.rag.reception, self.rag.reception_clock = ReceptionAnswerPath(tables(), enabled=True, complete=True), None
+        self.server = make_server(port=0, project_root=ROOT, voice_service=FakeVoice(), rag_service=self.rag,
+                                  teacher_service=FakeTeachers(), question_log_service=FakeQuestionLog())
+        thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(lambda: (self.server.shutdown(), self.server.server_close(), thread.join(5)))
+
+    def ask(self, query, **more):
+        connection = http.client.HTTPConnection('127.0.0.1', self.server.server_address[1], timeout=20)
+        try:
+            connection.request('POST', '/api/route', json.dumps(dict(query=query, **more)).encode(), {'Content-Type': 'application/json'})
+            return json.loads(connection.getresponse().read())
+        finally:
+            connection.close()
+
+    def test_the_subject_travels_with_the_page(self):
+        first = self.ask('Олимпиадад хэн орох вэ?')
+        self.assertEqual(first['focus']['topic'], OLYMPIAD)
+        second = self.ask('хэдэн хувь', focus=first['focus'], context_query=first['context_query'])
+        self.assertIn(DISCOUNT, self.rag.asked)
+        self.assertEqual(second['query'], 'хэдэн хувь')
+
+    def test_a_department_s_introduction_keeps_the_department(self):
+        first = self.ask('химийн инженерийн анги ямар вэ')
+        self.assertIn('Химийн инженерийн тэнхимийн талаар танилцуулна уу.', self.rag.asked)
+        self.assertEqual(first['focus']['dept'], 'Химийн инженерийн тэнхим')
+
+    def test_no_look_alike_answer_for_a_matter_without_data(self):
+        reply = self.ask('дахин шалгалт өгөх төлбөр хэд вэ')
+        self.assertEqual((reply['answer'], reply['reason_code'], reply['query']), (None, 'not_recorded', 'дахин шалгалт өгөх төлбөр хэд вэ'))
+        self.assertIn('олдсонгүй', reply['message'])
+        self.assertEqual(self.rag.asked, [])
+        self.assertEqual(self.ask('цаг')['reason_code'], 'no_words')
+
+
+class ThanksTests(ServerTests):
+    def test_thanks_and_a_post_are_not_read_with_the_question_before(self):
+        from unittest.mock import patch
+        help_ = dict(answer=None, reason_code='conversation_help', message='Зүгээр ээ!', route='D')
+        route, seen = self.rag.route, []
+        def thanks(database, query, **options):
+            seen.append(query)
+            return dict(route(database, query, **options), **(help_ if query.endswith('баярлалаа') else {}))
+        with patch.object(self.rag, 'route', thanks):
+            reply = self.ask('за баярлалаа', context_query='Сургалтын төлбөр хэд вэ?')
+        self.assertEqual(reply['reason_code'], 'conversation_help')
+        self.assertFalse([one for one in seen if 'төлбөр' in one])             # the fee is not asked again
+
+
+class OrderTests(unittest.TestCase):
+    def test_an_offered_option_by_its_place(self):
+        result = dict(query='Платформтой хамтын ажиллагаа хэзээ эхэлсэн бэ?', route='D', answer=None, package_id='p', rag={'corpus_id': 'c'},
+                      suggestions=[], clarification=dict(kind='missing_cooperation_entity', options=[
+                          dict(question='Sakura Internet', entity='Sakura Internet'), dict(question='ARC', entity='ARC')]))
+        for said, partner in (('эхнийх нь', 'Sakura Internet'), ('2 дахь', 'ARC'), ('гурав дахь', None)):
+            context = ClarificationContext()
+            read = context.resolve(context.issue(result), said, allow_draft=False, package_id='p', corpus_id='c')
+            self.assertEqual(read['applied'], partner is not None)
+            if partner:
+                self.assertTrue(read['resolved_query'].endswith(partner))
+
+
+class MemoryTests(unittest.TestCase):
+    def test_only_a_known_subject_is_taken_from_the_page(self):
+        path = ReceptionAnswerPath(tables(), enabled=True, complete=True)
+        memory = DialogueFocus(QuestionPlanner(enabled=True), path.tables)
+        self.assertEqual(memory.checked({'topic': ADMISSION}), {'topic': ADMISSION})
+        self.assertEqual(memory.checked({'topic': '<b>'}), {})
+
+
+class ReviewFindings1224(unittest.TestCase):
+    """Code review 12/24: words and numbers that only look like a class code; rooms that look like a debt."""
+
+    def test_a_word_and_a_number_are_no_class_code(self):
+        gaps = Gaps((), tables())
+        for text in ('Химийн анги нь 4 жил үү', 'Компьютерын ангид ээ 2 ээлжтэй юу', 'би 9 анги төгссөн'):
+            with self.subTest(text=text):
+                self.assertIsNone(gaps.find(text))
+        self.assertIn('КУ-9', gaps.find('КУ-9 ангийн хуваарь')['message'])
+
+    def test_a_course_has_several_classes(self):
+        from dataclasses import replace
+        from reception_tables import ClassGroup
+        made = tables()
+        gaps = Gaps((), replace(made, classes=made.classes + (ClassGroup('ХИ-2', '501', '2', 'Химийн инженерийн тэнхим', 'Д.Цэцгэн'),)))
+        found = gaps.find('2-р курс өнөөдөр хичээлтэй юу')
+        self.assertEqual(found['reason'], 'reception_which_class')
+        self.assertIn('КУ-2, ХИ-2', found['message'])
+        self.assertIsNone(gaps.find('1-р курс өнөөдөр хичээлтэй юу'))           # one class only: nothing to ask back
+        self.assertIsNone(gaps.find('2-р курст ямар хичээл үздэг вэ'))
+
+    def test_the_hours_are_the_schools_not_the_addresss(self):
+        planner = QuestionPlanner(enabled=True, split_compound=True)
+        parts = [part['query'] for part in planner.plan('Сургуулийн хаяг хаана вэ, хэдэн цагт ажилладаг вэ?')['parts']]
+        self.assertEqual(parts, ['Сургуулийн хаяг хаана вэ?', 'Сургуулийн хэдэн цагт ажилладаг вэ?'])
+
+    def test_a_room_is_no_private_debt(self):
+        from question_router import personal_record_request
+        for text in ('А.Сарнай өрөө нь хэд вэ', 'Түүний өрөө хэд вэ', 'Оюутны зөвлөлийн өрөө хэд вэ', 'Надад номын сангийн өрөө хэлээч'):
+            with self.subTest(text=text):
+                self.assertFalse(personal_record_request(text))
+        for text in ('Миний өр хэд вэ?', 'Миний төлбөрийн үлдэгдэл хэд вэ?', 'Түүний төлбөр хэд вэ?'):
+            with self.subTest(text=text):
+                self.assertTrue(personal_record_request(text))
+
+
+if __name__ == '__main__':
+    unittest.main()

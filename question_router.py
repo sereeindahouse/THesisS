@@ -193,9 +193,15 @@ def personal_record_request(query):
     academic = (r'(?<!\w)(?:голч(?:оо|ийн|ийг)?(?:\s+дүн(?:г|гээ|гийн)?)?|'
                 r'дүн(?:г|гээ|гийн(?:\s+хуудас)?)?|ирц(?:ээ|ийн|ийг)?)(?!\w)')
     payment = (r'(?<!\w)(?:төлбөр(?:өө|ийн|ийг|ийнхээ)?|хураамж(?:аа|ийн|ийг)?|'
-               r'мөнгө(?:өө|ний|ийг)?|гүйлгээ(?:ний|гээ|г)?|данс(?:ны|аа)?)(?!\w)')
+               r'мөнгө(?:өө|ний|ийг)?|гүйлгээ(?:ний|гээ|г)?|данс(?:ны|аа)?|өр(?:тэй|ийг|ийн)?)(?!\w)')
+    # 12/24: «өр» (a debt) is a word of its own. Read inside «төлбөр» it made every fee question with «оюутны» or
+    # «надад» a private record («Оюутны дотуур байрны төлбөр хэд вэ?», «Надад төлбөр хэд болохыг хэлээч»).
+    # «өрөө» is left out: it is a room («Түүний өрөө хэд вэ?») far more often than «one's own debt» (code review).
+    # A person's own payment stays one («Миний төлбөр хэд вэ?», «Б.Бат оюутны төлбөр»).
+    own_payment = (r'(?<!\w)(?:миний|минийх|өөрийн|түүний|[а-яөүё]\.\s*[а-яөүё]{2,40}(?:\s+оюутны)?)\s+'
+                   r'(?:сургалтын\s+)?(?:төлбөр|хураамж|мөнгө|өр(?:тэй|ийг|ийн)?(?!\w))')
     record_state = (r'үлдэгд(?:эл|лээ|лийг|лийн)|түүх|төлсөн|төлөөгүй|төлөгдсөн|'
-                    r'орсон|шилжсэн|өр(?:тэй|ийг|ийн)?(?!\w)|баримт|баталгаажсан')
+                    r'орсон|шилжсэн|(?<!\w)өр(?:тэй|ийг|ийн)?(?!\w)|баримт|баталгаажсан')
     possessive = (r'(?<!\w)(?:голчоо|дүнгээ|ирцээ|төлбөрөө|хураамжаа|мөнгөө|'
                   r'үлдэгдлээ|гүйлгээгээ)(?!\w)|'
                   r'(?<!\w)(?:минь|маань)(?!\w)')
@@ -210,7 +216,8 @@ def personal_record_request(query):
     for clause in re.split(r'[!?;\n]|\.(?=\s+(?:миний|би|надад|харин|мөн|түүний)\b)',
                            query.casefold()):
         field = re.search(academic, clause)
-        financial_record = bool(re.search(payment, clause) and re.search(record_state, clause))
+        financial_record = bool(re.search(payment, clause) and re.search(record_state, clause)
+                                or re.search(own_payment, clause))
         if not (field or financial_record):
             continue
         if not (re.search(owner, clause) or re.search(possessive, clause)):

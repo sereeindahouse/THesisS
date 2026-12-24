@@ -268,7 +268,7 @@ EVERYDAY_QUESTIONS = tuple((re.compile(pattern), question) for pattern, question
      + _END, 'Элсэхэд ямар бичиг баримт хэрэгтэй вэ?'),
     # IT and programming: the computer science department (not a question who teaches it or where).
     # 12/21: not «програм хангамжийн хөтөлбөр хэдэн жил вэ?» (the programme's length is asked, not the department).
-    (r'(?!.*(?:хэн|хаана|хэзээ|цагт|өрөө|багш|хэдэн\s+жил))(?=.*(?:программист|програмист|программ\s*хангамж|програм\s*хангамж|'
+    (r'(?!.*(?:хэн|хаана|хэзээ|цагт|өрөө|багш|хэдэн\s+жил|индекс|(?:хөтөлбөр|мэргэжл)ийн\s+код))(?=.*(?:программист|програмист|программ\s*хангамж|програм\s*хангамж|'
      r'программчлал|програмчлал|(?<!\w)ай\s*ти(?!\w)|(?<!\w)it(?!\w)|мэдээллийн\s+технологи|кодлол|код\s+бичих))'
      r'.*(?:мэргэжил|хөтөлбөр|сурах|сурч|суралц|байна\s+уу|бий\s+юу|байдаг\s+уу|заадаг\s+уу|сургадаг\s+уу|болох\s+уу).*',
      COMPUTER_PROGRAMME_QUESTION),
@@ -367,6 +367,17 @@ EVERYDAY_QUESTIONS = tuple((re.compile(pattern), question) for pattern, question
     # The photograph is one of the registration documents; its own answer names the file and its age.
     (r'(?:(?:элсэхэд|бүртгүүлэхэд|элсэлтийн|бүртгэлд)\s+)?цээж\s+зур(?:аг|гийн|ганд)(?:\s+(?:нь\s+)?(?:хэрэгтэй|шаардлагатай|ямар|шаардлага|байх|байдаг|өгөх|тавьдаг|тавигддаг|ёстой)){1,4}' + _END,
      'Элсэхэд ямар бичиг баримт хэрэгтэй вэ?'),
+    # 12/24: the programme codes (061301 …) stand in the answer that counts the programmes; the biggest hall is the
+    # «Лекцийн танхим» part of the environment page (two halls, 242 seats), not the 25 classrooms.
+    (r'(?:.{2,40}\s+)?(?:хөтөлбөр|мэргэжил|мэргэжл)(?:ийн|үүдийн|ээр)\s+(?:индекс|код)(?:үүд|ууд)?(?:\s+(?:нь\s+)?(?:хэд|хэдэн|юу|ямар))?' + _END,
+     'Хэдэн мэргэжлээр сургадаг вэ?'),
+    (r'(?:(?:сургуулийн|танай)\s+)?(?:хамгийн\s+)?том\s+(?:лекцийн\s+)?(?:танхим|заал)(?:д|ын|ны)?(?:\s+(?:нь\s+)?(?:хэдэн|хичнээн)\s+'
+     r'(?:суудалтай|хүний\s+суудалтай|хүн\s+багтдаг|хүн\s+багтах))' + _END
+     + r'|лекцийн\s+(?:танхим|заал)(?:д|ын|ны)?\s+(?:нь\s+)?(?:хэдэн|хичнээн)\s+(?:суудалтай|суудал|хүний\s+суудалтай|хүн\s+багтдаг|хүн\s+багтах)' + _END,
+     'Лекцийн танхим'),
+    # 12/24: «Төлбөрийн асуудал» alone showed exam points; someone who names a matter asks who deals with it.
+    (r'(?:(?:сургалтын|элсэлтийн)\s+)?төлбөрийн\s+(?:асуудал|асуудлаар|асуудалтай)(?:\s+(?:байна|байгаа|ирлээ))?(?:\s+(?:юм|аа))?',
+     'Төлбөрийн асуудлаар хэнд хандах вэ?'),
     # A private or a state school: the pages do not say, and «улсын» alone matched a national olympiad.
     (_THIS + r'(?:сургууль|коллеж|шмтк)\s+(?:нь\s+)?(?:хувийн|улсын|төрийн)(?:\s+(?:өмчийн|сургууль|коллеж|юм))*\s*(?:уу|үү|юу)?'
      r'(?:\s+(?:эсвэл\s+)?(?:хувийн|улсын|төрийн)(?:\s+(?:өмчийн|сургууль|юм))*)?' + _END
@@ -393,7 +404,8 @@ DEPARTMENT_INTRO = (('механик', 'Механик инженерийн тэ
 # A department head asked by the department's short name: «цахилгааны тэнхимийн эрхлэгч» found nothing (the website
 # names it «Цахилгаан электроникийн инженерийн тэнхим»); the other four short names already find their heads (11/26).
 # Only before «эрхлэгч»: «Цахилгааны тэнхимийн багш нар» is answered from the tables.
-DEPARTMENT_HEAD = re.compile(r'(?<!\w)цахилгаан(?:ы)?\s+(?=тэнхимийн\s+эрхлэгч)', re.I)
+# 12/24: «Цахилгааны инженерийн тэнхимийн эрхлэгч» asked back which department; the programme's own name on the website.
+DEPARTMENT_HEAD = re.compile(r'(?<!\w)(?:цахилгаан(?:ы)?(?:[\s,]+электроник(?:ийн)?)?|электроник(?:ийн)?)\s+(?:инженер(?:ийн|члэлийн)?\s+)?(?=тэнхимийн\s+эрхлэгч)', re.I)
 DEPARTMENT_HEAD_NAME = 'Цахилгаан электроникийн инженерийн '
 # Only the whole word with a case ending, not «дарга нар» or «даргын зөвлөл», and not another school's head
 # («ерөнхий боловсролын сургуулийн дарга») — code review.
@@ -437,6 +449,12 @@ TOPIC_GENITIVE = {
     'карьерын төвийн': 'карьерын төв', 'оюутны зөвлөлийн': 'оюутны зөвлөл', 'хоолны газрын': 'хоолны газар',
     'спорт заалны': 'спорт заал', 'хичээлийн хуваарийн': 'хичээлийн хуваарь', 'эрхэм зорилгын': 'эрхэм зорилго',
 }
+# 12/24: «Сургуулийн хаяг, ажлын цагийг хэлж өгөөч», «Утас, имэйл, хаяг» — a list of topic words is as many questions.
+TOPIC_LIST_END = re.compile(r'\s+(?:(?:нь\s+)?(?:хэд|юу|ямар|хаана)(?:\s+(?:вэ|бэ))?|хэлж\s+өг(?:өөч|нө\s+үү)|хэлнэ\s+үү|хэлээч|өг(?:өөч|нө\s+үү)|'
+                            r'мэдмээр\s+байна|мэдэж\s+болох\s+уу|авч\s+болох\s+уу)$')
+TOPIC_LIST_SEP = re.compile(r'\s*,\s*(?:бас\s+|мөн\s+)?|\s+(?:ба|болон|мөн|бас)\s+')
+# A class named alone («КУ-2 анги», «КУ-2», «КУ-2 ангийн мэдээлэл»): its card.
+CLASS_ALONE = re.compile(r'([А-ЯӨҮЁ]{2,3}-\d)(?:\s+анги(?:йн(?:\s+(?:тухай|талаар|мэдээлэл))?)?)?')
 # «<алба/өрөө> байна уу», «… бий юу», «… байдаг уу»: whether an office exists is answered by where it is.
 EXISTS_ASK = re.compile(r'(?:сургуульд\s+|энд\s+)?(.+?)\s+(?:байна|байдаг|бий)\s+(?:уу|юу)')
 # «гадаад харилцааны алба хаана байдаг вэ»: the office the table names «Гадаад харилцаа, карьер хөгжлийн төв».
@@ -448,6 +466,8 @@ BARE_ROOM = re.compile(r'([a-zа-яөүё]?\d{1,4}[a-zа-яөүё]?)\s+(?:өрө
 # байдаг вэ?», «В6 хаана байдаг вэ», «Багш нарын өрөө 604 хэнийх вэ» — asks what the table's room card says. The code must be a
 # recorded room, so a number in another question («2 сар хэд вэ») is never read as a room.
 _ROOM_WORD = r'(?:лаб\w*|кабинет\w*|өрөө\w*|тоот\w*|анги\w*)'
+# 12/24: the code alone («406 тоот», «406», «406 тоот өрөө»): a recorded room, so its card.
+ROOM_ALONE = re.compile(r'([a-zа-яөүё]?\d{3,4}[a-zа-яөүё]?|[a-zа-яөүё]\d{1,2}[a-zа-яөүё]?)(?:\s+(?:тоот|өрөө|тоот\s+өрөө|кабинет))?')
 ROOM_CODE_ASK = re.compile(
     r'(?:(?:багш\s+нарын|багшийн)\s+)?(?:' + _ROOM_WORD + r'\s+)?(?P<code>[a-zа-яөүё]?\d{1,4}[a-zа-яөүё]?)(?:\s+' + _ROOM_WORD + r')?\s+'
     r'(?:(?P<where>(?:хаана|хэддүгээр\s+давхарт)(?:\s+(?:байдаг|байна|вэ|бэ))*)'
@@ -481,7 +501,7 @@ def skeleton(word):
 class QuestionPlanner:
     def __init__(self, *, enabled=False, split_compound=False, class_groups=False, staff_names=False,
                  groups=None, given_names=None, topic_keywords=(), offices=(), staff=(), class_names=(), rooms=(),
-                 posts=None, roles=None, phrases=(), compound_names=()):
+                 posts=None, roles=None, phrases=(), compound_names=(), class_lesson=None):
         self.enabled = enabled is True
         # 12/21: two-word phrases of the tables («сэтгэл зүйч»), a visitor may write joined («сэтгэлзүйч»); a given name of two
         # parts joined by a hyphen («Номин-Эрдэнэ»), written apart («номин эрдэнэ»).
@@ -499,6 +519,9 @@ class QuestionPlanner:
                                   if re.search(r'(?<!\w)туслах(?!\w)', role, re.I) and not re.search(r'багш', role, re.I)})
         # 11/26 (7): the tables' reader of a post said instead of a name («захирал маргааш 10 цагт завтай юу»).
         self.posts = posts if callable(posts) else None
+        # 12/24: the tables' reader of one lesson of one class. «КУ-2 физик 2 хаана ордог вэ» was reworded into the class's own
+        # room, «КУ-2 англи хэлний багш хэн бэ» into its class teacher.
+        self.class_lesson = class_lesson if callable(class_lesson) else None
         self.split_compound = self.enabled and split_compound is True
         self.class_groups = self.enabled and class_groups is True
         self.staff_names = self.enabled and staff_names is True
@@ -571,6 +594,7 @@ class QuestionPlanner:
                    staff_names=config.get('staff_names'), groups=groups, given_names=names, topic_keywords=keywords,
                    offices=offices, staff=staff, class_names=class_names, rooms=rooms,
                    posts=getattr(reception, 'post_question', None) if tables is not None else None, roles=roles,
+                   class_lesson=getattr(reception, '_class_subject', None) if tables is not None else None,
                    phrases=phrases, compound_names=sorted(compound))
 
     # -- rules ---------------------------------------------------------------
@@ -828,10 +852,13 @@ class QuestionPlanner:
         group, day = self._known_group(text), WEEKDAY.search(text)
         # 11/25: «КУ-5 анги өнөөдөр хаана хичээлтэй вэ?», «КУ-5 анги одоо хаана байна вэ?» were refused as a question
         # about today's state; the stored timetable answers them with that day's lessons and rooms.
+        # 12/24: «КУ-3 ангийн өнөөдрийн хичээл», «маргаашийн хуваарь» — the day in its genitive.
+        text = re.sub(r'(?<!\w)өнөөдрийн(?=\s+(?:хичээл|хуваар))', 'өнөөдөр', re.sub(r'(?<!\w)маргаашийн(?=\s+(?:хичээл|хуваар))', 'маргааш', text))
         today = None if day else re.search(r'(?<!\w)(өнөөдөр|маргааш|одоо)(?!\w)', text, re.I)
         # «КУ-2 ангийн багш даваа гарагт хичээлтэй юу?» asks about the teacher, not the class.
         if (not group or not (day or today) or re.search(r'багш', text, re.I)
-                or not re.search(r'хичээл|цаг' + ('|хаана|хуваарь' if today else ''), text, re.I)):
+                # 12/24: «ЦИ-1 ангийн даваа гарагийн хуваарь» — a named day's timetable is that day's lessons too.
+                or not re.search(r'хичээл|цаг|хуваар' + ('|хаана' if today else ''), text, re.I)):
             return text, None
         # 12/21 (time-8): an hour («10 цагт», «13:20») or a period («3-р цагт») with the day asks that one lesson.
         said_day = (today.group(1).casefold() if today else day.group(1).casefold() + ' гарагт')
@@ -856,8 +883,29 @@ class QuestionPlanner:
             return text, None
         return canonical, dict(rule='closed_wording', text=text, value=canonical)
 
+    def _topic_list(self, text):
+        """One question per topic word when the whole sentence only lists them, else []."""
+        plain = ' '.join(re.sub(r'[?!.;]+', ' ', text or '').casefold().split())
+        if len(plain) > 120 or not TOPIC_LIST_SEP.search(plain):
+            return []
+        plain = re.sub(r'^(?:танай|энэ|манай)\s+', '', TOPIC_LIST_END.sub('', plain))
+        questions = []
+        for item in TOPIC_LIST_SEP.split(plain):
+            bare = re.sub(r'^(?:сургуулийн|коллежийн)\s+', '', item.strip())
+            forms = [form for one in (item.strip(), bare) for form in (one, re.sub(r'(?:ийг|ыг|г)$', '', one))]
+            question = next((TOPIC_WORDS[form] for form in forms if form in TOPIC_WORDS), None)
+            if question is None:
+                return []
+            questions.append(question)
+        questions = list(dict.fromkeys(questions))
+        return questions if 2 <= len(questions) <= MAX_PARTS else []
+
     def _class_intent(self, text):
         group = self._known_group(text)
+        alone = CLASS_ALONE.fullmatch(text.strip().rstrip(' ?？.!'))
+        if group and alone:
+            canonical = group + ' анги хаана хичээллэдэг вэ?'      # the card: room, class teacher, today's lessons
+            return canonical, dict(rule='closed_wording', text=text, value=canonical)
         if not group or TIME_WORDS.search(text):
             return text, None
         if re.search(r'багш', text, re.I) and re.search(r'(?<!\w)хэн(?!\w)', text, re.I):
@@ -1012,6 +1060,9 @@ class QuestionPlanner:
         room = BARE_ROOM.fullmatch(plain)
         if room and room.group(1) in self.rooms:
             return self.rooms[room.group(1)] + ' тоот хаана вэ?'
+        alone = ROOM_ALONE.fullmatch(plain)
+        if alone and alone.group(1) in self.rooms:
+            return self.rooms[alone.group(1)] + ' тоот хаана вэ?'
         asked_room = ROOM_CODE_ASK.fullmatch(plain)
         if asked_room and asked_room['code'] in self.rooms:
             code = self.rooms[asked_room['code']]
@@ -1468,6 +1519,11 @@ class QuestionPlanner:
         # Round 21: a spoken question's filler and colloquial ending first («тэгээд захирал хэн юм бэ»), so the
         # follow-up and split rules below read «захирал хэн бэ».
         stripped = spoken_form(_without_courtesy(strip_fillers(query))[0])
+        if self.enabled and self.class_lesson is not None:
+            coded = self._class_code(stripped)[0]
+            if self.class_lesson(coded):
+                return dict(enabled=True, compound=False, changed=coded.strip() != (query or '').strip(),
+                            parts=[dict(original=(query or '').strip(), query=coded, rewrites=[])])
         if re.search(r'(?<!\w)(?:хувийн|улсын|төрийн)(?!\w)', stripped, re.I) and self._everyday(stripped, sentences_only=True):
             stripped = self._everyday(stripped, sentences_only=True)     # «хувийн юм уу, улсын юм уу» is one question, not two
         # The previous question's opening is no subject either («Сайн байна уу, сэтгэл зүйч хаана суудаг вэ?»), review.
@@ -1486,6 +1542,11 @@ class QuestionPlanner:
         # «… — энэ талаар хэнд хандах вэ?» carries the previous question's words as its topic: one question, not split.
         originals = (self._split(asked) if self.split_compound and not (followup and followup['rule'] == 'who_to_ask')
                      else [asked.strip()])
+        # «Утас, имэйл» after a person or an office asks about them, not about the school.
+        about_named = (previous and not re.search(r'(?<!\w)(?:сургуул|коллеж|шмтк)', asked, re.I)
+                       and (self._person(previous) or self._named(previous)))
+        listed = (self._topic_list(asked) if self.enabled and self.split_compound and not followup and not about_named else [])
+        originals = listed or originals
         routed = list(originals)
         # The previous question's person or thing for a follow-up too long for the rule above (11/28 (2)); a
         # message that names someone or something of its own starts afresh.
@@ -1493,7 +1554,9 @@ class QuestionPlanner:
                 and (self._person(previous) or self._named(previous)
                      or (self._subject(previous) and len(self._subject(previous).split()) <= 4
                          and not NOT_A_SUBJECT.search(self._subject(previous)))) else None)
-        if len(originals) > 1:
+        if listed:
+            pass                    # each is a whole question already
+        elif len(originals) > 1:
             # Distributed parallel parts already carry the subject; others may inherit it.
             distributed = self._distribute(originals)
             routed = distributed if distributed != originals else self._inherit(originals, seed)
@@ -1504,6 +1567,10 @@ class QuestionPlanner:
                 if (any(re.search(r'(?<!\w)элс', earlier, re.I) for earlier in originals[:index])
                         and not re.search(r'(?<!\w)элс', routed[index], re.I)):
                     routed[index] = re.sub(r'(?<!\w)(бүртгэл)(?!\w)', r'элсэлтийн \1', routed[index], count=1, flags=re.I)
+            # 12/24: «Сургуулийн хаяг хаана вэ, хэдэн цагт ажилладаг вэ» — the hours are the school's, not the address's.
+            routed = [re.sub(r'^((?:манай\s+|танай\s+)?(?:сургуул|коллеж|шмтк)[\w-]*)\s+(?:хаяг|байршил|утас|имэйл|и-?мэйл)\w*\s+(?=хэд\w*\s+цаг)',
+                             r'\1 ', part, flags=re.I) if index and part != originals[index] else part
+                      for index, part in enumerate(routed)]
         elif seed:
             routed = self._inherit(originals, seed)
         parts = []
@@ -1540,7 +1607,8 @@ class QuestionPlanner:
                 text = wish.group(1) + ' хаанаас авах вэ?'
             # 11/28 (4), the user: «хүүхэд маань КУ-2 ангид сурдаг» (no question) got «тодруулна уу»; asking back is right, but
             # ask what the visitor wants to know about the thing they named.
-            about = self._statement_about(original, text) if len(originals) == 1 else None
+            about = (self._statement_about(original, text)
+                     if len(originals) == 1 and not CLASS_ALONE.fullmatch(text.strip().rstrip(' ?？.!')) else None)
             if about:
                 rewrites.append(dict(rule='statement_about', text=text, value=about))
                 parts.append(dict(original=original, query=about + ' — юу мэдэх вэ?', rewrites=rewrites))

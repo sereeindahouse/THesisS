@@ -18,6 +18,8 @@ import re
 _WORD = re.compile(r'[а-яёөү]+', re.IGNORECASE)
 _SOURCES = ('runtime/website-sections.json', 'config/faq-intents.json', 'config/knowledge-topics.json')
 MIN_LENGTH = 4
+# 12/24: «түүнтэй уулзаж болох уу» was read as «түүхтэй …» and showed the history teacher. A pointing word is never a slip.
+_POINTING = re.compile(r'(?:түүн|тэрн|тэдн|тэдгээр|үүн|эдн|энэ|тэнд|энд|манай|танай)\w*')
 
 
 def _texts(value):
@@ -101,7 +103,7 @@ class SpellAssist:
         for piece in re.split(r'(\s+)', query):
             lead, first = first and bool(piece.strip()), first and not piece.strip()
             token = piece.casefold().strip('.,?!:;«»"()')
-            if (len(token) >= MIN_LENGTH and _WORD.fullmatch(token) and (lead or not piece[:1].isupper())
+            if (len(token) >= MIN_LENGTH and _WORD.fullmatch(token) and not _POINTING.fullmatch(token) and (lead or not piece[:1].isupper())
                     and not self._known(token)):
                 fix = self.nearest(token)
                 if fix:
@@ -138,7 +140,7 @@ def fix_names(query, names, general=None, keep=()):
     for piece in re.split(r'(\s+)', query):
         token = piece.casefold().strip('.,?!:;«»"()')
         if (len(token) >= MIN_LENGTH and _WORD.fullmatch(token) and token not in words and token not in keep
-                and not _STAFF_CUE.match(token)
+                and not _STAFF_CUE.match(token) and not _POINTING.fullmatch(token)
                 and not (general is not None and _is_plain_word(general, token))):
             fix = assist.nearest(token)
             if fix:

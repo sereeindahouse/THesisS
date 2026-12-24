@@ -358,7 +358,9 @@ def direct_first(query, text):
     # «Монбүшёо тэтгэлэгт хэдэн оюутан хамрагдсан бэ?» — the line with «12 оюутан» when it is buried under the card.
     counted = re.search(r'хэдэн\s+([а-яөүё]{3,})', q)
     if counted:
-        holds = re.compile(r'\d[\d,. ]*' + re.escape(counted.group(1)[:4]), re.I)
+        # 12/24: «Хэдэн мэргэжлээр сургадаг вэ?» opened with the laboratories of «5 мэргэжил»; the page counts «5 хөтөлбөр».
+        stem = r'(?:мэрг|хөтөлб)' if counted.group(1).startswith(('мэрг', 'хөтөлб')) else re.escape(counted.group(1)[:4])
+        holds = re.compile(r'\d[\d,. ]*' + stem, re.I)
         body, tail = _split_tail(text)
         lines = body.split('\n')
         if len(lines) > 1:

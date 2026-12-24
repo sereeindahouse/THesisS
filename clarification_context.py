@@ -69,6 +69,12 @@ def _substantive_words(text):
     return words
 
 
+# «эхнийх нь» to an offered list asked the same question again (12/24): the options in the order they are shown.
+ORDINALS = (('эхнийх', 'эхнийх нь', 'эхний', '1', '1 дэх', 'нэг дэх', 'нэгдүгээр'),
+            ('хоёр дахь', 'хоёр дахь нь', 'хоёрдугаар', '2', '2 дахь'),
+            ('гурав дахь', 'гурав дахь нь', 'гуравдугаар', '3', '3 дахь'))
+
+
 class ClarificationConflict(ValueError):
     """A valid-looking capability no longer matches its server-side context."""
 
@@ -122,7 +128,7 @@ def _choices(result):
                 or any(re.search(r'(?<!\w)' + re.escape(alias) + r'(?!\w)', original, re.I)
                        for values in aliases.values() for alias in values)):
             return {}
-        mappings = {}
+        mappings, place = {}, 0
         for option in clarification.get('options', [])[:12]:
             if not isinstance(option, dict):
                 continue
@@ -135,7 +141,8 @@ def _choices(result):
             resolved = original + '\nХамтын ажиллагааны байгууллага: ' + entity
             if len(resolved) > 1000:
                 continue
-            for reply in (label, *aliases[entity]):
+            place += 1
+            for reply in (label, *aliases[entity], *(ORDINALS[place - 1] if place <= len(ORDINALS) else ())):
                 mappings.setdefault(_key(reply), set()).add(resolved)
         return {reply: next(iter(queries)) for reply, queries in mappings.items() if len(queries) == 1}
     if isinstance(clarification, dict):

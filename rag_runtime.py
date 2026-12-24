@@ -1601,6 +1601,8 @@ class ChatRAG:
          'Зүгээр ээ! Өөр асуух зүйл байвал асуугаарай.'),
         # 11/26: «за ойлголоо» was searched and answered «not found».
         (re.compile(r'(?:за\s+)?(?:ойлголоо|мэдлээ|ок|ok|okay|за)(?:\s+за)?'), 'За. Өөр асуух зүйл байвал асуугаарай.'),
+        (re.compile(r'(?:(?:за|ок|ok|их)\s+)*(?:(?:баярлалаа|за)\s+)?(?:баяртай|сайн\s+сууж\s+байгаарай|bye(?:\s+bye)?)'),
+         'Баяртай! Асуух зүйл гарвал дахин бичээрэй.'),          # 12/24: a news item with «баяр» was shown
         (re.compile(r'сайн\s+(?:байна\s+|байцгаана\s+)?уу|hello|hi'),
          'Сайн байна уу! Сургуулийн мэргэжил, элсэлт, холбоо барих мэдээллээс асуугаарай.'),
         (re.compile(r'(?:та|чи)\s+(?:хэн|юу)\s+(?:бэ|вэ)|(?:(?:та|чи)\s+)?юу(?:г)?\s+(?:хийж\s+чадах|хийдэг|мэдэх|мэддэг)'
@@ -1986,7 +1988,7 @@ class ChatRAG:
             result['speech_notice'] = 'Энэ урт эхийг бүрэн уншиж болно. Дуугаар сонсохын тулд асуултаа нэг зүйлээр тодруулна уу.'
         with self._lock:
             self._responses[response_id] = (time.monotonic(), draft, deepcopy(result))
-            while len(self._responses) > 64:
+            while len(self._responses) > 1024:      # 12/24: at 64, «Сонсох» failed after ten other questions (several a question)
                 self._responses.popitem(last=False)
         return result
 

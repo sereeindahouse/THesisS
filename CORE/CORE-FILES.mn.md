@@ -155,7 +155,7 @@ STT-ийн хамгаалалттай дөрвөн гаралтын туршил
 
 | Хэрэгцээ | Файл | Одоо юу хийдэг вэ? |
 |---|---|---|
-| Мэдээлэл шинэчлэх | [ADMIN.cmd](ADMIN.cmd), [заавар](ADMIN-GUIDE.mn.md), [admin.js](../demo/admin.js) | Ноорог, эхтэй diff, нийтлэх, өмнөх хувилбарт буцаах |
+| Мэдээлэл шинэчлэх | [заавар](ADMIN-GUIDE.mn.md), [admin_panel.py](../admin_panel.py), [admin.js](../web/admin.js) | Ажилтны хуудас (8780/admin): хүснэгт засах, хариулт бичих, өмнөх хувилбарт буцаах |
 | Өгөгдлийн хувилбар | [content_release.py](../content_release.py), [release_runtime.py](../release_runtime.py) | Hash-тай sealed хоёрDB, atomic active pointer, хуучин хүсэлтийн хориг |
 | Командын шинэчлэлт | [manage_content_release.py](../tools/manage_content_release.py) | Stage/import/validate/publish/rollback |
 | STT эх ба засвар | [voice_runtime.py](../voice_runtime.py), [demo_server.py](../demo_server.py) | Серверийн transcriptionID-тай raw/edited lineage, асуулт бүрийн тусдаа бичвэр |

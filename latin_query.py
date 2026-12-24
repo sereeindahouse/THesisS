@@ -37,6 +37,10 @@ SHORT.update({
     'zurgiin': 'зургийн', 'tsee': 'цээж', 'tseej': 'цээж',
 })
 # 12/21 (board names-9): «emiin uruu» (the doctor's room) — «эмийн» (of a medicine) is no room.
+# 12/24: follow-ups too short to be recognised as a Latin question («utas n», «tvvnii email»).
+FOLLOW_UP = re.compile(r'(?:(?:t(?:uu|vv)n(?:ii|iig)|ter\s+bagshiin|bagshiin|ter|ene)\s+)?(?:e?mail|utas|oroo|tsag|hayag|hicheel)'
+                       r'(?:\s+(?:n|ni|ny))?\s*[?.!]*', re.I)
+FOLLOW_WORDS = {'n': 'нь', 'ni': 'нь', 'ny': 'нь', 'mail': 'имэйл', 'tvvnii': 'түүний', 'tvvniig': 'түүнийг', 'hayag': 'хаяг'}
 DOCTOR_ROOM = re.compile(r'(?<![a-z])emiin(?=\s+(?:uruu|oroo|uruund|oroond)(?![a-z]))', re.I)
 # 11/30, the user: «kompyuteriin uhaanii tenhimiin erhlegch hen be» was read «компютэрийн ухааний …»: chat spelling
 # writes the soft sign before я, ю, е as nothing («pyu» = «пью») and «-ын» like «-ийн» («ii»), so those readings
@@ -110,7 +114,8 @@ def latin_question(text):
 
 def to_cyrillic(text, vocabulary=None):
     """The Cyrillic reading of a Latin-letter question, or None when it is not one (see latin_question)."""
-    if not latin_question(text):
+    follow_up = FOLLOW_UP.fullmatch((text or '').strip()) is not None
+    if not follow_up and not latin_question(text):
         return None
     counts = vocabulary or Counter()
 
@@ -119,6 +124,8 @@ def to_cyrillic(text, vocabulary=None):
         lower = latin.casefold()
         if lower == 'email':
             return 'имэйл'      # 12/21 (board names-7, names-8): «anujin bagshiin email»
+        if follow_up and lower in FOLLOW_WORDS:
+            return FOLLOW_WORDS[lower]
         if lower in KEEP:
             return latin
         if lower in SHORT:

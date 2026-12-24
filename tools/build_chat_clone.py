@@ -54,6 +54,9 @@ MANIFEST = '.build-files.json'
 # must run where the log lives.
 NEW_FILES = ('web/app.js', 'tools/question_log_report.py')
 NEW_CONFIG = ('public-site.json', 'voice-limits.json')
+# 2026-12-24 (board A1217-7): the staff page, in the local copy only. What staff publish (runtime/admin) belongs to the
+# copy where it was written: no build carries or removes it.
+STAFF_FILES = ('web/admin.html', 'web/admin.js')
 
 # 2026-12-09, public profile (website report 3.4-1, criterion 0.4). The optional files a public copy may hold;
 # every other optional file is development-only and is forbidden there, with its module.
@@ -63,7 +66,7 @@ PRIVATE_FILES = tuple(name for name in OPTIONAL_FILES if name not in PUBLIC_OPTI
 PRIVATE_MODULES = frozenset(name[:-3] for name in PRIVATE_FILES if name.endswith('.py') and '/' not in name)
 TEACHER_MEDIA_TREE = 'runtime/quality-media-20261021/teacher-media'
 # Teacher pictures (3.4-7) and the development machine's question log (question report 3.6) never go public.
-PRIVATE_PREFIXES = (TEACHER_MEDIA_TREE + '/', 'runtime/question-log/')
+PRIVATE_PREFIXES = (TEACHER_MEDIA_TREE + '/', 'runtime/question-log/', 'runtime/admin/')
 KEY_MARK = '-credentials.dpapi'          # also catches «.previous» copies of a key
 PUBLIC_TARGET_NAME = 'shmtk-assistant-public'
 PUBLIC_SITE_DEFAULTS = {'enabled': False, 'hosts': [], 'origins': [], 'voice': False, 'listen': False,
@@ -218,7 +221,7 @@ def private_paths(paths):
     for relative in paths:
         name = relative.rsplit('/', 1)[-1]
         # A compiled copy (__pycache__/<module>.cpython-311.pyc) is the same module.
-        if (relative in PRIVATE_FILES or relative.startswith(PRIVATE_PREFIXES) or KEY_MARK in name
+        if (relative in PRIVATE_FILES + STAFF_FILES or relative.startswith(PRIVATE_PREFIXES) or KEY_MARK in name
                 or (name.split('.', 1)[0] in PRIVATE_MODULES and name.endswith(('.py', '.pyc')))):
             found.append(relative)
     return sorted(found)
@@ -317,7 +320,7 @@ def plan(root=ROOT, *, with_model=True, public=False):
                 items[init.relative_to(root).as_posix()] = init
             package = package.parent
     items['web/index.html'] = root / 'web/index.html'
-    for name in NEW_FILES:
+    for name in NEW_FILES + (() if public else STAFF_FILES):
         if (root / name).is_file():
             items[name] = root / name
     for name in CONFIG:

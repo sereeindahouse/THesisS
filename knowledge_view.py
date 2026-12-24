@@ -272,7 +272,7 @@ class KnowledgeView:
                      feeds=feeding('pages', 'sections')),
                 dict(kind='stored', title='Сайтын үгээр бэлдсэн асуулт, хариулт',
                      lines=[f"{sizes['answers']} хариулт, {sizes['facts']} баримт, {sizes['sources']} эх сурвалж",
-                            'Хариулт бүрийн өгүүлбэрийг сайтын хуудаснаас үгчлэн авсан'],
+                            'Хариулт бүрийг сайтын хуудас, сургуулийн өгсөн баримтаас бэлдсэн'],
                      feeds=feeding('answers', 'facts')),
                 dict(kind='school', title='Сургуулиас өгсөн хүснэгт',
                      lines=[f"{sizes['rooms']} өрөө, үүнээс {sizes['services']} алба, үйлчилгээ",
@@ -356,7 +356,7 @@ class KnowledgeView:
             rows.append([self._label(self.faq_topics.get(faq['faq_id'], '')), faq['question'],
                          str(faq.get('answer') or ''), '\n'.join(url for url in urls if url)])
         return dict(title='Сайтын үгээр бэлдсэн асуулт, хариулт',
-                    note='Хариулт бүрийн өгүүлбэрийг сайтын хуудаснаас үгчлэн авсан; эх сурвалжийн хуудсыг хамт харуулав.',
+                    note='Хариулт бүрийг сайтын хуудас, сургуулийн өгсөн баримтаас бэлдсэн; эх сурвалжийг хамт харуулав.',
                     tables=[dict(name='Асуулт, хариулт (' + str(len(rows)) + ')',
                                  columns=['Модны хүрээ', 'Асуулт', 'Хариулт', 'Эх сурвалж'], rows=rows, long=[2])])
 

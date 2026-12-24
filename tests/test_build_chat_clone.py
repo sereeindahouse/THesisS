@@ -113,6 +113,20 @@ class BuildChatCloneTest(unittest.TestCase):
         # The launcher names no folder of this computer.
         self.assertNotIn(str(self.src).replace('/', '\\'), (self.public / 'start.cmd').read_text(encoding='utf-8'))
 
+    def test_the_staff_page_is_only_in_the_local_copy(self):
+        for name in clone.STAFF_FILES:
+            _write(self.src / name, '<!-- staff page -->')
+        clone.build(self.normal, root=self.src, with_model=False)
+        published = self.normal / 'runtime/admin/versions/1.json'
+        _write(published, '{}')                                     # what the school's staff published in this copy
+        clone.build(self.normal, root=self.src, with_model=False)
+        self.assertTrue(set(clone.STAFF_FILES) <= self.files(self.normal))
+        self.assertTrue(published.is_file())
+        clone.build(self.public, root=self.src, with_model=False, public=True)
+        self.assertFalse(set(clone.STAFF_FILES) & self.files(self.public))
+        self.assertEqual(clone.private_paths(['web/admin.js', 'runtime/admin/account.json', 'web/app.js']),
+                         ['runtime/admin/account.json', 'web/admin.js'])
+
     def test_public_build_switches_the_question_log_off(self):
         # 2026-12-09: a developer's local test settings never reach the school's copy.
         _write(self.src / 'config/question-log.json',

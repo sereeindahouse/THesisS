@@ -19,6 +19,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+from admin_panel import AdminError
+from admin_site import MAX_BODY as ADMIN_BODY, AdminSite, COOKIE as ADMIN_COOKIE
 from answer_contract import private_spoken_text
 from answer_feedback import AnswerFeedback
 from clarification_context import ClarificationConflict, ClarificationContext
@@ -27,18 +29,22 @@ from latin_query import to_cyrillic, vocabulary_from
 from privacy_filter import hide_mobiles
 from project_policy import ContentUsePolicy
 from question_log import QuestionLog
+from dialogue_focus import DialogueFocus
 from question_planner import QuestionPlanner, compose as compose_parts, context_for
+from question_router import credential_value_request, personal_record_request
 from rag_runtime import ChatRAG
 from referral import attach_referral
 from safety_support import crisis_question
 from spell_assist import fix_names, for_root, has_staff_cue
 from sqlite_retrieval import ReadOnlyContentStore
 from teacher_media import TeacherMedia, TeacherMediaError
+import topic_talk
 from voice_runtime import MAX_AUDIO_BYTES, VoiceRuntime, VoiceRuntimeError
 from website_retrieval import WebsiteRetriever
 import threading
 
 ROUTE_SLOTS = threading.BoundedSemaphore(1)
+READERS_LOCK = threading.Lock()
 # A short message that only asks what to do, whom or where to call, after the help lines.
 AFTER_CRISIS = re.compile(r'(?:(?:тэгээд|тэгвэл|за)\s+)?(?:(?:би|одоо)\s+){0,2}(?:(?:яах|юу\s+хийх)\s*'
                           r'(?:(?:ёстой|хэрэгтэй)(?:\s+юм)?\s*)?(?:вэ|бэ|уу)(?:\s+дээ)?|(?:утас\w*|дугаар)(?:\s+нь)?'
@@ -190,13 +196,13 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
     teachers = teacher_service if teacher_service is not None else TeacherMedia(root)
     gemini_token = secrets.token_urlsafe(32)
     # The knowledge tree beside the chat (11/26): counts and placement only; it never changes an answer.
-    try:
-        reception = getattr(rag, 'reception', None)
-        knowledge = KnowledgeView(root, website_database, database,
-                                  getattr(reception, 'tables', None) if getattr(reception, 'enabled', False) else None)
-        knowledge_payload = dict(tree=knowledge.tree(), datasets=knowledge.datasets())
-    except Exception:
-        knowledge, knowledge_payload = None, dict(tree=[], datasets=[])
+    def knowledge_of(reception):
+        try:
+            view = KnowledgeView(root, website_database, database,
+                                 getattr(reception, 'tables', None) if getattr(reception, 'enabled', False) else None)
+            return view, dict(tree=view.tree(), datasets=view.datasets())
+        except Exception:
+            return None, dict(tree=[], datasets=[])
     # Visitors' questions without who asked them (question_log.py); off unless config/question-log.json enables it.
     if question_log_service is not None:
         question_log = question_log_service
@@ -213,6 +219,35 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             feedback = AnswerFeedback.from_config(root)
         except (OSError, ValueError, sqlite3.Error):
             feedback = AnswerFeedback(root / 'runtime/question-log/feedback.sqlite3', enabled=False)
+
+    # 2026-12-24 (board A1217-7): the staff page. Its published tables stand in for the imported ones, and its answers
+    # come first. The public profile gives the same answers but has no staff page (public_allows).
+    imported = getattr(rag, 'reception', None)
+    admin = AdminSite(root, log=question_log, feedback=feedback)
+
+    def keep_reader(name, reader, source):
+        """Keep what was read from the tables for the next question, unless newer ones were published meanwhile."""
+        with READERS_LOCK:
+            if getattr(rag, 'reception', None) is source:
+                setattr(rag, name, reader)
+        return reader
+
+    def use_published():
+        nonlocal knowledge, knowledge_payload
+        made = admin.store.over(imported)
+        view, payload = knowledge_of(made)
+        with ROUTE_SLOTS:                       # between two questions, never in the middle of one
+            if made is not None:
+                rag.reception = made
+            with READERS_LOCK:
+                rag.question_planner = rag._latin_vocabulary = rag._dialogue_focus = rag._gaps = None      # all hold names from the tables
+            knowledge, knowledge_payload = view, payload
+    knowledge, knowledge_payload = None, None
+    if not hasattr(imported, 'tables'):
+        knowledge, knowledge_payload = knowledge_of(imported)
+    else:
+        use_published()
+    admin.reload = use_published
 
     def question_log_state():
         """What the page needs for its notice line (question log report 3.5 (a)); nothing when the log is off."""
@@ -240,13 +275,15 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
         def log_message(self, *args):
             pass
 
-        def send_data(self, code, body, content_type):
+        def send_data(self, code, body, content_type, cookie=None):
             self.send_response(code)
             self.send_header('Content-Type', content_type)
             if self.close_connection:
                 self.send_header('Connection', 'close')
             self.send_header('Content-Length', str(len(body)))
             self.send_header('Cache-Control', 'no-store')
+            if cookie is not None:
+                self.send_header('Set-Cookie', cookie)
             self.send_header('X-Content-Type-Options', 'nosniff')
             # Public profile (website report 3.4-6): the page's own requests carry a Referer, the check's fallback when
             # a request has no Origin; links to other sites still get none.
@@ -311,6 +348,75 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             referer = urlsplit(self.headers.get('Referer') or '')
             return bool(referer.scheme and referer.netloc) and f'{referer.scheme}://{referer.netloc}'.lower() in allowed
 
+        def admin_reply(self, path, body=None):
+            """One request of the staff page; ``body`` is None for a GET."""
+            try:
+                if body is None and not path.startswith('/api/'):
+                    data, kind = admin.file(path)
+                    return self.send_data(200, data, kind)
+                if body is None:
+                    value, token = admin.get(path, self.headers), None
+                else:
+                    value, token = admin.post(path, self.headers, body)
+            except AdminError as error:
+                return self.error(error.status, str(error))
+            cookie = None if token is None else (f'{ADMIN_COOKIE}={token}; Path=/api/admin; HttpOnly; SameSite=Strict; '
+                                                 f'Max-Age={8 * 3600 if token else 0}')
+            return self.send_data(200, json.dumps(value, ensure_ascii=False, allow_nan=False).encode('utf-8'),
+                                  'application/json; charset=utf-8', cookie)
+
+        def staff_answer(self, query):
+            """What the school's staff wrote for exactly this question (admin_panel.StaffAnswers), or None."""
+            entry = None if crisis_question(query) or personal_record_request(query) or credential_value_request(query) \
+                else admin.answers.find(query)
+            if entry is None:
+                return None
+            result = content_policy.route(database, query, allow_draft=False)
+            result.update(query=query, route='A', answer=entry['answer'], message='', generated=False, llm_calls=0,
+                          answer_kind='staff_answer', reason_code='staff_answer', related_sources=[], suggestions=[],
+                          clarification=None, referral=None,
+                          citations=[dict(document_id='staff-answer', version=1, title=entry['source'],
+                                          source_url_or_filename='school-document:staff-answer', locator='',
+                                          retrieved_at=entry['at'], approval_status='approved')])
+            return rag._remember(result, False)
+
+        def not_recorded(self, query, topic):
+            """A matter none of the school's texts speaks of (topic_talk.Gaps, 12/24): «not found» and the office to ask."""
+            gaps = getattr(rag, '_gaps', None)
+            if gaps is None:
+                texts = []
+                for path in (database, website_database):
+                    try:
+                        texts += topic_talk.texts_of(path)
+                    except (sqlite3.Error, TypeError):
+                        pass
+                source = getattr(rag, 'reception', None)
+                gaps = keep_reader('_gaps', topic_talk.Gaps(texts, getattr(source, 'tables', None)), source)
+            gap = gaps.find(query, topic)
+            if gap is None:
+                return None
+            if gap['hint'] and re.search(r'(?:(?:хэнд|хаана|хаашаа)\s+ханд|хэнтэй\s+уулз)', query.casefold()) and hasattr(rag, '_who_to_ask'):
+                office = rag._who_to_ask(database, query, gap['hint'], False, pattern=re.compile(''))
+                if office is not None:
+                    return office
+            result = content_policy.route(database, 'асуулт', allow_draft=False)
+            result.update(query=gap['hint'], route='E', answer=None, generated=False, llm_calls=0, reason_code=gap.get('reason') or 'not_recorded',
+                          message=gap['message'], suggestions=[], citations=[], related_sources=[], exact_matches=[],
+                          clarification=None, referral=None)
+            if getattr(rag, 'referral', None):
+                result = attach_referral(result, rag.referral, locate=rag._office_place)
+            result['query'] = query
+            return rag._remember(result, False)
+
+        def wordless(self, query, message='Асуултаа үгээр бичнэ үү. Жишээ нь: «Сургалтын алба хаана байдаг вэ?»'):
+            """«???», an emoji: the retriever refuses it with an English error; the visitor is asked to write words (12/24).
+            Also «цаг», «дараа нь» with nothing before it."""
+            result = content_policy.route(database, 'асуулт', allow_draft=False)
+            result.update(query=query, route='D', answer=None, generated=False, llm_calls=0, reason_code='no_words',
+                          message=message, suggestions=[],
+                          citations=[], related_sources=[], exact_matches=[], clarification=None, referral=None)
+            return rag._remember(result, False)
+
         def latin_reading(self, query):
             """The Cyrillic reading of a question typed in Latin letters, or None (switch: planner config
             `latin_script`). An ambiguous letter is spelled as in the school's own texts."""
@@ -329,14 +435,15 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                     pass
                 rows = getattr(retriever, '_rows', None) or ()
                 texts = [row.get('text', '') for row in rows]
-                tables = getattr(getattr(rag, 'reception', None), 'tables', None)
+                source = getattr(rag, 'reception', None)
+                tables = getattr(source, 'tables', None)
                 for room in getattr(tables, 'rooms', ()) or ():
                     texts += [room.purpose or '', room.department or '']
                 for person in getattr(tables, 'staff', ()) or ():
                     texts += [person.name or '', person.role or '', person.department or '']
                 vocabulary = vocabulary_from(texts)
                 if rows:                        # never keep a vocabulary built without the website texts
-                    rag._latin_vocabulary = vocabulary
+                    keep_reader('_latin_vocabulary', vocabulary, source)
             return to_cyrillic(query, vocabulary)
 
         def teacher_answer(self, query):
@@ -391,19 +498,21 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
 
         def do_GET(self):
             path = unquote(urlsplit(self.path).path)
-            page = path in {'/', '/index.html'}
+            page = path in {'/', '/index.html', '/admin'}
             navigation = (page and self.headers.get('Sec-Fetch-Mode') == 'navigate'
                           and self.headers.get('Sec-Fetch-Dest') == 'document')
             if not self.local_request(navigation=navigation):
                 return self.error(403, 'Зөвхөн энэ компьютерын хуудаснаас нээнэ.')
             if public['enabled'] and not public_allows('GET', path, public):
                 return self.error(404, 'Ийм хуудас алга.')
+            if admin.owns(path):
+                return self.admin_reply(path)
             if path == '/app.js':
                 file = (root / SCRIPT).resolve()
                 if not file.is_relative_to(root) or not file.is_file():
                     return self.error(404, 'Хуудасны скрипт олдсонгүй.')
                 return self.send_data(200, file.read_bytes(), 'application/javascript; charset=utf-8')
-            if page:
+            if page:            # «/admin» was answered above
                 file = (root / PAGE).resolve()
                 if not file.is_relative_to(root) or not file.is_file():
                     return self.error(404, 'Чатын хуудас олдсонгүй.')
@@ -505,7 +614,7 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
 
         def answer_question(self, body):
             """One visitor question -> one reply: every part goes through the guarded route on its own."""
-            if set(body) - {'query', 'clarification_id', 'transcription_id', 'context_query', 'no_log'}:
+            if set(body) - {'query', 'clarification_id', 'transcription_id', 'context_query', 'focus', 'no_log'}:
                 raise ValueError('Зөвшөөрөөгүй талбар байна.')
             # 2026-12-09 (question log report 3.5 (a), 3.11): «Хадгалуулахгүй» — this question is not logged at all.
             no_log = body.get('no_log', False)
@@ -520,6 +629,11 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             if context_query is not None and (not isinstance(context_query, str)
                                               or not context_query.strip() or len(context_query) > 300):
                 raise ValueError('context_query нь 1–300 тэмдэгттэй байна.')
+            # 2026-12-24: whom, which class, office or day the talk is about; only names the tables hold are used
+            # (dialogue_focus.checked), so the page cannot put words into an answer.
+            focus = body.get('focus')
+            if focus is not None and not isinstance(focus, dict):
+                raise ValueError('focus нь бүтэц (object) байна.')
             raw_query = query.strip()
             input_lineage = ({'kind': 'typed', 'submitted_text': raw_query, 'manual_verification_claimed': False}
                              if 'transcription_id' not in body else
@@ -539,8 +653,14 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                 with ReadOnlyContentStore(database) as store:
                     package_id = store.package_id()
                 corpus_id = rag.retriever.status().get('corpus_id')
-                conversation = clarification_context.resolve(token, raw_query, allow_draft=False,
-                                                             package_id=package_id, corpus_id=corpus_id)
+                try:
+                    conversation = clarification_context.resolve(token, raw_query, allow_draft=False,
+                                                                 package_id=package_id, corpus_id=corpus_id)
+                except ClarificationConflict:
+                    # 12/24: an old choice never refuses a whole new question; a short reply to it is still refused.
+                    if len(re.findall(r'\w+', raw_query)) < 3:
+                        raise
+                    body = {key: value for key, value in body.items() if key != 'clarification_id'}
             # 12/09 code review #12: a reply that is none of the offered choices is a new question the visitor typed while
             # the clarification waited; it is read (Latin letters) and split like any other new question.
             fresh = not conversation['applied']
@@ -573,6 +693,14 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             def answer_one(text):
                 # The school's tables (rooms, staff, classes, timetable) come before the website's
                 # teacher introductions; neither claims where a person is right now.
+                if not re.search(r'\w', text):
+                    return self.wordless(text)
+                written = self.staff_answer(text)
+                if written is not None:
+                    return written
+                gap = None if crisis_question(text) else self.not_recorded(text, before_topic)
+                if gap is not None:
+                    return gap
                 reception = getattr(rag, 'reception', None)
                 one = (None if crisis_question(text) or (reception is not None and reception.recognizes(text))
                        else self.teacher_answer(text))
@@ -607,10 +735,46 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             # resolved; every part keeps all the guards of the route.
             planner = getattr(rag, 'question_planner', None)
             if planner is None:
-                planner = QuestionPlanner.from_config(root, getattr(rag, 'reception', None))
-                rag.question_planner = planner
-            plan = (planner.plan(conversation['resolved_query'], previous=context_query)
-                    if planner.enabled and fresh and not crisis_question(conversation['resolved_query']) else None)
+                source = getattr(rag, 'reception', None)
+                planner = keep_reader('question_planner', QuestionPlanner.from_config(root, source), source)
+            readable = planner.enabled and fresh and not crisis_question(conversation['resolved_query'])
+            # «имэйл нь?», «маргааш бол», «харин химийнх»: the full question about the person, class, office or day the
+            # talk is about (dialogue_focus.py). A message that names its own thing keeps its own reading when the tables
+            # answer that.
+            dialogue = getattr(rag, '_dialogue_focus', None)
+            if dialogue is None and planner.enabled and getattr(tables, 'enabled', False) and getattr(tables, 'tables', None):
+                dialogue = keep_reader('_dialogue_focus', DialogueFocus(planner, tables.tables), tables)
+            read = dialogue.resolve(conversation['resolved_query'], focus) if dialogue and readable and not off_day else None
+            before_topic = (dialogue.checked(focus).get('topic') if dialogue else None) or topic_talk.topic_of(context_query)
+            if read is None and readable and not off_day:
+                # «бүртгэл хэзээ эхлэх вэ», «шалгалт нь юу вэ», «хэдэн хувь»: the full question in this talk (topic_talk.py).
+                whole = topic_talk.whole_question(conversation['resolved_query'], before_topic, context_query)
+                if whole:
+                    read = dict(question=whole, focus=dialogue.checked(focus) if dialogue else {}, alone=True, topic=True)
+            own = planner.plan(conversation['resolved_query']) if read and read['alone'] else None
+            if own is not None and (own['compound'] or (tables.answer(
+                    own['parts'][0]['query'], now=rag.reception_clock() if rag.reception_clock else None) or {}).get('answer')):
+                read = None
+            if read is None and own is None and readable and context_query and getattr(tables, 'enabled', False):
+                # «сургалтын менежер хэн бэ» in a talk about a teacher names its own post; read with the teacher's name
+                # before it, it found nobody (12/24).
+                bare = planner.plan(conversation['resolved_query'])
+                found = None if bare['compound'] else tables.answer(
+                    bare['parts'][0]['query'], now=rag.reception_clock() if rag.reception_clock else None)
+                # One holder only, and no «нь»: «менежер нь хэн бэ» after an office is that office's manager.
+                if (found or {}).get('reason_code') == 'reception_role_holder' and found.get('answer') \
+                        and not re.search(r'(?<!\w)нь(?!\w)', conversation['resolved_query']):
+                    own = bare
+            if read:
+                plan = planner.plan(read['question'])
+                plan['changed'] = True
+                if not read['alone']:
+                    plan['followup'] = dict(rule='conversation_focus', previous=context_query, rewritten=read['question'])
+            else:
+                plan = own or (planner.plan(conversation['resolved_query'], previous=context_query) if readable else None)
+            if fresh and plan is not None and admin.answers.find(asked):
+                plan = read = None              # the staff's answer is to the question as asked, not to a reading of it
+                conversation['resolved_query'] = asked
             hint = ''
             if off_day and (plan is None or not plan['compound']):
                 # The planner would reword a day off into «яаж уулзах вэ» and answer about another day; its wording
@@ -629,6 +793,11 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                            or result.get('reason_code') in ('selection_not_relevant', 'website_no_evidence',
                                                             'website_fragment_withheld'))
                 name_missed = result.get('reason_code') in ('reception_teacher_not_found', 'unsupported_person')
+                # Thanks, a greeting or a matter outside the school is no follow-up: «за баярлалаа» after a fee question
+                # repeated the fee (12/24).
+                if not re.search(r'\w', asked) or result.get('reason_code') in (
+                        'not_recorded', 'staff_answer', 'reception_which_class', 'conversation_help', 'out_of_scope'):
+                    return result
                 if (nothing or name_missed) and fresh and not crisis_question(asked):
                     # A typing slip («хэзэ», «тулбур»): the unknown word is replaced by the nearest word of the school's
                     # own texts (spell_assist.py, no model); kept only when a stored answer or a table answers it.
@@ -679,7 +848,16 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                         return rag._remember(again, False)
                 return result
 
-            if plan is None or not plan['changed']:
+            if (readable and read is None and not context_query and not focus and topic_talk.unclear(conversation['resolved_query'])):
+                result = self.wordless(conversation['resolved_query'], 'Юуны тухай асууж байгаагаа нэмж бичнэ үү. Жишээ нь: '
+                                       '«Номын сан хэдэн цагт ажилладаг вэ?»')
+            elif read and not plan['compound']:
+                result = answer_one(plan['parts'][0]['query'])
+                result['query'] = conversation['resolved_query']
+                if read['alone']:
+                    result['read_as'] = read['question']
+                result = rag._remember(result, False)
+            elif plan is None or not plan['changed']:
                 result = with_context(answer_one(conversation['resolved_query']), conversation['resolved_query'])
             elif not plan['compound']:
                 result = with_context(answer_one(plan['parts'][0]['query']), conversation['resolved_query'])
@@ -715,11 +893,23 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             # Japan) keeps that fuller question as the context, so the next short one («Яаж явдаг вэ») still has it.
             # Only when the reply itself names no person or office to carry on with: context_for found nothing, or
             # only the visitor's own short words again (review, 12/04).
+            if read and read['question'].startswith(topic_talk.FEE_QUESTION):
+                result['context_query'] = topic_talk.FEE_QUESTION      # the year's fee stays the subject, not the registration's
             carried = context_for(result, plan)
             own_words = {(result.get('query') or '').strip(), conversation['resolved_query'].strip()}
             if ((carried is None or carried.strip() in own_words) and result.get('answer')
                     and isinstance(result.get('read_as'), str) and result['read_as'].strip()):
                 result['context_query'] = result['read_as'].strip()
+            if (not result.get('answer') and context_query and read is None and result.get('route') != 'D'
+                    and len(re.findall(r'\w+', raw_query)) <= 3):
+                result['context_query'] = context_query     # «маргааш бол» that found nothing does not end the subject
+            if dialogue:
+                crisis = result.get('reason_code') == 'safety_support'
+                result['focus'] = {} if crisis else dialogue.after(
+                    result, focus, None if read and read.get('topic') else read, conversation['resolved_query'])
+                topic = topic_talk.topic_of(conversation['resolved_query'], before_topic)
+                if topic and not crisis:
+                    result['focus']['topic'] = topic
             if result.get('follow_up_context'):
                 result['context_query'] = result['follow_up_context'][:300]
             if result.get('reason_code') == 'safety_support':
@@ -811,7 +1001,8 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             if not self.local_request():
                 return self.error(403, 'Зөвхөн энэ компьютерын хуудаснаас дуудна.')
             path = unquote(urlsplit(self.path).path)
-            if path not in POST_PATHS or (public['enabled'] and not public_allows('POST', path, public)):
+            staff = not public['enabled'] and path.startswith('/api/admin/')
+            if not staff and (path not in POST_PATHS or (public['enabled'] and not public_allows('POST', path, public))):
                 return self.error(404, 'Ийм үйлдэл алга.')
             try:
                 if path == '/api/voice/transcribe':
@@ -820,7 +1011,9 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                     return self.send_json(200, voice.transcribe_gemini(
                         audio, self.headers.get_content_type(),
                         consent=self.headers.get('X-Gemini-Audio-Consent') == 'send-this-audio', live=False))
-                body = self.read_json()
+                body = self.read_json(ADMIN_BODY if staff else MAX_BODY)
+                if staff:
+                    return self.admin_reply(path, body)
                 if path.startswith('/api/voice/gemini/'):
                     self.gemini_authorized()
                     if path.endswith('/clear'):

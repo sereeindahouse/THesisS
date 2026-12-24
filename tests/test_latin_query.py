@@ -73,6 +73,13 @@ class LatinQueryTests(unittest.TestCase):
         self.assertEqual(to_cyrillic('tuuntei yaj uulzah ve'), 'түүнтэй яаж уулзах вэ')
         self.assertEqual(to_cyrillic('hicheel hediid ehleh ve').split()[1], 'хэдийд')
 
+    def test_a_follow_up_too_short_to_be_a_question(self):
+        # 12/24 (long conversations): «utas n», «tvvnii email» were searched as they stood.
+        for said, read in (('utas n', 'утас нь'), ('tvvnii email', 'түүний имэйл'), ('oroo n?', 'өрөө нь?')):
+            self.assertEqual(to_cyrillic(said), read)
+        for said in ('sakura', 'gmail', 'mail address'):
+            self.assertIsNone(to_cyrillic(said))
+
 
 if __name__ == '__main__':
     unittest.main()

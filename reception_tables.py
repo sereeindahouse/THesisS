@@ -1668,7 +1668,7 @@ class ReceptionAnswerPath:
             return True
         if self.complete and self._department_staff(query) is not None:
             return True
-        if self._labs(query) is not None or self._class_subject(query) is not None:
+        if self._labs(query) is not None or self._class_subject(query) is not None or self._teacher_week(query) is not None:
             return True
         if self._asks_lunch_break(query) or self._asks_school_hours(query) or self._asks_weekend_hours(query):
             return True
@@ -2706,6 +2706,10 @@ class ReceptionAnswerPath:
                 group = place[1] if place and place[0] == 'class' else None
             if group is not None:
                 lines = self._class_lines(group, now, today=reason in ('reception_class_room', 'reception_class_now'))
+                room = next((row for row in self.tables.rooms if _key(row.name) == _key(group.room or '')), None)
+                if reason == 'reception_class_room' and room is not None and room.floor is not None:
+                    # 12/24: «тэр хэдэн давхарт» of a class was told the room only.
+                    result['answer'] = re.sub(r'(тоот) (өрөөнд хичээллэдэг)', r'\1 (' + floor_text(room.floor) + r') \2', result['answer'], count=1)
         elif (reason in ('reception_service_lookup', 'reception_service_exists') and isinstance(name, str)
               and intent in ('place_where', 'place_exists', 'office_floor', 'office_full')):
             # Where an office is, or whether there is one: also who works there. Its hours or contact asked on
@@ -3262,22 +3266,43 @@ class ReceptionAnswerPath:
 
     # 12/23 (40 fresh questions): «КУ-1 ангийн англи хэл хэзээ орох вэ?» asked back «аль ангийн» though the timetable holds it.
     _CLASS_SUBJECT = re.compile(
-        r'\s*(?P<group>[А-ЯӨҮЁа-яөүё]{2,3}-\d)(?:\s+анги(?:йн|д)?)?\s+(?P<subject>[А-ЯӨҮЁа-яөүё][А-ЯӨҮЁа-яөүё ]{2,60}?)(?:\s+хичээл)?\s+'
+        r'\s*(?P<group>[А-ЯӨҮЁа-яөүё]{2,3}-\d)(?:\s+анги(?:йн|д)?)?\s+(?P<subject>[^\W\d_][\w,№ -]{2,60}?)(?:\s+хичээл)?\s+'
         r'(?:хэзээ|хэдэн\s+цагт|(?:аль|ямар)\s+(?:өдөр|өдрүүдэд|гарагт))(?:\s+(?:ордог|орох|орно|байдаг|байх|болдог|эхэлдэг))?'
         r'(?:\s+(?:вэ|бэ))?\s*[?？.!]*\s*', re.I)
+
+    # 12/24: who teaches it, where, whether they have it, when with no verb. Only for a lesson of that class by its recorded
+    # name (its number may be left out), so no other question is taken.
+    _CLASS_LESSON = re.compile(
+        r'\s*(?:(?:өнөөдөр|маргааш|нөгөөдөр)\s+)?(?P<group>[А-ЯӨҮЁа-яөүё]{2,3}-\d)(?:\s+анги(?:йн|йнхан|д|йнханд)?)?(?:\s+(?:өнөөдөр|маргааш|нөгөөдөр))?\s+'
+        r'(?P<subject>[^\W\d_][\w,№ -]{1,60}?)(?:\s+хичээл(?:ийг|ийн|д)?)?\s+'
+        r'(?:(?:хэн|(?:ямар|аль)\s+багш)\s+(?:заа|ор)\w+|багш(?:\s+нь)?(?:\s+хэн)?|(?:хаана|хэдэн\s+(?:тоот|давхар)\w*|(?:ямар|аль)\s+(?:өрөө|тоот|анги)\w*)(?:\s+(?:ор|байд|бол|хичээллэ)\w+)?'
+        r'|хэдэн\s+(?:удаа|цаг)(?:\s+ор\w+)?|хэзээ|ордог|орох|байдаг|байгаа|бий|үздэг)(?:\s+(?:вэ|бэ|уу|юу|үү))?\s*[?？.!]*\s*', re.I)
 
     def _class_subject(self, query):
         """(class, {subject, …}) when a recorded class's lessons of one subject are asked, or None."""
         if self.tables is None or not isinstance(query, str) or len(query) > 160:
             return None
-        asked = self._CLASS_SUBJECT.fullmatch(normalize_wording(query))
+        text = normalize_wording(query)
+        asked = self._CLASS_SUBJECT.fullmatch(text)
+        loose = asked is None
+        asked = asked or self._CLASS_LESSON.fullmatch(text)
         group = asked and self._group_named(asked['group'].upper())
         # A teacher, a day or an exam is asked by other readers.
         if not group or re.search(r'(?<!\w)(?:багш|өнөөдөр|маргааш|нөгөөдөр|гараг|шалгалт|даваа|мягмар|лхагва|пүрэв|баасан)', asked['subject'], re.I):
             return None
-        named = self._subject_teachers(asked['subject'])
-        subjects = {lesson.subject for lesson in self.tables.timetable
-                    if _key(lesson.group) == _key(group.group) and lesson.subject in named}
+        # 12/24: the class's own lesson by its recorded name first. «Физик 1», «Монгол хэл, Уран зохиол» and a lesson with
+        # no teacher written («Үндэсний бичиг») were not read: almost half of all lessons.
+        def plain(name):
+            return re.sub(r'\s+(?=\d)', '', ' '.join(re.sub(r'№\s*\d+', '', name).replace('-', ' ').casefold().split()))
+        own = {lesson.subject for lesson in self.tables.timetable if _key(lesson.group) == _key(group.group) and lesson.subject}
+        said = plain(asked['subject'])
+        said = {said, re.sub(r' ?(?:гийн|ийг|ийн|ний|ыг|ын|ны|г)$', '', said)} if loose else {said}      # «англи хэлний багш», «физик 1-ийг»
+        subjects = {subject for subject in own if plain(subject) in said}
+        if not subjects:
+            subjects = {subject for subject in own if re.sub(r'\s*\d+$', '', plain(subject)) in said}
+        if not subjects and not loose:
+            named = self._subject_teachers(asked['subject'])
+            subjects = {subject for subject in own if subject in named}
         return (group, subjects) if subjects else None
 
     def _class_subject_reply(self, query, group, subjects, now):
@@ -3287,6 +3312,40 @@ class ReceptionAnswerPath:
         return self._result(query, prefix + group.group + ' анги — ' + ', '.join(sorted(subjects)) + ' долоо хоногт:\n'
                             + '\n'.join('• ' + day[:1].upper() + day[1:] + ': ' + '; '.join(lessons) for day, lessons in days if lessons)
                             + '\nХуваарь өөрчлөгдөж болно.' + note, 'reception_class_subject', source_table='timetable')
+
+    # 12/24 (long conversations): «Сарнай багшийн хуваарь» found nobody, while a class's week was answered.
+    _TEACHER_WEEK = re.compile(r'\s*(?P<name>[А-ЯӨҮЁ]\.\s?[А-ЯӨҮЁа-яөүё-]+)\s+багшийн\s+(?:(?:энэ\s+)?(?:долоо|7)\s+хоногийн\s+)?'
+                               r'(?:хичээлийн\s+|цагийн\s+)?хуваарь(?:\s+(?:нь\s+)?(?:юу|ямар)(?:\s+байна)?\s+(?:вэ|бэ))?\s*[?？.!]*\s*', re.I)
+
+    def _teacher_week(self, query):
+        """The teacher whose whole week is asked («А.Сарнай багшийн хуваарь ямар вэ?»), or None."""
+        asked = self._TEACHER_WEEK.fullmatch(query) if self.enabled and self.tables is not None and isinstance(query, str) else None
+        return self._staff_named(asked['name'].replace(' ', '')) if asked else None
+
+    def _teacher_week_reply(self, query, person):
+        if not self.tables.timetable:
+            return self._result(query, None, 'reception_timetable_incomplete')
+        lines = []
+        for index, day in enumerate(_DAYS):
+            slots = {}
+            for lesson in self.tables.timetable:
+                if lesson.day == day and _key(lesson.teacher) == _key(person.name):
+                    slots.setdefault(lesson.time, []).append(lesson)
+            if slots:
+                lines.append('• ' + _MN_DAYS[index].capitalize() + ': ' + '; '.join(
+                    time + ' ' + ', '.join(dict.fromkeys(one.group for one in lessons))
+                    + ''.join(' ' + subject for subject in list(dict.fromkeys(one.subject for one in lessons if one.subject))[:1])
+                    + ' (' + ', '.join(dict.fromkeys(one.room for one in lessons if one.room)) + ' тоот)'
+                    for time, lessons in sorted(slots.items(), key=lambda item: item[1][0].interval[0])))
+        prefix = '[FAKE / ЗОХИОМОЛ ЖИШЭЭ] ' if self.tables.is_fake else ''
+        text = (person.name + ' — долоо хоногийн хичээлийн хуваарь:\n' + '\n'.join(lines) if lines
+                else person.name + ' — хуваарьт хичээл бүртгэгдээгүй.')
+        room = self._room_of(person) if person.room else None
+        if room is not None:
+            text += '\nАжлын өрөө: ' + room.name + ' тоот, ' + floor_text(room.floor)
+        if person.email:
+            text += '\nСургуулийн имэйл: ' + person.email
+        return self._result(query, prefix + text, 'reception_teacher_week', source_table='timetable', completed=True)
 
     def _labs(self, query):
         """(department or None for every lab, that department's lab rooms, the labs no department is recorded for), or
@@ -3549,6 +3608,9 @@ class ReceptionAnswerPath:
         slots_of_day = self._day_slots(person, target)
         start = max(this_minute, window[0]) if target == today else window[0]
         plan = self._day_plan(person, target, start, window)
+        if target == today and minute is None and plan == 'хичээлгүй' and slots_of_day:
+            # 12/24: «хэдэд дуусах вэ» after the last lesson was told only «хичээлгүй».
+            plan += ' (өнөөдрийн сүүлийн хичээл ' + _clock(max(span[1] for span, _ in slots_of_day)) + '-д дууссан)'
         rest_of_day = ('Одооноос (' + _clock(this_minute) + '): ' if target == today and start > window[0] else 'Тэр өдөр: ')
         head = intro or (prefix + person.name + ' — ')
 
@@ -3736,6 +3798,9 @@ class ReceptionAnswerPath:
         subject = self._class_subject(query)
         if subject is not None:
             return self._class_subject_reply(query, *subject, now)
+        teacher = self._teacher_week(query)
+        if teacher is not None:
+            return self._teacher_week_reply(query, teacher)
         slots = self._teacher_time_slots(query) if self.complete else None
         if slots is not None:
             made = self._teacher_time_reply(query, slots, now)
@@ -3991,6 +4056,8 @@ class ReceptionAnswerPath:
                     first = upcoming[0].interval[0]
                     text += '. Дараагийн хичээл: ' + '; '.join(dict.fromkeys(
                         lesson_text(lesson) for lesson in upcoming if lesson.interval[0] == first))
+                elif today and not current:
+                    text += '. Өнөөдрийн хичээл дууссан: ' + '; '.join(dict.fromkeys(lesson_text(lesson) for lesson in today))
                 return reply(text + '. Бодит байдлыг батлахгүй.', 'timetable', 'reception_room_now')
             listed = '; '.join(dict.fromkeys(lesson_text(lesson) for lesson in today))
             return reply(room + ' тоот — ' + when + ' ' + ('бүртгэсэн хичээл: ' + listed if today else 'хуваарьт хичээл бүртгэгдээгүй')
@@ -4159,9 +4226,10 @@ class ReceptionAnswerPath:
                 return missing('reception_timetable_incomplete' if not self.tables.timetable_complete else 'reception_lookup_missing')
             def groups_of(groups):
                 groups = sorted(set(groups))
-                return ', '.join(groups[:4]) + (', …' if len(groups) > 4 else '')
+                return ', '.join(groups[:8]) + (', …' if len(groups) > 8 else '')
             subjects = ['%s (%s)' % (subject, groups_of(groups)) for subject, groups in sorted(taught.items())]
-            shown = '; '.join(subjects[:5]) + (' гэх мэт ' + str(len(subjects)) + ' хичээл' if len(subjects) > 5 else '')
+            # 12/24: five were shown of seven; «ямар хичээл заадаг вэ» asks for all of them.
+            shown = '; '.join(subjects[:12]) + (' гэх мэт ' + str(len(subjects)) + ' хичээл' if len(subjects) > 12 else '')
             return reply(person.name + ' — бүртгэсэн хуваарьт заадаг хичээл: ' + shown
                          + '. Хуваарь өөрчлөгдсөн байж болно.', 'timetable', 'reception_teacher_subjects')
         if intent.startswith('teacher_'):
@@ -4367,6 +4435,14 @@ class ReceptionAnswerPath:
                 text += '. Дараагийн хичээл: ' + slot(following)
             elif lessons and not current:
                 text += '; өнөөдрийн хичээл ' + _clock(max(lesson.interval[1] for lesson in lessons)) + '-д дууссан'
+            if not current and not following:
+                # «дараагийн хичээл» after the last lesson of the day: the first one of the next day with lessons (12/24).
+                day = self._next_school_day(now.date(), now)
+                ahead = sorted((lesson for lesson in self.tables.timetable if day is not None and _key(lesson.group) == _key(group.group)
+                                and lesson.day == _DAYS[day.weekday()]), key=lambda lesson: lesson.interval[0])
+                if ahead:
+                    first = [lesson for lesson in ahead if lesson.interval[0] == ahead[0].interval[0]]
+                    text += '. Дараагийн хичээл: ' + _MN_DAYS[day.weekday()] + ' гараг (' + day.strftime('%m/%d') + ') ' + slot(first)
             return reply(text + '. Хуваарь өөрчлөгдсөн байж болно; бодит байршлыг батлахгүй.', 'timetable',
                          'reception_class_now')
         if intent == 'timetable_where':
