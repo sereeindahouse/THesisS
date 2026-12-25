@@ -84,7 +84,9 @@ function open(name) {
 async function questions(value) {
   value = value || await tried(() => call("overview")); if (!value) return;
   const page = $("page"); page.replaceChildren(el("h1", "Хариулж чадаагүй асуултууд"));
-  if (value.newer_import) {
+  if (value.damaged) {
+    page.append(el("p", "Сүүлд хадгалсан хувилбарыг уншиж чадсангүй. Одоо сургуулийн эх файлаар хариулж байна. «Өмнөх хувилбар» хэсгээс сүүлийн хувилбарыг буцаана уу.", "card"));
+  } else if (value.newer_import) {
     const card = el("div", undefined, "card");
     card.append(el("p", "Сургуулийн шинэ файл орсон тул өмнөх засвар хэрэгжихгүй байна. Шинэ файлд байхгүй бол «Мэдээлэл засах» хэсэгт дахин оруулна уу."));
     for (const note of value.old_edits) card.append(el("p", "• " + note));
@@ -99,7 +101,7 @@ async function questions(value) {
     page.append(el("p", "Олон давтагдсан нь эхэндээ. Хариултыг нь мэдэж байвал «Хариулт бичих», хүснэгтэд дутуу байвал «Хүснэгт засах» дарна уу.", "quiet"));
     if (!value.waiting.length) page.append(el("p", "Хүлээгдэж буй асуулт алга.", "card"));
     else page.append(sheet(["Асуулт", "Удаа", "Сүүлд", ""], value.waiting.map(one => line([one.question + (one.flagged ? " (зочин «буруу» гэж тэмдэглэсэн)" : ""), one.n, week(one.week), group(
-      button("Хариулт бичих", "ghost", () => { draft = { question: one.wordings.join("\n"), wordings: one.wordings }; open("answers"); }),
+      button("Хариулт бичих", "ghost", () => { draft = { question: one.wordings.slice(0, 12).join("\n"), wordings: one.wordings }; open("answers"); }),
       button("Хүснэгт засах", "ghost", () => open("tables")),
       twice("Хасах", () => tried(() => call("questions/remove", { wordings: one.wordings })).then(next => next && questions(next))))]))));
     page.append(el("p"), twice("Хадгалахыг унтрааж, бүгдийг устгах", () => tried(() => call("questions/keep", { on: false })).then(next => next && questions(next))));
@@ -157,9 +159,12 @@ async function answers(value) {
     box.append(form("", [field("question", "Асуулт (мөр бүрд нэг)", entry.question, { required: true, area: true }), field("answer", "Хариулт", entry.answer, { required: true, area: true }), field("source", "Эх сурвалж", entry.source, { required: true, hint: "Жишээ нь: Сургалтын алба, 2026.12.24" }), field("until", "Хүчинтэй сүүлийн өдөр (заавал биш)", entry.until, { type: "date" })], "Хадгалах", async sent => {
       const next = await tried(() => call("answer", { action: "save", version: value.version, ...(number !== null ? { number } : {}), ...sent }), "Хадгаллаа.");
       if (!next) return;
-      if (wordings) await call("questions/remove", { wordings }).catch(() => {});
+      // Only the wordings this answer was saved for leave the waiting list; one the staff took out of the box still waits.
+      const saved = new Set(sent.question.split("\n").map(line => line.trim().split(/\s+/).join(" ")));
+      const answered = (wordings || []).filter(one => saved.has(one.trim().split(/\s+/).join(" ")));
+      if (answered.length) await call("questions/remove", { wordings: answered }).catch(() => {});
       draft = null; answers(next);
-    }, number !== null ? [button("Болих", "ghost", () => { draft = null; edit({}, null); })] : []));
+    }, number !== null || wordings ? [button("Болих", "ghost", () => { draft = null; edit({}, null); })] : []));
     place.replaceChildren(box);
   }
   edit(draft || {}, null);

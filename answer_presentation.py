@@ -283,7 +283,7 @@ def clean_text(text, *, keep_website_hours=True):
 _FIELDS = (
     (re.compile(r'и-?мэйл|имайл|e-?mail|цахим\s+шуудан', re.I), re.compile(r'@')),
     # Mongolian numbers start 7, 8 or 9; «2026-2027» (a school year) must not count as a phone (code review).
-    (re.compile(r'утас|утасны\s+дугаар', re.I), re.compile(r'^Утас:|\+976|(?<!\d)[789]\d{3}[- ]?\d{4}(?!\d)')),
+    (re.compile(r'утас(?!гүй)', re.I), re.compile(r'^Утас:|\+976|(?<!\d)[789]\d{3}[- ]?\d{4}(?!\d)')),
     (re.compile(r'(?<!\w)хаяг(?!\w)|хаана\s+байрла', re.I), re.compile(r'^Хаяг:')),
     # 12/21 (rag-crumbs): «Сургуульд wifi байдаг уу?» was the whole environment list with the line in its third bullet.
     (re.compile(r'wi-?fi|вай-?фай|утасгүй\s+интернэт', re.I), re.compile(r'утасгүй\s+интернэт|wi-?fi', re.I)),

@@ -25,7 +25,8 @@ from answer_contract import private_spoken_text
 from answer_feedback import AnswerFeedback
 from clarification_context import ClarificationConflict, ClarificationContext
 from knowledge_view import KnowledgeView
-from latin_query import to_cyrillic, vocabulary_from
+from faq_intent import _topic_stems
+from latin_query import same_looking, to_cyrillic, vocabulary_from
 from privacy_filter import hide_mobiles
 from project_policy import ContentUsePolicy
 from question_log import QuestionLog
@@ -34,7 +35,7 @@ from question_planner import QuestionPlanner, compose as compose_parts, context_
 from question_router import credential_value_request, personal_record_request
 from rag_runtime import ChatRAG
 from referral import attach_referral
-from safety_support import crisis_question
+from safety_support import abuse_question, crisis_question
 from spell_assist import fix_names, for_root, has_staff_cue
 from sqlite_retrieval import ReadOnlyContentStore
 from teacher_media import TeacherMedia, TeacherMediaError
@@ -49,8 +50,27 @@ READERS_LOCK = threading.Lock()
 AFTER_CRISIS = re.compile(r'(?:(?:тэгээд|тэгвэл|за)\s+)?(?:(?:би|одоо)\s+){0,2}(?:(?:яах|юу\s+хийх)\s*'
                           r'(?:(?:ёстой|хэрэгтэй)(?:\s+юм)?\s*)?(?:вэ|бэ|уу)(?:\s+дээ)?|(?:утас\w*|дугаар)(?:\s+нь)?'
                           r'(?:\s+(?:хэд|юу)(?:\s+вэ)?)?|хэн\s+р[үу]{1,2}\s+залгах\s*вэ|хаашаа\s+залгах\s*вэ|'
-                          r'хэнд(?:\s+хандах)?\s*вэ|хаана(?:\s+очих)?\s*вэ|yaa?h\s*(?:ve|we|uu))\W*', re.I)
+                          r'хэнд(?:\s+(?:хандах|хэлэх))?\s*вэ|хаана(?:\s+очих)?\s*вэ|yaa?h\s*(?:ve|we|uu)|'
+                          # 12/25: «би ганцаараа байна», «хэнтэй ярих вэ» after the lines were «олдсонгүй»
+                          r'хэнтэй\s+(?:ярих|ярилцах|уулзах)\s*(?:вэ|бэ)|(?:би\s+)?ганцаараа\s+(?:байна|байгаа)(?:\s+(?:аа|шүү\s+дээ))?|'
+                          r'(?:надад\s+)?тусла(?:ач|аарай|на\s+уу)|(?:би\s+)?айж\s+байна)\W*', re.I)
 CRISIS_CONTEXT = 'амиа хорлох'
+ABUSE_CONTEXT = 'намайг дээрэлхдэг'
+# 12/25 review: «имэйл нь🙏» was one unknown word, so the talk's person was lost and the school's own e-mail shown.
+EMOJI = re.compile('[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D\u20E3]+')
+
+
+def without_emoji(text):
+    """The words of a message without its emoji; a message of nothing else stays as it is."""
+    words = ' '.join(re.sub(r'\s+(?=[?？!.,])', '', EMOJI.sub(' ', text)).split(' ')).strip()
+    return re.sub(r' {2,}', ' ', words) if re.search(r'\w', words) else text
+
+
+def shown_error(error, otherwise):
+    """An error's own Mongolian text, or ``otherwise``: a library's English words mean nothing to a visitor (12/25)."""
+    return str(error) if re.search('[А-Яа-яӨҮөү]', str(error)) else otherwise
+
+
 # The day a question named, for the tables' clock while that question is answered (one thread per request).
 ASKED_DAY = threading.local()
 
@@ -232,16 +252,20 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                 setattr(rag, name, reader)
         return reader
 
+    publishing = threading.Lock()
+
     def use_published():
         nonlocal knowledge, knowledge_payload
-        made = admin.store.over(imported)
-        view, payload = knowledge_of(made)
-        with ROUTE_SLOTS:                       # between two questions, never in the middle of one
-            if made is not None:
-                rag.reception = made
-            with READERS_LOCK:
-                rag.question_planner = rag._latin_vocabulary = rag._dialogue_focus = rag._gaps = None      # all hold names from the tables
-            knowledge, knowledge_payload = view, payload
+        # One at a time from reading to showing: of two saves made together the later one is what stays (12/25 review).
+        with publishing:
+            made = admin.store.over(imported)
+            view, payload = knowledge_of(made)
+            with ROUTE_SLOTS:                       # between two questions, never in the middle of one
+                if made is not None:
+                    rag.reception = made
+                with READERS_LOCK:
+                    rag.question_planner = rag._latin_vocabulary = rag._dialogue_focus = rag._gaps = None      # all hold names from the tables
+                knowledge, knowledge_payload = view, payload
     knowledge, knowledge_payload = None, None
     if not hasattr(imported, 'tables'):
         knowledge, knowledge_payload = knowledge_of(imported)
@@ -269,6 +293,7 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
         return dict(enabled=True, key_box=False, **{key: public[key] for key in PUBLIC_FLAGS})
 
     class Handler(BaseHTTPRequestHandler):
+        server_version, sys_version = 'nmct', ''        # which server and Python this is, is nobody's business (12/25)
         timeout = 30        # a client that stops mid-request is dropped (12/17 audit: held open past 35 s)
         protocol_version = 'HTTP/1.1'
 
@@ -601,7 +626,7 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                 raise ValueError('Content-Type нь application/json байх ёстой.')
             try:
                 body = json.loads(encoded.decode('utf-8'))
-            except (UnicodeDecodeError, json.JSONDecodeError) as error:
+            except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as error:
                 raise ValueError('JSON өгөгдөл буруу.') from error
             if not isinstance(body, dict):
                 raise ValueError('JSON object шаардлагатай.')
@@ -638,7 +663,8 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             input_lineage = ({'kind': 'typed', 'submitted_text': raw_query, 'manual_verification_claimed': False}
                              if 'transcription_id' not in body else
                              voice.transcription_lineage(body['transcription_id'], raw_query))
-            conversation = dict(raw_query=raw_query, resolved_query=raw_query, applied=False,
+            plain_query = same_looking(without_emoji(raw_query))
+            conversation = dict(raw_query=raw_query, resolved_query=plain_query, applied=False,
                                 reason='fresh_query', clarification_id=None)
             package_id = corpus_id = None
             if crisis_question(raw_query):
@@ -654,7 +680,7 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                     package_id = store.package_id()
                 corpus_id = rag.retriever.status().get('corpus_id')
                 try:
-                    conversation = clarification_context.resolve(token, raw_query, allow_draft=False,
+                    conversation = clarification_context.resolve(token, plain_query, allow_draft=False,
                                                                  package_id=package_id, corpus_id=corpus_id)
                 except ClarificationConflict:
                     # 12/24: an old choice never refuses a whole new question; a short reply to it is still refused.
@@ -670,7 +696,7 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             if crisis_question(raw_query) or crisis_followup:
                 # As typed: no Latin reading, no splitting and no waiting choice comes before the help lines.
                 conversation['resolved_query'], fresh = (context_query if crisis_followup else raw_query), False
-            latin = self.latin_reading(raw_query) if input_lineage['kind'] == 'typed' and fresh else None
+            latin = self.latin_reading(plain_query) if input_lineage['kind'] == 'typed' and fresh else None
             if latin:
                 conversation.update(resolved_query=latin, latin_script=dict(original=raw_query, read_as=latin))
             context_elapsed = time.perf_counter() - context_started
@@ -751,8 +777,10 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                 whole = topic_talk.whole_question(conversation['resolved_query'], before_topic, context_query)
                 if whole:
                     read = dict(question=whole, focus=dialogue.checked(focus) if dialogue else {}, alone=True, topic=True)
-            own = planner.plan(conversation['resolved_query']) if read and read['alone'] else None
-            if own is not None and (own['compound'] or (tables.answer(
+            own = planner.plan(conversation['resolved_query']) if (read and read['alone'] or read is None and readable
+                                                                   and topic_talk.about_term_exams(conversation['resolved_query'],
+                                                                                                   before_topic)) else None
+            if read and own is not None and (own['compound'] or (tables.answer(
                     own['parts'][0]['query'], now=rag.reception_clock() if rag.reception_clock else None) or {}).get('answer')):
                 read = None
             if read is None and own is None and readable and context_query and getattr(tables, 'enabled', False):
@@ -814,7 +842,9 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                         terms = {word.casefold() for text in ([room.purpose for room in tables_.rooms]
                                                               + [room.department for room in tables_.rooms]
                                                               + [person.department for person in tables_.staff]
-                                                              + [person.role for person in tables_.staff])
+                                                              + [person.role for person in tables_.staff]
+                                                              # «сургалтин алба хаана бдаг ве» (12/25): an office's name.
+                                                              + [service.name for room in tables_.rooms for service in room.services])
                                  for word in re.findall(r'[А-ЯӨҮЁа-яөүё]+', text or '')}
                         before_terms = fixed
                         fixed = fix_names(fixed, terms, general, keep={name.casefold() for name in names}) or fixed
@@ -842,13 +872,42 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                     combined = ' '.join((before + ' ' + asked).split()[-40:])
                     with ROUTE_SLOTS:
                         again = rag.route(database, combined, allow_draft=False)
-                    if again.get('answer') and again.get('reason_code') == 'official_website_stored_answer':
+                    # 12/25: «дотуур байр нь?» after the years of study repeated the years of study: the stored answer the
+                    # two messages find together must speak of what the new one names. A person or a room («тэр багш хаана
+                    # суудаг вэ») is no part of a stored answer about something else.
+                    # «харин химийнх» after the way to a job in Japan: the same facts hold for every programme.
+                    # «компьютер байхгүй юм уу» after the list of programmes likewise.
+                    named = _topic_stems(asked) - {'хари', 'тэгв', 'тэгэ', 'нөгө'}
+                    programme = any(stem.startswith(key) or key.startswith(stem) for stem in named for key, _ in topic_talk.PROGRAMMES)
+                    person = re.search(r'(?<!\w)(?:багш|хүн|өрөө|захирал|эрхлэгч)', asked.casefold())
+                    held = ' '.join([str(again.get('answer') or ''), str(again.get('understood_as') or '')]).casefold()
+                    if (again.get('answer') and again.get('reason_code') == 'official_website_stored_answer'
+                            and not topic_talk.other_subject(asked, before, again['answer'])
+                            and (programme and not person or any(stem in held for stem in named) if named else not person)):
                         again['query'] = asked
                         again['follow_up_context'] = combined
                         return rag._remember(again, False)
+                    # «Танай төгсөгчид … яадаг юм бэ» · «Ажилладаг юм уу» · «Сурдаг юм уу»: only a verb is said, so it is about the
+                    # talk's own subject; an extract found for the verb alone («Сайн инженер … хэрэгжүүлж сурдаг») is no answer.
+                    lead = re.match(r'\s*(?:(?:танай|манай|энэ)\s+)?(\w{4,})', before, re.I)
+                    if lead and re.fullmatch(r'\s*\w{2,}(?:даг|дэг|дог|дөг)\s+(?:юм\s+)?(?:уу|үү)\s*[?？.!]*\s*', asked, re.I):
+                        combined = lead.group().strip() + ' ' + asked.strip()
+                        with ROUTE_SLOTS:
+                            again = rag.route(database, combined, allow_draft=False)
+                        if again.get('answer') and lead.group(1).casefold()[:5] in again['answer'].casefold():
+                            again['query'] = asked
+                            again['follow_up_context'] = combined
+                            return rag._remember(again, False)
+                        return self.wordless(asked, 'Юуны тухай асууж байгаагаа нэмж бичнэ үү. Жишээ нь: '
+                                             '«Номын сан хэдэн цагт ажилладаг вэ?»')
                 return result
 
-            if (readable and read is None and not context_query and not focus and topic_talk.unclear(conversation['resolved_query'])):
+            if readable and topic_talk.somebody_else(conversation['resolved_query']):
+                # «үгүй, өөр хүн» repeated the same person's card (12/25 review).
+                read = None
+                result = self.wordless(conversation['resolved_query'], 'Хэний тухай асууж байгаагаа нэрээр нь бичнэ үү. Жишээ нь: '
+                                       '«Б.Болормаа багш». Албан тушаал, анги, хичээлээр нь ч асууж болно.')
+            elif (readable and read is None and topic_talk.unclear(conversation['resolved_query'], talk=bool(context_query or focus))):
                 result = self.wordless(conversation['resolved_query'], 'Юуны тухай асууж байгаагаа нэмж бичнэ үү. Жишээ нь: '
                                        '«Номын сан хэдэн цагт ажилладаг вэ?»')
             elif read and not plan['compound']:
@@ -912,9 +971,14 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                     result['focus']['topic'] = topic
             if result.get('follow_up_context'):
                 result['context_query'] = result['follow_up_context'][:300]
+            if result.get('reason_code') == 'no_words' and context_query:
+                # «👍», «???» between two questions: the talk goes on from where it was (12/25 review).
+                result['context_query'] = context_query
+                if dialogue:
+                    result['focus'] = dialogue.checked(focus)
             if result.get('reason_code') == 'safety_support':
                 # Not the visitor's words: a long message cut at 300 characters lost the crisis sentence.
-                result['context_query'] = CRISIS_CONTEXT
+                result['context_query'] = ABUSE_CONTEXT if abuse_question(conversation['resolved_query']) else CRISIS_CONTEXT
             if latin:
                 result['latin_script'] = dict(original=raw_query, read_as=latin)   # «Ингэж ойлголоо: …»
             context_started = time.perf_counter()
@@ -1044,19 +1108,30 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             except ClarificationConflict as error:
                 return self.error(409, str(error))
             except ValueError as error:
-                return self.error(400, str(error))
+                return self.error(400, shown_error(error, 'Хүсэлтийг уншиж чадсангүй. Асуултаа дахин бичнэ үү.'))
             except KeyError:
                 return self.error(404, 'Хадгалсан мэдээлэл олдсонгүй.')
             except (OSError, sqlite3.Error):
                 return self.error(503, 'Мэдээллийн сан бэлэн биш байна.')
             except RuntimeError as error:
-                return self.error(503, str(error))
+                return self.error(503, shown_error(error, 'Одоо хариулж чадсангүй. Түр хүлээгээд дахин оролдоно уу.'))
+            except Exception as error:
+                # The connection was dropped without a word. Where it happened goes to the console, never what was asked.
+                frame = error.__traceback__
+                while frame.tb_next is not None:
+                    frame = frame.tb_next
+                print('500', type(error).__name__, Path(frame.tb_frame.f_code.co_filename).name, frame.tb_lineno, file=sys.stderr)
+                return self.error(500, 'Дотоод алдаа гарлаа. Асуултаа өөрөөр бичиж дахин оролдоно уу.')
 
         def do_PUT(self):
             self.error(405, 'Энэ сервер PUT дэмжихгүй.')
 
         def do_DELETE(self):
             self.error(405, 'Энэ сервер DELETE дэмжихгүй.')
+
+        def do_OPTIONS(self):
+            self.error(405, 'Энэ сервер зөвхөн GET, POST дэмжинэ.')
+        do_PATCH = do_TRACE = do_OPTIONS
 
     return ChatHTTPServer(('127.0.0.1', port), Handler)
 

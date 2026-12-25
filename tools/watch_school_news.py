@@ -40,7 +40,7 @@ import re
 import sys
 import time
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from urllib.robotparser import RobotFileParser
 
@@ -223,8 +223,9 @@ class ListingParser(HTMLParser):
         other = _one_line(' '.join(card['other']))
         if not title or any(item['url'] == card['url'] for item in self.items):
             return
-        self.items.append(dict(url=card['url'], kind=card['kind'], title=title, excerpt=excerpt,
-                               date=parse_date(other) or parse_date(excerpt), section=card['section']))
+        # The list page's words reach the report and the board, as the article's do: no staff mobile in them (12/25 review).
+        self.items.append(dict(url=card['url'], kind=card['kind'], title=private(title), excerpt=private(excerpt),
+                               date=parse_date(other) or parse_date(excerpt), section=private(card['section'])))
 
 
 def parse_listing(html, base):
@@ -588,13 +589,20 @@ def run_site(root=ROOT, *, dry_run=False, max_pages=3, delay=1.0, today=None,
                 exit_code=EXIT_NEW if entries else EXIT_UNREADABLE if errors else EXIT_NOTHING_NEW)
 
 
+_POST_IDS = ('fbid', 'v', 'story_fbid', 'id')
+
+
 def _post_link(link):
-    """https://www.facebook.com/<path>; query kept only where it names the post."""
+    """https://www.facebook.com/<path>; of the query only what names the post («/photo/?fbid=…», «/watch/?v=…»).
+
+    12/25 review: the query was kept for .php paths only, so every photo and video post had one and the same link and
+    all but the first were dropped as duplicates."""
     parts = urlsplit((link or '').strip())
     if parts.scheme != 'https' or not _is_facebook(parts.hostname) or not parts.path.strip('/'):
         raise ValueError('Facebook-ийн https холбоос биш.')
     path = parts.path.rstrip('/')
-    query = parts.query if path.endswith(('permalink.php', 'story.php', 'photo.php')) else ''
+    query = (parts.query if path.endswith(('permalink.php', 'story.php', 'photo.php'))
+             else urlencode([(key, value) for key, value in parse_qsl(parts.query) if key in _POST_IDS]))
     return urlunsplit(('https', 'www.facebook.com', path, query, ''))
 
 
@@ -611,7 +619,8 @@ def _read_facebook_log(root):
 def import_facebook(root=ROOT, inbox=None, *, dry_run=False, today=None):
     """Posts read in Chrome (a JSON list of {date, link, text}) → facebook.jsonl, report, board.
 
-    The inbox file holds the raw text only until this import: it is deleted after a real import.
+    The inbox file holds the raw text only until this import: it is deleted after a real import. Posts that were not
+    taken (a wrong date, no text) stay in it to be corrected (12/25 review: they were deleted with the rest).
     """
     root, today = Path(root), _today(today)
     inbox = Path(inbox)
@@ -623,7 +632,7 @@ def import_facebook(root=ROOT, inbox=None, *, dry_run=False, today=None):
     rows = _read_facebook_log(root)
     links = {row['link'] for row in rows}
     digests = {row['text_sha256'] for row in rows}
-    entries, skipped = [], []
+    entries, skipped, left = [], [], []
     for number, post in enumerate(posts, 1):
         try:
             if not isinstance(post, dict):
@@ -637,6 +646,7 @@ def import_facebook(root=ROOT, inbox=None, *, dry_run=False, today=None):
                 raise ValueError('бичвэр хоосон эсвэл хэт урт')
         except ValueError as error:
             skipped.append(f'{number}: {error}')
+            left.append(dict(post, text=private(str(post.get('text', '')))) if isinstance(post, dict) else post)
             continue
         digest = sha256(text.encode())
         if link in links or digest in digests:
@@ -666,7 +676,10 @@ def import_facebook(root=ROOT, inbox=None, *, dry_run=False, today=None):
                                                  board_id=board.get(entry['link'], '')), ensure_ascii=False) + '\n')
         if section:
             append_report(root, section)
-        inbox.unlink()
+        if left:
+            inbox.write_text(json.dumps(left, ensure_ascii=False, indent=1), encoding='utf-8')
+        else:
+            inbox.unlink()
     else:
         section = report_section(today, 'Facebook (NMkosen)', entries, board)
     return dict(today=today, dry_run=dry_run, posts=len(posts), skipped=skipped,

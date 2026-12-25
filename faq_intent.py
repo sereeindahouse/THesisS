@@ -29,6 +29,9 @@ from answer_types import value_supported
 CONFIG_PATH = 'config/faq-intents.json'
 _YEAR = re.compile(r'(?<!\d)(?:19|20)\d{2}(?!\d)')
 _NUMBER = re.compile(r'(?<!\d)\d+(?!\d)')
+_SCHOOL_YEAR = re.compile(r'(?<!\d)((?:19|20)\d{2})\s*[-–—/]\s*((?:19|20)\d{2})(?!\d)')
+# The year a stored question is about, as its own name says: «…annual_tuition.2026» and «….2026_2027» begin in 2026.
+_OWN_YEAR = re.compile(r'\.((?:19|20)\d{2})(?:_(?:19|20)\d{2})?$')
 _WORD = re.compile(r'[^\W_]+')
 
 
@@ -65,6 +68,8 @@ _FORM_WORDS = frozenset(('вэ бэ уу юу үү юм хаана хаанаа�
 _ASKED_ASPECTS = ((('зорил',), ('зорил',)), (('алсын хараа',), ('алсын хараа',)), (('үнэт зүйл',), ('үнэт зүйл',)),
                   (('зарчим',), ('зарчим',)), (('үнэгүй', 'төлбөргүй'), ('үнэгүй', 'төлбөр')),
                   (('цалин',), ('цалин',)), (('заавал',), ('заавал',)),
+                  # 12/25: «Компьютерийн ангийн төлбөр бусдаасаа үнэтэй юу?» got what the programme teaches.
+                  (('төлбөр', 'үнэтэй', 'төгрөг'), ('төлбөр', 'үнэтэй', 'үнэгүй', 'төгрөг', 'хураамж', 'санхүүж', '₮', 'иен')),
                   # 12/21 (wrong-value plan R8): the fee answer for «Ах дүү хоёр хамт сурвал … хэдэн хувь хөнгөлөх вэ?»,
                   # «Хоёр дахь хүүхэдд …», «… урьдчилгаа хэд хувь вэ?»; the programme's credit total for «Нэг хичээл
                   # хэдэн кредиттэй вэ?»; the graduates' answer for «Японы эзэн хааны төрсөн өдөр …?».
@@ -115,6 +120,8 @@ class FaqIntents:
         for intent in self.intents:
             if any(_has(term, words, flat) for term in intent.get('exclude', ())):
                 continue
+            if intent.get('whole') and flat not in intent['whole']:
+                continue            # the bare wording only: «Хураамж хэд вэ?», not «Дипломын хураамж хэд вэ?» (12/25)
             hits = []
             for group in intent['require']:
                 hit = next((term for term in group if _has(term, words, flat)), None)
@@ -126,7 +133,13 @@ class FaqIntents:
         return found
 
     @staticmethod
-    def _numbers_fit(query, faq_text, allowed=()):
+    def _numbers_fit(query, faq_text, allowed=(), faq_id=''):
+        # 12/25: «2025-2026 оны хичээлийн жилийн төлбөр хэд байсан бэ?» got the fee of 2026–2027, whose text also names
+        # 2025–2026 (an olympiad): a school year is one value, and it must be the stored question's own.
+        own = _OWN_YEAR.search(faq_id)
+        asked = {first for first, second in _SCHOOL_YEAR.findall(query) if int(second) == int(first) + 1}
+        if own and asked and asked != {own.group(1)}:
+            return False
         for word, digit in _ORDINALS:
             query = re.sub(word, digit, query, flags=re.I)
             faq_text = re.sub(word, digit, faq_text, flags=re.I)
@@ -226,13 +239,14 @@ class FaqIntents:
             if not faq:
                 continue
             text = ' '.join([faq.get('question', ''), *faq.get('question_aliases', []), faq.get('answer', '')])
-            if not self._numbers_fit(query, text, intent.get('allow_numbers', ())):
+            # A stated grade or course («Голч 2.5 бол …») gets the stored requirement itself, which the visitor compares.
+            if not intent.get('any_number') and not self._numbers_fit(query, text, intent.get('allow_numbers', ()), intent['faq_id']):
                 continue
             # A value the question asks for (a count, a date, a time …) must be in the stored answer: «Номын сан Koha-г
             # хэдэн оноос ашиглаж байна вэ?» is not answered by the campus FAQ, which has no year (answer_types.py).
             if not value_supported(query, faq.get('answer', '')):
                 continue
-            if not self._aspects_fit(query, text):
+            if not intent.get('any_aspect') and not self._aspects_fit(query, text):
                 continue
             candidates.append((intent, hits, faq))
         if not candidates:

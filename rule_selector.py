@@ -646,6 +646,13 @@ def _says_asked_thing(query, text, contexts=None):
     if asked_months and not asked_months & _months_in(text):
         # 12/21: «12 сарын 25-28-нд юу болох вэ?» shown a September tree-planting item («9-р сарын 25-наас»).
         return False
+    if re.search(r'(?<!\w)юу(?:г)?\s+(?:\w+\s+)?асуу(?:даг|х|на|дгийг)', query.casefold()) and not re.search(r'(?<!\w)асуу|сэдэв|шалга(?:х|на|ж|даг)(?!\w)', text.casefold()):
+        # 12/25: «Дадлагын ярилцлагад юу асуудаг вэ?» shown «… дадлага хөтөлбөрийн ярилцлага зохион байгууллаа».
+        return False
+    day = re.search(r'(?<!\w)(багш|эх|эмэгтэйчүүд|хүүхд|оюутн|цэрг|сургуул|коллеж|гэр\s+бүл)(?:ийн|ын|ны|ы)\s+өдөр(?!\w)', query.casefold())
+    if day and not re.search(r'(?<!\w)' + day.group(1) + r'(?:ийн|ын|ны|ы|ийнхаа|ууд\w*|чуудын)?\s+(?:баярын\s+)?өд[өр]', text.casefold()):
+        # 12/25: «Багшийн өдөр хэзээ тэмдэглэдэг вэ?» shown a news item «Багшийн нэг өдөр».
+        return False
     root = _asked_verb_root(query)
     if root and not re.search(r'(?<!\w)' + _root_pattern(root) + '[аэоөиу]?' + _VERB_FORM, text.casefold()):
         # «Хоёр дахь мэргэжил эзэмшиж болох уу?» shown «Хоёр дахь жилдээ амжилттай хэрэгжиж байна».
@@ -678,7 +685,9 @@ def _says_asked_thing(query, text, contexts=None):
     # Only for a date question: a summary block («Элсэлт 2026 … Шалгалт: 2») keeps «элсэлтийн шалгалт» apart.
     from answer_types import expected_value
     for first, second in (genitive_pairs(query) if (expected_value(query) or (None,))[0] == 'date' else ()):
-        if _has_term(first, words) and _has_term(second, words) and not _near(text, first, second, distance=2):
+        # 12/25: «Багшийн өдөр» is a day of its own, not a news item «Багшийн нэг өдөр».
+        apart = 1 if re.match(r'өдөр|өдр|баяр', second) else 2
+        if _has_term(first, words) and _has_term(second, words) and not _near(text, first, second, distance=apart):
             return False
     if _RIGHT_NOW.search(query.casefold()) and _LESSON_NOW.search(query.casefold()):
         # A page of the site (a classroom list, a news item) never tells which class has a lesson this moment.
@@ -767,6 +776,21 @@ def _each_unit_on_topic(query, ids, texts_by_id, titles, source_of, typed, focus
     or the asked value next to the anchor (the join the 11/17 (5) rule allows)."""
     from answer_types import expected_value, value_supported
     terms = key_terms(query)
+    # 12/25: «Хичээл яаж сонгох вэ?» joined two parts of the site that share «хичээл» and none that says «сонгох»: across
+    # pages one paragraph must hold what is done too.
+    wider = _all_terms(query)
+    # The same for lines of one page of which none is a sentence (a list of film titles, a menu).
+    apart = (len({source_of.get(unit_id) for unit_id in ids}) >= 2
+             or len(ids) >= 2 and not any(re.search(r'[.!?](?:\s|$)', texts_by_id[unit_id]) for unit_id in ids)
+             # «Хичээл яаж сонгох вэ?»: how one thing is done stands in one paragraph.
+             or len(ids) >= 2 and len(wider) == 2 and re.search(r'(?<!\w)(?:яаж|хэрхэн)(?!\w)', query.casefold()))
+    if apart and len(wider) >= 2 and (len(wider) > len(terms) or len(wider) == 2):
+        # «2026-2027 оны хичээлийн жилд …» in a title names a year, not a lesson.
+        held = max(sum(_has_term(term, _words(re.sub(r'хичээлийн\s+жил\w*', ' ', texts_by_id[unit_id] + '\n'
+                                                     + titles.get(source_of.get(unit_id), ''), flags=re.I)), verb_stem=True)
+                       for term in wider) / len(wider) for unit_id in ids)
+        if held < (1 if len(wider) == 2 else SHORT_QUESTION_COVERAGE if len(wider) <= SHORT_QUESTION_TERMS else LONG_QUESTION_COVERAGE):
+            return False
     if len(terms) < 2:
         return True
     shares = []
@@ -788,6 +812,16 @@ def _each_unit_on_topic(query, ids, texts_by_id, titles, source_of, typed, focus
         return True
     required = SHORT_QUESTION_COVERAGE if len(terms) <= SHORT_QUESTION_TERMS else LONG_QUESTION_COVERAGE
     return max(shares) >= required
+
+
+def _news_day(source):
+    """«Мэдээ нийтэлсэн: 2026-09-11» for a source of a news page that prints its date, else ''."""
+    if '/news/' not in (source.get('url') or ''):
+        return ''
+    from answer_types import NEWS_DATE
+    from website_sections import _DATE_LINE, _MONTHS
+    found = _DATE_LINE.search(unicodedata.normalize('NFC', (source.get('page_header') or '') + '\n' + (source.get('text') or '')).casefold())
+    return '\n' + NEWS_DATE % (int(found.group(1)), _MONTHS.index(found.group(2)) + 1, int(found.group(3))) if found else ''
 
 
 def bounded_lexical_selection(query, units, sources=None, requirements=(), single_unit=False, typed=True):
@@ -817,6 +851,8 @@ def bounded_lexical_selection(query, units, sources=None, requirements=(), singl
     # address tells a department page or a news item from a school-wide page (school_scope).
     headings = {source.get('source_id'): source.get('title', '') + '\n' + source.get('page_header', '')
                 + '\n' + (source.get('url') or '') for source in sources or []}
+    # The day a news item prints, so that its «маргааш» and «9-р сарын 18» can be placed in time (12/25).
+    published = {source.get('source_id'): _news_day(source) for source in sources or []}
     # For key-term coverage only the page's own name: its title and the first header line.
     titles = {source.get('source_id'): source.get('title', '') + '\n'
               + (source.get('page_header') or '').split('\n', 1)[0] for source in sources or []}
@@ -882,7 +918,8 @@ def bounded_lexical_selection(query, units, sources=None, requirements=(), singl
             ids = [ranked[i]['unit_id'] for i in indices]
             candidate = common_render(query, ids, units, sources=sources)
             claims = [claim['text'] for claim in candidate['claims']] if candidate['accepted'] else []
-            contexts = [headings.get(claim.get('source_id'), '') for claim in candidate['claims']] if claims else []
+            contexts = [headings.get(claim.get('source_id'), '') + published.get(claim.get('source_id'), '')
+                        for claim in candidate['claims']] if claims else []
             named = '\n'.join(dict.fromkeys(titles.get(claim.get('source_id'), '')
                                             for claim in candidate['claims'])) if claims and typed else ''
             shown = '\n'.join(claims)

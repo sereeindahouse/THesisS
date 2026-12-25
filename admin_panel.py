@@ -190,6 +190,7 @@ class AdminStore:
         self.folder = Path(root) / FOLDER
         self.lock = threading.RLock()
         self.base = None               # the answer path built from the school's import, before any staff edit
+        self.damaged = False           # the active version cannot be read: the import answers until one is restored
         self.newer_import = False      # edits made on an older import are waiting to be checked (``old_edits``)
         self.old_edits = []
 
@@ -202,7 +203,7 @@ class AdminStore:
         return hashlib.sha256(json.dumps([rows_of(tables), calendar], ensure_ascii=False, sort_keys=True).encode('utf-8')).hexdigest()
 
     def _version(self, name):
-        if not re.fullmatch(r'\d{8}-\d{6}-[0-9a-f]{6}', name or ''):
+        if not isinstance(name, str) or not re.fullmatch(r'\d{8}-\d{6}-[0-9a-f]{6}', name):
             raise AdminError('Ийм хувилбар алга.', 404)
         path = self.folder / 'versions' / (name + '.json')
         if not path.is_file():
@@ -210,10 +211,15 @@ class AdminStore:
         return json.loads(path.read_text(encoding='utf-8'))
 
     def active_name(self):
+        """The version in use, or None for the school's own file. A damaged record is said, never taken for «none»: the
+        next save would then have started from the import and dropped every earlier edit and answer (12/25 review)."""
         try:
-            return json.loads((self.folder / 'active.json').read_text(encoding='utf-8')).get('version')
-        except (OSError, ValueError, AttributeError):
+            return json.loads((self.folder / 'active.json').read_text(encoding='utf-8'))['version']
+        except FileNotFoundError:
             return None
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            raise AdminError('Аль хувилбарыг хэрэглэж байгаа бүртгэл гэмтсэн байна. «Өмнөх хувилбар» хэсгээс сүүлийн хувилбараа '
+                             '«Буцаах» товчоор сонгоно уу.', 409) from error
 
     def current(self):
         """What is edited next: the active version, or the import itself when there is none (or a newer import came)."""
@@ -253,7 +259,7 @@ class AdminStore:
         """The answer path visitors get: the import, or the active version made from it. A damaged version never
         silently answers with half its rows: the import answers and the page shows the notice."""
         with self.lock:
-            self.base, self.newer_import, self.old_edits = base, False, []
+            self.base, self.newer_import, self.old_edits, self.damaged = base, False, [], False
             if base is None or base.tables is None:
                 return base
             try:
@@ -268,7 +274,7 @@ class AdminStore:
                 return ReceptionAnswerPath(self._tables(saved['tables'], saved['general']), enabled=base.enabled,
                                            complete=base.complete, caveats=base.caveats)
             except (AdminError, ReceptionDataError, OSError, ValueError, KeyError, TypeError):
-                self.newer_import = True
+                self.newer_import = self.damaged = True     # the page tells the two apart
                 return base
 
     def _history(self, email, action, name, note):
@@ -292,7 +298,10 @@ class AdminStore:
         return name
 
     def versions(self):
-        active, rows = self.active_name(), []
+        try:
+            active, rows = self.active_name(), []
+        except AdminError:
+            active, rows = False, []        # none is marked as in use; any of them can be put back
         for path in sorted((self.folder / 'versions').glob('*.json'), reverse=True):
             try:
                 one = json.loads(path.read_text(encoding='utf-8'))
@@ -300,7 +309,7 @@ class AdminStore:
                 continue
             rows.append(dict(version=one['version'], at=one['at'], by=one['by'], note=one['note'], active=one['version'] == active,
                              usable=self._fits(one)))
-        rows.append(dict(version='', at='', by='', note='Сургуулийн анхны файл (засваргүй)', active=not active, usable=True))
+        rows.append(dict(version='', at='', by='', note='Сургуулийн анхны файл (засваргүй)', active=active in (None, ''), usable=True))
         return rows
 
     def _fits(self, saved):

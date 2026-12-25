@@ -150,7 +150,9 @@ class DialogueFocusTests(unittest.TestCase):
 
     def test_an_answer_about_something_else_ends_the_subject(self):
         memory, focus = Talk().memory, {'main': 'person', 'person': 'А.Сарнай', 'ask': 'where'}
-        self.assertEqual(memory.after({'answer': 'Элсэлтийн бүртгэл 8-р сард.', 'route': 'A'}, focus, None, 'элсэлт хэзээ вэ'), {})
+        # Only «тэр багш» may still reach back to the person (12/25); no subject carries on by itself.
+        self.assertEqual(memory.after({'answer': 'Элсэлтийн бүртгэл 8-р сард.', 'route': 'A'}, focus, None, 'элсэлт хэзээ вэ'),
+                         {'recent': ['А.Сарнай']})
         # Nothing found: the talk is still about that person.
         self.assertEqual(memory.after({'answer': None, 'route': 'C'}, focus, None, 'ямар машинтай вэ'), focus)
 

@@ -12,7 +12,7 @@ the earlier screen (any digit for хэзээ/хэд questions, nothing otherwise
 only that a value of the asked type is present, not that it is the right value.
 """
 from bisect import bisect_right
-from datetime import date
+from datetime import date, timedelta
 from functools import lru_cache
 import re
 
@@ -362,6 +362,35 @@ def _only_past_dates(text):
 _SLASH_DATE = re.compile(r'(?<![\d./,])(0?[1-9]|1[0-2])/(0?[1-9]|[12]\d|3[01])(?![\d/,])')
 
 
+NEWS_DATE = 'Мэдээ нийтэлсэн: %04d-%02d-%02d'
+_NEWS_DATE = re.compile(r'Мэдээ нийтэлсэн: (\d{4})-(\d{2})-(\d{2})')
+_MONTH_DAY = re.compile(r'(?<![\d.,])(1[0-2]|0?[1-9])\s*(?:-?\s*р|дугаар|дүгээр)?\s+сарын\s+(3[01]|[12]\d|0?[1-9])(?!\d)', re.I)
+
+
+def _told_by_old_news(claim, context):
+    """12/25: «Сургалт хэзээ эхлэх вэ?» was answered from a news item of months ago («… 9-р сарын 18-нд …», «маргааш …»):
+    its day and month, or its «маргааш», belong to the day the item was published. True when every one is over."""
+    printed = _NEWS_DATE.search(context or '')
+    if not printed:
+        return False
+    try:
+        published = date(*map(int, printed.groups()))
+    except ValueError:
+        return False
+    found = []
+    for month, day in _MONTH_DAY.findall(claim):
+        try:
+            one = date(published.year, int(month), int(day))
+            found.append(one.replace(year=one.year + 1) if (published - one).days > 200 else one)
+        except ValueError:
+            continue
+    if re.search(r'(?<!\w)(?:өнөөдөр|маргааш|нөгөөдөр)', claim, re.I):
+        found.append(published + timedelta(days=2))
+    for year, month in re.findall(r'(?<!\d)((?:19|20)\d{2})\s*оны\s+(1[0-2]|0?[1-9])\s*(?:-?\s*р|дугаар|дүгээр)?\s+сар(?!ын\s+\d)', claim, re.I):
+        found.append(date(int(year), int(month), 28))
+    return bool(found) and all(one < _today() for one in found)
+
+
 def event_to_come_is_past(query, claim, context=''):
     """12/20: «Шалгалт хэзээ эхлэх вэ?» (an event to come, no year asked) and a claim whose dates are all past:
     full dates («2026.08.15»), or month/day pairs («08/15») read in the year its text or its page's title names
@@ -369,7 +398,7 @@ def event_to_come_is_past(query, claim, context=''):
     upcoming = _UPCOMING.search(normalise_units(query))
     if not upcoming or re.search(_YEAR, query):
         return False
-    if _only_past_dates(claim):
+    if _only_past_dates(claim) or _told_by_old_news(claim, context):
         return True
     if upcoming.group(1) is None:
         # A recurring event («хэзээ эхэлдэг») may be told by last round's month/day; only full past dates refuse it.

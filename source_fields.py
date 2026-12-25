@@ -10,6 +10,8 @@ from historical_fields import event_requirements, event_supported
 
 _FIRST = r'(?<!\w)(?:1-р|нэгдүгээр|i)\s+курс'
 _SECOND = r'(?<!\w)(?:2-р|хоёрдугаар|ii)\s+курс'
+# The school's own term examinations, which the admission and olympiad pages do not speak of (12/25).
+_TERM_EXAM = r'улирл|явцын|семестр|хичээлийн\s+шалгалт|сорил|дахин|давтан'
 
 # These words describe the requested attribute, rather than identifying one
 # department, scholarship or Japan pathway. Names come from the supplied
@@ -148,6 +150,24 @@ def department_evidence_sources(query, sources, *, all_attributes=False):
             or ' '.join(source.get('title', '').split(' — ', 1)[0].casefold().split()) == title]
 
 
+_NO_NAMES = frozenset('би та чи миний таны чиний бидний манайд танайд эмэгтэй эрэгтэй хүүхэд хүн залуу ахмад туршлагатай '
+                      'сайн муу шилдэг мундаг олон цөөн хэдий ямарваа өөр бусад нэг хоёр гурав'.split())
+
+
+def _plain_word(candidate, catalog):
+    """«Гадаад», «Шинээр», «Би» in front of «багш»: a word of the language, not a name. A page writes it with a small
+    letter, and no page has it as the name after an initial («С.Одон»)."""
+    word = candidate.casefold().strip()
+    if word in _NO_NAMES:
+        return True
+    small = re.compile(r'(?<![\w-])' + re.escape(word) + r'(?![\w-])')
+    texts = [source.get('text') or '' for source in catalog]
+    if not any(small.search(text) for text in texts):
+        return False
+    named = re.compile(r'(?<!\w)[А-ЯӨҮЁ]\.\s*' + re.escape(word[:1].upper() + word[1:]) + r'(?!\w)')
+    return not any(named.search(text) for text in texts)
+
+
 def staff_query_scope(query, sources, *, catalog=None):
     """Bound staff requests to literal departments, named people and fields.
 
@@ -212,6 +232,10 @@ def staff_query_scope(query, sources, *, catalog=None):
                 {'зэрэгтэй','анхны','эхний','ажиллах','ажилладаг','байсан','болсон'}):
             continue
         if candidate.casefold().endswith(('ийн', 'ын', 'гийн')) or _scope_words(candidate) & set(owners):
+            continue
+        # 12/25: «Гадаад багш байдаг уу?», «Би багш болмоор байна», «Шинээр багш авах уу?» looked for a teacher of that name.
+        # A word the school's own pages write with a small letter is a word, unless a person there has it as a name.
+        if not explicit_initial and _plain_word(candidate, catalog):
             continue
         # «Хүүхдийнхээ багш» (my child's teacher) is a possessive, not a person's name.
         if candidate.casefold().endswith(('нхээ', 'нхаа', 'нхоо', 'нхөө')):
@@ -606,8 +630,10 @@ def ambiguity(query, sources):
     text = '\n'.join(s['text'].casefold() for s in sources)
     # «Төлбөрөө хэрхэн төлөх вэ?»: the site describes one payment (the admission registration
     # fee, by QPay); ask which fee instead of answering with that step (user's 11/12 note, 11/17 (5)).
-    if (re.search(r'(?:хэрхэн|яаж|ямар\s+аргаар)\s+(?:\w+\s+)?төл|төлбөр\w*\s+(?:хэрхэн|яаж)', q)
-            and not re.search(r'бүртгэл|хураамж|сургалтын\s+төлбөр|жилийн\s+төлбөр|хэсэгчлэн', q)):
+    if (re.search(r'(?:хэрхэн|яаж|ямар\s+аргаар)\s+(?:\w+\s+)?төл|(?<!хө)төлбөр\w*\s+(?:хэрхэн|яаж)', q)
+            and not re.search(r'бүртгэл|хураамж|сургалтын\s+төлбөр|жилийн\s+төлбөр|хэсэгчлэн|'
+                              # 12/25: a payment the question names itself is not one of the two.
+                              r'олимпиад|дотуур|байрны|кредит|хоол|номын|торгууль|курс|дамжаа', q)):
         return ('Аль төлбөрийг асууж байна вэ? Элсэлтийн бүртгэлийн хураамж уу, эсвэл сургалтын төлбөр үү?',
                 ['Бүртгэлийн хураамжаа хэрхэн төлөх вэ?', 'Сургалтын төлбөрөө хэрхэн төлөх вэ?'])
     if _competition_rank_query(query) and not _detail_names(query):
@@ -667,6 +693,8 @@ def ambiguity(query, sources):
     graduate = bool(re.search(r'түвшинтэй\s+төгс|төгсөхдөө|төгсөх\s+үе', q))
     if (japan and (re.search(r'хоног|хугацаа|үргэлжил|хэр удаан', q)
                    or ('хэл' in q and re.search(r'шаардлаг|түвшин', q)))
+            # 12/25: «Япон хэлний курс хэдэн долоо хоног үргэлжлэх вэ?» asks about lessons, not a way to Japan.
+            and not re.search(r'япон\s+хэлний\s+(?:\w+\s+)?(?:курс|хичээл|дамжаа|сургалт|анги)', q)
             and not pathway and not multiple and not graduate and not _literal_scope(query, sources)):
         return ('Япон руу явах аль замыг асууж байна вэ: танилцах хөтөлбөр, дадлага, '
                 'дэвшин суралцах эсвэл ажиллах уу? Хугацаа, хэлний шаардлага нь замаасаа хамаарна.', [])
@@ -685,7 +713,8 @@ def ambiguity(query, sources):
     if ('гадаад' in q and re.search(r'баримт|тодорхойлолт', q) and 'ярилцлаг' in q):
         return ('Баримт бичиг болон ярилцлагын тухай хоёр асуултыг тус тусад нь тодруулж асууна уу.',
                 ['Гадаадад ЕБС төгссөн элсэгч ямар баримт өгөх вэ?', 'Ярилцлагын нийт оноо хэд вэ?'])
-    exam_kind = re.search(r'бичгийн|ярилцлаг|олимпиад', q)
+    # 12/25: «Улирлын шалгалт хэдэн минут үргэлжлэх вэ?» was asked back between the admission exams.
+    exam_kind = re.search(r'бичгийн|ярилцлаг|олимпиад|' + _TERM_EXAM, q)
     if ('шалгалт' in q and not exam_kind and
             re.search(r'минут|хугацаа|хэр удаан', q) and
             'бичгийн' in text and 'ярилцлаг' in text):
@@ -693,7 +722,7 @@ def ambiguity(query, sources):
                 ['Элсэлтийн бичгийн шалгалт хэдэн минут вэ?', 'Ярилцлагын шалгалт хэдэн минут вэ?',
                  'Олимпиадын шалгалт хэдэн минут вэ?'])
     if ('шалгалт' in q and re.search(r'дүн|хариу', q) and
-            not re.search(r'элс|ярилцлаг|олимпиад|бичгийн|түвшин\s+тогтоо\w*', q)):
+            not re.search(r'элс|ярилцлаг|олимпиад|бичгийн|түвшин\s+тогтоо\w*|' + _TERM_EXAM, q)):
         return ('Элсэлтийн шалгалтын дүн үү, эсвэл олимпиадын дүн үү? Аль оныг сонирхож байна вэ?',
                 ['2026 оны элсэлтийн нэгдсэн дүнг хаана зарлах вэ?',
                  '2026 оны олимпиадын дүнг хаана зарлах вэ?'])
@@ -852,7 +881,7 @@ def requested_detail(query):
         return 'competition_final_rank'
     if 'патент' in q and re.search(r'дугаар|бүртгэлийн\s+(?:код|id)|идентификатор', q):
         return 'patent_registration_identifier'
-    if ('сургалт' in q and re.search(r'төлбөр|хураамж|үнэ', q)
+    if ('сургалт' in q and re.search(r'(?<!хө)төлбөр|хураамж|үнэ(?!л)', q)
             and (re.search(r'нэг\s+(?:оролцогч|хүн)|(?:оролцогч|хүн)\w*\s+(?:тутам|бүр)', q)
                  or re.search(r'богино\s+хугацаа|зуны\s+сургалт|сургалт\w*\s+нэг\s+удаа', q))):
         return 'short_training_participant_fee'
@@ -989,7 +1018,7 @@ def _completed_detail_supported(field, text, query):
                         and not re.fullmatch(r'(?:19|20)\d{2}[-/]\d{1,2}[-/]\d{1,2}', identifier)):
                     return True
         elif field == 'short_training_participant_fee':
-            if (re.search(r'сургалт', clause) and re.search(r'төлбөр|хураамж|үнэ', clause)
+            if (re.search(r'сургалт', clause) and re.search(r'(?<!хө)төлбөр|хураамж|үнэ(?!л)', clause)
                     and re.search(r'нэг\s+(?:оролцогч|хүн)|(?:оролцогч|хүн)\w*\s+(?:тутам|бүр)', clause)
                     and re.search(r'\d+(?:[.,]\d+)*\s*(?:төгрөг|₮)', clause)
                     and not re.search(r'жилд|жилийн\s+төлбөр|хичээлийн\s+жил|олимпиад|элсэлтийн', clause)):
@@ -1454,7 +1483,7 @@ def _direct_lookup_request(query):
             ('maximum_score', r'оноо'),
             ('companion', r'эцэг|асран|хэнтэй|хамт\s+ор'),
             ('assessment', r'шалга|сонирхол|чадвар|үнэл'),
-            ('fee', r'төлбөр|хураамж|төгрөг|үнэ'),
+            ('fee', r'(?<!хө)төлбөр|хураамж|төгрөг|үнэ(?!л)'),
             ('mode_online', r'онлайн|цахим'),
             ('mode_classroom', r'танхим'),
         ):
@@ -1499,7 +1528,7 @@ def _interview_field_present(text, field, modes=()):
         elif field == 'assessment':
             found = re.search(r'шалга|үнэл', clause, re.I) and re.search(r'чадвар|сонирхол|эрмэлзэл|хамтын\s+ажиллагаа', clause, re.I)
         elif field == 'fee':
-            found = (re.search(r'төлбөр|хураамж|үнэ', clause, re.I)
+            found = (re.search(r'(?<!хө)төлбөр|хураамж|үнэ(?!л)', clause, re.I)
                      and re.search(r'\d+(?:[.,]\d+)*\s*(?:төгрөг|₮)', clause, re.I)
                      and not re.search(r'бүртгэлийн\s+(?:төлбөр|хураамж)|сургалтын\s+төлбөр', clause, re.I))
         else:
@@ -1647,7 +1676,7 @@ def _payment_to_enrolment_question(q):
             or re.search(r'олимпиад|буцаа|цуцла|дотуур\s+байр|тэтгэл|цалин', q)):
         return False
     premise = (re.search(r'бүртгэл\w*\s+баталгааж\w*', q)
-               or (re.search(r'хураамж\w*|төлбөр\w*|мөнг[өэ]\w*', q)
+               or (re.search(r'хураамж\w*|(?<!хө)төлбөр\w*|мөнг[өэ]\w*', q)
                    and re.search(r'төл\w*|шилжүүл\w*', q)))
     outcome = re.search(
         r'оюутан\s+бол\w*|оюутны\s+эрх\w*\s+баталгааж\w*|'
@@ -2922,7 +2951,9 @@ def field_extract(query, sources):
                     and text.startswith('1-р курст Бүртгүүлэгч')):
                 return source, text
             if (re.search(r'инженер|үндсэн хөтөлбөр', q) and re.search(r'хэдэн жил|үргэлжил|хугацаа', q)
-                    and not re.search(r'долоо хоног|sql|ярилцлаг|бичгийн|шилжи', q)
+                    # 12/25: «Инженерийн бакалаврын диплом хамгаалалт хэр хугацаанд үргэлжлэх вэ?» got the years of study.
+                    and re.search(r'хэдэн жил|сур|хөтөлбөр', q)
+                    and not re.search(r'долоо хоног|sql|ярилцлаг|бичгийн|шилжи|хамгаал|диплом|дадлаг|амралт|завсарлаг|минут', q)
                     and not re.search(_SECOND, q)
                     and text.startswith('ШМТК нь инженерийн')):
                 return source, text
@@ -2960,7 +2991,9 @@ def field_extract(query, sources):
             elif (re.search(r'хөтөлбөр|мэргэж', q) and re.search(r'индекс|код', q)
                     and re.search(_FIRST, q)):
                 match = re.search(r'1-р курс ·[^\n]+\n.+?(?=\n2-р курс шилжин)', text, re.S)
-            elif (('шилжи' in q or re.search(_SECOND, q)) and re.search(r'хөтөлбөр|мэргэж|индекс|код|хэдэн жил', q)):
+            elif (('шилжи' in q or re.search(_SECOND, q)) and re.search(r'хөтөлбөр|мэргэж|индекс|код|хэдэн жил', q)
+                    # 12/25: «2-р курст код бичиж сурах хичээл байдаг уу?» got the transfer's programme codes.
+                    and not re.search(r'код\s+бич|хичээл', q)):
                 match = re.search(r'2-р курс шилжин ·[^\n]+\n.+?(?=\nБичгийн шалгалт)', text, re.S)
             elif tuition_amount_query(query):
                 match = re.search(r'Сургалтын төлбөр:[^\n]+', text)

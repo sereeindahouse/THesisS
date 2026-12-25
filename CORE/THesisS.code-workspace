@@ -21,14 +21,14 @@
       "**/CORE/website/snapshots": true
     },
     "workbench.colorCustomizations": {
-      "titleBar.activeBackground": "#44316A",
+      "titleBar.activeBackground": "#164E43",
       "titleBar.activeForeground": "#FFFFFF",
-      "titleBar.inactiveBackground": "#342C46",
+      "titleBar.inactiveBackground": "#203B36",
       "titleBar.inactiveForeground": "#E0DFE8",
-      "statusBar.background": "#44316A",
+      "statusBar.background": "#164E43",
       "statusBar.foreground": "#FFFFFF",
-      "activityBar.activeBorder": "#C6A8EF"
+      "activityBar.activeBorder": "#88D4BB"
     },
-    "window.title": "[THesisS · III] III · 12/15-ны сүүлийн семинарын дек хэрэглэгчийн шүүмжээр 13 слайд болсон (сургалтын а… ${separator} ${dirty}${activeEditorShort}"
+    "window.title": "[THesisS · I] I · Ижил төстэй системүүдийн алдааг судалж, өөрийн кодыг эхнээс нь хянаж зассан (улирал… ${separator} ${dirty}${activeEditorShort}"
   }
 }

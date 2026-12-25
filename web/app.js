@@ -482,7 +482,7 @@ async function ask(turn) {
   } catch (error) {
     if (generation !== askGeneration) return;
     if (turn.clarification) { dropClarifications([turn.clarification.id]); turn.clarification = null; }
-    const retry = el("button", "Дахин оролдох", "ghost"); retry.type = "button"; retry.addEventListener("click", () => ask(turn));
+    const retry = el("button", "Дахин оролдох", "ghost"); retry.type = "button"; retry.addEventListener("click", () => { turn.transcriptionId = null; ask(turn); });     // a recording the server has let go refused every retry (12/25)
     turn.body.replaceChildren(el("p", "Хариулт авч чадсангүй: " + error.message, "failed"), retry); scrollDown();
   } finally { if (generation === askGeneration) { asking = false; refresh(); } }
 }
@@ -500,7 +500,12 @@ $("form").addEventListener("submit", event => {
   const turn = addTurn(query); transcription = null; $("query").value = ""; sizeBox(); clearCapture(); ask(turn);
 });
 $("query").addEventListener("keydown", event => { if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); if (!$("send").disabled) $("form").requestSubmit(); } });
-$("query").addEventListener("input", () => { if (!$("query").value.trim()) transcription = null; sizeBox(); refresh(); });
+// Typed over the recognised words: once none of them is left it is a typed question, not a corrected recording (12/25).
+const wordsOf = text => (text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || []);
+$("query").addEventListener("input", () => {
+  if (transcription) { const left = new Set(wordsOf($("query").value)); if (!wordsOf(transcription.text).some(word => left.has(word))) transcription = null; }
+  sizeBox(); refresh();
+});
 $("clearFollowup").addEventListener("click", () => { clearClarification(); $("query").focus(); });
 document.querySelectorAll("[data-example]").forEach(button => button.addEventListener("click", () => submit(button.dataset.example)));
 
@@ -564,7 +569,7 @@ async function recognise() {
     ownedAudio.add(value.id);
     if (sttRequest !== request) { dropAudio([value.id]); return; }
     const usable = value.speech_text_available !== false && typeof value.text === "string" && value.text.trim();
-    transcription = usable ? { id: value.id } : null; $("query").value = value.text || ""; sizeBox();
+    transcription = usable ? { id: value.id, text: value.text || "" } : null; $("query").value = value.text || ""; sizeBox();
     $("status").textContent = (!usable || value.recognition_review?.needs_extra_review) ? (value.message || "Яриа тод сонсогдсонгүй. Дахин хэлнэ үү.") : "Таньсан текстээ шалгаад ↑ дарж илгээнэ үү.";
     if (usable) $("query").focus();
   } catch (error) { if (error.code === "daily_limit_reached") dayLimit.stt = true; if (sttRequest === request) $("status").textContent = error.message; }
@@ -664,5 +669,6 @@ window.addEventListener("pagehide", () => {
   refresh(); $("query").focus();
   // A link may carry a first question: http://127.0.0.1:8780/?q=Номын сан хаана байдаг вэ?
   const first = new URLSearchParams(location.search).get("q");
-  if (first && first.trim()) submit(first.trim().slice(0, 1000));
+  // 12/25: it waits in the box for the visitor to send; a link from elsewhere does not ask in their name.
+  if (first && first.trim() && !$("query").value) { $("query").value = first.trim().slice(0, 1000); sizeBox(); refresh(); $("query").focus(); }
 })();

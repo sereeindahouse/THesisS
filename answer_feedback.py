@@ -152,7 +152,7 @@ class AnswerFeedback:
         ValueError for a malformed token or an unknown choice; (False, None) for a token that is unknown, used or old."""
         if not isinstance(token, str) or not TOKEN.fullmatch(token):
             raise ValueError('Үнэлгээний түлхүүр буруу.')
-        if choice not in CHOICES:
+        if not isinstance(choice, str) or choice not in CHOICES:
             raise ValueError('Үнэлгээ нь helpful, wrong, incomplete, other-ийн нэг.')
         with self._lock:
             entry = self._tokens.pop(token, None)

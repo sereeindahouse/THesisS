@@ -1239,7 +1239,7 @@ class ReceptionWordingTests(unittest.TestCase):
         told = path.answer('Мягмар гарагт хичээл хэдэн цагт эхлэх вэ?', now=datetime(2026, 12, 23, 10, 0))
         self.assertEqual(told['reason_code'], 'reception_day_start')
         self.assertTrue(told['answer'].startswith('Мягмар гарагт хуваарьт 1 анги хичээлтэй; хамгийн эрт хичээл 11:10-д эхэлнэ.'))
-        self.assertTrue(told['answer'].endswith('Энэ улирлын хуваарь; улирал 2026-12-25-нд дуусна.'))
+        self.assertIn('Энэ улирлын хуваарь; улирал 2026-12-25-нд дуусна. Ирэх мягмар гараг (12/29) түүнээс хойш', told['answer'])
         # A day («маргааш») past the end, and a weekday once the term is over, are still told to be outside it.
         for query, now in (('Маргааш хичээл хэдэн цагт эхлэх вэ?', datetime(2026, 12, 28, 10, 0)),
                            ('Мягмар гарагт хичээл хэдэн цагт эхлэх вэ?', datetime(2027, 1, 13, 10, 0))):

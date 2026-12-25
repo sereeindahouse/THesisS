@@ -73,7 +73,7 @@ class PersonAnswerTests(unittest.TestCase):
     def test_a_subject_question_is_not_read_as_a_person(self):
         result = path().answer('Математикийн багш хэн бэ?', now=NOW)
         self.assertEqual(result['reason_code'], 'reception_subject_teachers')
-        self.assertIn('Математикийн багш: З.Саран — ажлын өрөө 604 тоот (6-р давхар)', result['answer'])
+        self.assertIn('Математикийн багш: З.Саран (ажлын өрөө: 604 тоот, 6-р давхар)', result['answer'])
 
     def test_the_switch_off_keeps_the_short_answer(self):
         self.assertEqual(path(complete=False).answer('З.Наран багш гэж хэн бэ?', now=NOW)['answer'],

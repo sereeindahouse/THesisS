@@ -98,7 +98,8 @@ class AdminSite:
                     waiting=grouped(log.review_rows()) if queue else [],
                     kinds=[[KINDS.get(kind, kind), n] for kind, n in (log.counts('outcome') if recording else [])],
                     by_day=[[day, n] for day, n in (log.counts('day') if recording else [])][-14:],
-                    votes=votes, newer_import=self.store.newer_import, old_edits=self.store.old_edits)
+                    votes=votes, newer_import=self.store.newer_import, old_edits=self.store.old_edits,
+                    damaged=self.store.damaged)
 
     def _keep_questions(self, on):
         """The waiting list of unanswered questions on or off, in the settings file too, so a restart keeps it. Off
@@ -110,7 +111,8 @@ class AdminSite:
         settings['review_queue'] = on
         path.write_text(json.dumps(settings, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
         if not on:
-            self.log.forget_review([row['question'] for row in self.log.review_rows()])
+            self.log.review_queue = False       # first: a question asked meanwhile is not kept after all were deleted
+            self.log.forget_all_review()
         self.log.review_queue = on
 
     def post(self, path, headers, body):

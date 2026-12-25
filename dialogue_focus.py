@@ -38,7 +38,7 @@ NTH = re.compile(r'(?<!\w)(?:(?P<n>[1-6])\s*(?:-?\s*(?:р|дугаар|дүгэ�
                  r'\s+(?:хичээл|цаг)(?:т|ийн|т\s+нь)?(?!\w)')
 CLOCK = re.compile(r'(?<![\w-])(?P<h>[01]?\d|2[0-3])(?::(?P<m>[0-5]\d))?\s*цаг(?:т|ийн\s+үед)?(?!\w)')
 WHICH = re.compile(r'(?<!\w)(?:(?P<first>эхний(?:х|й\s+хүн)?(?:ийн|ийнх)?|нэг\s*дэх|1\s*дэх)|(?P<second>хоёр\s*дахь|2\s*дахь|хоёр\s*дугаар)|'
-                   r'(?P<third>гурав\s*дахь|3\s*дахь)|(?P<last>(?:хамгийн\s+)?(?:сүүлийнх|сүүлчийнх|сүүлийн\s+хичээл|сүүлчийн\s+хичээл)))(?:\s*(?:нь|хүн|багш)(?:ийн)?)?(?!\w)')
+                   r'(?P<third>гурав\s*дахь|3\s*дахь)|(?P<last>(?:хамгийн\s+)?(?:сүүлийнх|сүүлчийнх|сүүлийн\s+хичээл|сүүлчийн\s+хичээл)))(?:\s*(?:нь|хүн|багш)(?:ийн|ийг|ий)?)?(?!\w)')
 BOTH = re.compile(r'(?<!\w)(?:(?:тэр|энэ)\s+(?:хоёр(?:ын|ынх)?|хүмүүс\w*|багш\s+нар\w*)|тэд|хоёулан\w*|хоёулаа|тэдний|тэдгээр\w*)(?!\w)')
 # What is asked, the longest wording first. A relation («эрхлэгч нь») names another person and may stand with one more ask.
 RELATIONS = (('assistant', r'(?:захирлын\s+)?туслах(?:\s+(?:багш|ажилтан))?(?:ийн|ынх|ын)?|нарийн\s+бичиг\w*(?:\s+дарга\w*)?'),
@@ -48,7 +48,7 @@ ASKS = (
     ('email', r'(?:цахим\s+)?(?:и-?мэйл|имейл|мэйл|майл|емайл|эмайл|емэйл|жимэйл|g-?mail|e-?mail)\w*(?:\s+хаяг\w*)?|цахим\s+(?:шуудан|хаяг)\w*'),
     ('phone', r'утас\w*(?:\s+дугаар\w*)?|утсы\w*(?:\s+дугаар\w*)?|утсаар'),
     ('homeroom', r'(?:ямар|аль)\s+анги(?:йг)?\s+даа\w+|(?:ямар|аль)\s+ангийн\s+багш|даасан\s+анги\w*|ангийн\s+багш\s+(?:юм\s+)?(?:уу|мөн)'),
-    ('subjects', r'(?:өөр\s+)?(?:ямар|аль|хэдэн)\s+анги(?:уд)?(?:д|ийг)?\s+(?:хичээл\s+)?(?:заа|ор)\w+|(?:ямар|юун)\s+хичээл\w*\s+заа\w+|'
+    ('subjects', r'заа(?:даг|ж\s+байгаа|на)\s+(?:уу|юу)(?!\w)|(?:өөр\s+)?(?:ямар|аль|хэдэн)\s+анги(?:уд)?(?:д|ийг)?\s+(?:хичээл\s+)?(?:заа|ор)\w+|(?:ямар|юун)\s+хичээл\w*\s+заа\w+|'
                  r'юу\s+заа\w+|заадаг\s+хичээл\w*'),
     ('next', r'(?:дараагийн\s+(?:хичээл|цаг)\w*|дараагийнх|дараа\s+нь|түүний\s+дараа)(?:\s+нь)?(?:\s+(?:хэдэд|хэзээ|хаана|юу|хэдэн\s+цагт))?'),
     ('taught_by', r'(?:тэр\s+|энэ\s+)?(?:хичээлийг\s+)?хэн\s+(?:заа|ор)\w+'),
@@ -59,7 +59,7 @@ ASKS = (
     ('meet', r'(?:яаж|хэрхэн|хэзээ|хэдэн\s+цагт)?\s*(?:уулз(?:аж|ах|маар|ъя|вал)?(?:\s+(?:болох|гэвэл|байна))?|холбогд\w+|холбоо\s+бар\w+)|'
              r'цаг\s+ав\w+|оч(?:вол|иж|их)(?:\s+(?:болох|байх|уулзах))?'),
     ('hours', r'(?:ажлын|ажиллах|ажилладаг)\s+цаг\w*(?:\s+хуваарь\w*)?|цагийн\s+хуваарь|хэдэн\s+цагаас\s+хэдэн\s+цаг\w*(?:\s+хүртэл)?(?:\s+ажил\w+)?|'
-              r'хэд(?:эн\s+цаг)?\s+хүртэл(?:\s+(?:ажил|байд|байх|нээлттэй)\w*)?|хэдэн\s+цаг(?:т|аас)\s+(?:ажил|нээ|хаа|онгой|байд)\w+|хэдэн\s+цагт|цаг(?:\s+нь)?$'),
+              r'хэд(?:эн\s+цаг)?\s+хүртэл(?:\s+(?:ажил|байд|байх|нээлттэй)\w*)?|хэдэн\s+цаг(?:т|аас)\s+(?:ажил|нээ|хаа|онгой|байд)\w+|хэдэн\s+цагт|хэдэд(?!\w)|цаг(?:\s+нь)?$'),
     ('floor', r'(?:хэдэн|хэддүгээр|аль)\s+давхар\w*(?:\s+(?:байд|байрл)\w+)?'),
     ('lab', r'лаборатор\w*|лаб(?:ын|д)?(?!\w)|туршилтын\s+өрөө\w*'),
     ('schedule', r'(?:долоо\s+хоногийн\s+)?хуваарь\w*|ямар\s+анги\s+(?:байна|байгаа|байдаг|хичээллэ\w+)|(?:ямар\s+)?хичээлтэй|(?:ямар|юу)\s+(?:хичээл\s+)?(?:орох|орно|ордог|орж)|хичээл(?:\s+(?:хэзээ|орох|байх|ордог))?'),
@@ -76,13 +76,20 @@ ASKS = (
 )
 WEBSITE_ASKS = frozenset(('years', 'credits', 'jobs', 'fee', 'about'))
 DAY_ASKS = frozenset(('free', 'meet', 'schedule', 'start', 'end', 'next', 'hours', 'where', 'now', 'subjects'))
-PARTICLES = frozenset('''нь хэрэгтэй адил ижил ялгаатай хэлбэл гэвэл очих очиж ямар бий бол вэ бэ ве уу үү юу юм л ч бас харин тэгвэл тэгээд тэгэхээр за нөгөө нөгөөх тэр тэрний түүний түүнтэй
+PARTICLES = frozenset('''нь хэрэгтэй адил ижил ялгаатай хэлбэл гэвэл очих очиж ямар бий бол вэ бэ ве уу үү юу юм л ч бас харин тэгвэл тэгээд тэгэхээр за нөгөө нөгөөх багшийг хүнийг ангийг багшаас хүнээс тэр тэрний түүний түүнтэй
  түүнийг түүнд тэнд тэндхийн энэ энэний тэдэнтэй багш багшийн багштай багшид хүн хүний хүнтэй гэж гэдэг гэсэн нэр хэлээч өгөөч хэлж
  хэлнэ өгнө байна байдаг байгаа болох байх маань минь манай өөр түүнийх тэрнийх ийн ийнх ын үгүй ээ үгүйээ өрөөнд тэгэд вд гарагт
- яах яасан анги ангийн ангид ангийнхан тэнхим тэнхимийн тэнхимд албанд албаны алба төв мэргэжил мэргэжлээр мэргэжлийн хөтөлбөр хөтөлбөрийн
+ яах яасан анги ангийн ангид ангийнх ангийнхан тэнхим тэнхимийн тэнхимд албанд албаны алба төв мэргэжил мэргэжлээр мэргэжлийн хөтөлбөр хөтөлбөрийн
  инженер инженерийн инженерт талаар дээр руу рүү нөгөөдөх зэрэг хамт сууж суудаг тоот тоотод хаяг хаягийг тэрэн'''.split())
 CARRY = re.compile(r'(?<!\w)(?:харин|яах|яасан|бол|бас|тэгвэл|нөгөө|нөгөөх|үгүй)(?!\w)|\w(?:ийн|ын|гийн|н|ы)х(?!\w)|(?<!\w)нь(?!\w)')
 PERSON_POINTER = re.compile(r'(?<!\w)(?:түүн\w*|тэрний|тэр\s+(?:багш|хүн)\w*|энэ\s+(?:багш|хүн)\w*)(?!\w)')
+# 12/25 review: «биш, Болорцэцэг», «буруу байна, КУ-4 гэж асуусан», «андуурчихлаа ХИ-2»: one word nothing here knew («биш»)
+# and the correction was read as a new question. The words that only correct are taken off; what is left names the
+# right thing, and the ask before it goes on.
+CORRECTION = re.compile(r'^\s*(?:(?:үгүй|биш)(?:\s*ээ)?|буруу(?:\s+(?:байна|ойлго\w+|хэл\w+))?|(?:би\s+)?андуур\w+|уучлаарай|өө)(?:[\s,.!…–-]+(?=\S)|$)', re.I)
+CORRECTION_END = re.compile(r'[\s,]*(?:(?:гэж|гэсэн)\s+)?(?:асуу(?:сан|гаад|ж\s+байна|ж\s+байгаа|х\s+гэсэн)|хэлсэн|гэсэн)(?:\s+(?:юм|шүү|дээ|байна))*\s*[.!]*$', re.I)
+# «түрүүчийн багш», «өмнөх хүний имэйл»: the person before the one the talk is about now.
+BEFORE = re.compile(r'(?<!\w)(?:түрүүчийн|түрүүний|өмнөх(?=\s+(?:багш|хүн|нь)(?!\w)))(?:\s+(?:багш|хүн)(?:ийн|ийг|тай|ий)?(?!\w))?')
 CLASS_POINTER = re.compile(r'(?<!\w)(?:тэр|энэ|нөгөө|манай)\s+анги\w*(?!\w)|(?<!\w)анги\w*\s+(?:маань|нь)(?!\w)')
 FULL_NAME = re.compile(r'(?<![\w.])[А-ЯӨҮЁ]\.[А-ЯӨҮЁ][а-яөүё]+(?:-[А-ЯӨҮЁа-яөүё][а-яөүё]+)?')
 CASE_ENDING = (r'(?:ийнх|ынх|гийнх|гийн|ийн|ын|ий|ы|ийг|ыг|г|тай|тэй|той|аас|ээс|оос|өөс|наас|нээс|д|т|нд|руу|рүү|н|ны|ний|'
@@ -156,6 +163,10 @@ class DialogueFocus:
             clean['relation'] = focus['relation']
         if isinstance(focus.get('day'), str) and DAY.fullmatch(focus['day'].casefold()):
             clean['day'] = focus['day']
+        if isinstance(focus.get('clock'), str) and re.fullmatch(r'\d{1,2}(?::\d\d)?', focus['clock']):
+            clean['clock'] = focus['clock']
+        if isinstance(focus.get('past_group'), str) and focus['past_group'] in self.groups:
+            clean['past_group'] = focus['past_group']       # the class the talk was about before another thing
         if isinstance(focus.get('nth'), int) and not isinstance(focus['nth'], bool) and 1 <= focus['nth'] <= 8:
             clean['nth'] = focus['nth']
         if isinstance(focus.get('subject'), str) and focus['subject'] in self.subjects:
@@ -251,6 +262,10 @@ class DialogueFocus:
         found['person_pointer'] = bool(PERSON_POINTER.search(rest))
         if CLASS_POINTER.search(rest) and 'group' not in found:
             found['class_pointer'] = True
+        before = BEFORE.search(rest)
+        if before:
+            found['before'] = True
+            take(before)
         both = BOTH.search(rest)
         if both:
             found['both'] = True
@@ -282,6 +297,33 @@ class DialogueFocus:
         found['raw'] = _plain(coded).split()
         found['left'] = [word for word in rest.split() if word not in PARTICLES and not re.fullmatch(r'[-–—]+', word)]
         return found
+
+    @staticmethod
+    def _corrected(text):
+        """(the message without the words that only correct the reply before it, whether there were any)."""
+        rest, count = CORRECTION.subn('', text)
+        while count and CORRECTION.match(rest):
+            rest = CORRECTION.sub('', rest)
+        ended = CORRECTION_END.sub('', rest)
+        if ended != rest and re.search(r'\w', ended):
+            rest, count = re.sub(r'(?<=\w)\s+гэж$', '', ended), count + 1
+        rest = re.sub(r'^\s*би\s+(?=\S)', '', rest) if count else rest
+        return (rest, True) if count and re.search(r'\w', rest) else (text, False)
+
+    def _namesake(self, person, subject):
+        """The one other person with this given name who teaches the subject."""
+        if not person:
+            return None
+        fitting = [name for name in self.given.get(person.split('.')[-1].casefold(), []) if name != person and (
+            subject.casefold()[:5] in self.staff[name].role.casefold()
+            or any(lesson.teacher == name and subject.casefold() in lesson.subject.casefold() for lesson in self.tables.timetable))]
+        return fitting[0] if len(fitting) == 1 else None
+
+    @staticmethod
+    def _past(focus, now=None):
+        """The people the talk was about before the present one, the latest first."""
+        past = ([focus['person']] if focus.get('person') else []) + list(focus.get('recent') or [])
+        return [name for name in dict.fromkeys(past) if name != now][:4]
 
     # ---- people the tables tie to a thing -------------------------------------------------------------------------
     def _head(self, department):
@@ -316,7 +358,17 @@ class DialogueFocus:
         if not isinstance(text, str) or not text.strip() or len(text) > 160 or len(text.split()) > 12:
             return None
         focus = self.checked(focus)
-        found = self._read(text)
+        plain, corrected = self._corrected(text)
+        found = self._read(plain)
+        if corrected and any(name in found for name in ('people', 'person', 'group', 'office', 'dept', 'room', 'subject', 'which', 'before')):
+            found['carry'] = True
+            if 'subject' in found:      # «үгүй, физикийн багшийг асууж байна» after «И.Уянга»: the Уянга who teaches it
+                namesake = self._namesake(focus.get('person'), found['subject'])
+                if namesake:
+                    found.pop('subject')
+                    found['people'] = [[namesake]]
+        elif corrected:
+            found = self._read(text)
         asks = list(found.get('asks') or [])
         if found.get('now'):
             asks = ['now'] + [ask for ask in asks if ask not in ('where', 'schedule', 'staff', 'meet', 'free')]
@@ -352,6 +404,16 @@ class DialogueFocus:
                 if found.get(kind):
                     entity = (kind, found[kind])
                     break
+        if entity is None and found.get('before'):
+            past = [name for name in focus.get('recent') or [] if name != focus.get('person')] or [focus.get('person')]
+            if past[0] is None:
+                return None
+            entity = ('person', past[0])
+        elif found.get('before'):
+            return None                     # «өмнөх захирал»: somebody the tables do not hold
+        if 'subject' in found and asks[:1] == ['subjects'] and (entity is None and focus.get('person') or entity and entity[0] == 'person'):
+            found.pop('subject')            # «тэр бас математик заадаг уу»: what that teacher teaches says it
+            entity = entity or ('person', focus['person'])
         named = entity is not None or 'dept' in found or 'floor' in found or 'subject' in found
         ask = 'where' if 'where' in asks and asks[0] in ('meet', 'free', 'hours') else asks[0] if asks else None
         if found.get('relation') == 'class_teacher' and ask in (None, 'who') and focus.get('ask') == 'nth' and focus.get('subject') \
@@ -375,6 +437,8 @@ class DialogueFocus:
         # «Физикийнх нь» after «Цэцгэн багш» (two people): the one it fits; «эхнийх нь», «хоёр дахь нь» by order.
         if entity is None:
             picked = self._pick(found, focus)
+            if corrected and found.get('which') == 0 and focus.get('recent') and re.search(r'(?<!\w)(?:багш|хүн)', _plain(text)):
+                picked = focus['recent'][-1]        # «үгүй, эхний багшийг»: the talk's first, not the last list's
             if picked:
                 entity, named, ask = ('person', picked), False, ask or focus.get('ask') or 'who'
                 found.pop('subject', None)      # it told the two apart; not a question about the subject's teachers
@@ -382,6 +446,8 @@ class DialogueFocus:
                 ask = 'end'                                          # «сүүлийнх нь хэдэд дуусах вэ»: that day's lessons
             elif 'which' in found and focus.get('main') == 'group' and found['which'] >= 0:
                 found['nth'], ask = found['which'] + 1, 'nth'       # «эхнийх нь хэдэн цагт» of a class's day: its first lesson
+            elif 'which' in found and found['which'] == 0 and re.search(r'(?<!\w)(?:багш|хүн)', _plain(text)) and focus.get('recent'):
+                entity, named, ask = ('person', focus['recent'][-1]), False, ask or focus.get('ask') or 'who'      # the talk's first
             elif 'which' in found:
                 return None
         if entity is None and 'dept' in found:
@@ -407,6 +473,13 @@ class DialogueFocus:
             return dict(question='Ангийн хуваарийг хаанаас харах вэ?', focus=dict(focus, ask='schedule'), alone=True)
         alone = named and not (entity and entity[0] == 'group' and 'subject' in found) and (bool(asks) or 'relation' in found or 'nth' in found or 'clock' in found or 'day' in found)
         if entity is None:
+            if (found.get('person_pointer') and found.get('relation') is None and not focus.get('person') and not focus.get('recent')
+                    and focus.get('main') != 'dept' and (focus.get('group') or focus.get('past_group'))
+                    and any(word.startswith('багш') for word in found['raw'])
+                    and not (focus.get('ask') == 'taught_by' and focus.get('people'))):
+                # «ЦИ-1» · «тэр багш хаана суудаг» gave the class's room (12/25): the one teacher a class has is its own.
+                found['relation'] = 'class_teacher'
+                focus = dict(focus, group=focus.get('group') or focus['past_group'])
             entity = self._pointed(found, focus, ask)
         if entity is None:
             return None
@@ -423,6 +496,20 @@ class DialogueFocus:
                 ask = 'schedule'
             elif found['carry'] or focus.get('main') in (None, 'choice'):
                 ask, relation = focus.get('ask'), focus.get('relation')
+                was = focus.get('person')
+                if relation is None and focus.get('main') == 'person' and was:
+                    # 12/25 review: «тэнхимийн эрхлэгч нь хэн бэ» · «хаана суудаг вэ» · «харин механик?» is the other
+                    # department's head; «КУ-2 ангийн багш» · «үгүй КУ-3» the other class's teacher.
+                    if entity[0] == 'dept' and entity[1] != self.staff[was].department and self._head(self.staff[was].department) == was:
+                        relation = 'head'
+                    elif entity[0] == 'group' and focus.get('group') and self.groups[focus['group']].teacher == was \
+                            and ask in (None, 'who', 'email', 'phone', 'where', 'meet', 'floor'):
+                        relation = 'class_teacher'
+                if ask in ('nth', 'clock') and ask not in found:
+                    if focus.get(ask) and entity[0] in ('group', 'person'):
+                        found[ask] = focus[ask]         # «КУ-2 2-р цагт юу ордог вэ» · «харин КУ-3 бол»: the same hour
+                    else:
+                        ask = 'schedule'
                 if entity[0] != 'dept' and relation == 'head':
                     relation = None
                 day = focus.get('day') if ask in DAY_ASKS else None
@@ -441,13 +528,16 @@ class DialogueFocus:
             return None
         question, slots = made
         kept = {kind: focus[kind] for kind in KINDS if kind in focus}
-        if slots.get('person') and focus.get('person') and slots['person'] != focus['person']:
-            kept['recent'] = [focus['person']]
-        elif focus.get('recent'):
-            kept['recent'] = focus['recent']
+        if slots.get('main') == 'group' and focus.get('main') in ('office', 'room'):
+            kept.pop('person', None)        # the librarian goes with the library: «түүний имэйл» is now the class teacher's
+        past = self._past(focus, slots.get('person'))
+        if past:
+            kept['recent'] = past
         new = dict(kept, **slots)
         if ask == 'nth' and 'nth' in found:
             new['nth'] = found['nth']
+        if ask == 'clock' and 'clock' in found:
+            new['clock'] = found['clock']
         if ask == 'taught_by' and focus.get('subject'):
             new['subject'] = focus['subject']
         if focus.get('people') and 'people' not in slots:
@@ -464,7 +554,7 @@ class DialogueFocus:
         if found.get('both') and focus.get('main') == 'group':
             return ('group', focus['group'])      # «тэд хаана хичээллэдэг вэ»
         if found.get('both') and relation != 'head':
-            people = list(dict.fromkeys((focus.get('recent') or []) + ([focus['person']] if focus.get('person') else []))) or focus.get('people') or []
+            people = list(dict.fromkeys((focus.get('recent') or [])[:1] + ([focus['person']] if focus.get('person') else []))) or focus.get('people') or []
             if focus.get('main') == 'office' and ask in ('where', 'floor'):
                 return ('office', focus['office'])
             if len(people) > 3:           # more than fit in one reply: the department's own list has their rooms and e-mails
@@ -472,8 +562,8 @@ class DialogueFocus:
                 listed = len(units) == 1 and 'тэнхим' in min(units).casefold() and ask in (None, 'email', 'staff', 'who', 'where')
                 return ('dept', min(units)) if listed else None
             return ('people', people) if len(people) > 1 else None
-        if found.get('class_pointer') and relation != 'class_teacher' and focus.get('group'):
-            return ('group', focus['group'])
+        if found.get('class_pointer') and relation != 'class_teacher' and (focus.get('group') or focus.get('past_group')):
+            return ('group', focus.get('group') or focus['past_group'])
         if relation == 'class_teacher':
             if focus.get('main') == 'dept':
                 return ('dept', focus['dept'])
@@ -486,6 +576,11 @@ class DialogueFocus:
                 return ('person', focus['person'])
             if focus.get('group'):
                 return ('group', focus['group'])
+            if focus.get('recent'):
+                # 12/25 review: «Б.Болормаа багш» · «номын сан хэдэн цагт …» · «тэр багшийн имэйл» gave the library's.
+                return ('person', focus['recent'][0])
+            if focus.get('past_group'):
+                return ('group', focus['past_group'])
         if relation == 'head' or found.get('dept_pointer') or ask in ('count', 'lab', 'years', 'credits', 'jobs', 'about'):
             department = focus.get('dept') if focus.get('main') == 'dept' or not focus.get('person') else None
             department = department or (self.staff[focus['person']].department if focus.get('person') else None)
@@ -628,8 +723,11 @@ class DialogueFocus:
         short = short[:1].upper() + short[1:]
         last = short.split()[-1].casefold()
         of = short + ('ны' if last == 'алба' else 'гийн' if last == 'сан' else 'ийн')
-        if ask == 'open':
-            return short + (' бямба гарагт' if re.search(r'бямба|ням|амралт', ' '.join(found['raw'])) else ' ' + when if when else ' өнөөдөр') + ' ажилладаг уу?', slots
+        said = ' '.join((found or {}).get('raw') or [])
+        weekend = re.search(r'(?<!\w)(?:бямба|ням(?!\w|\.)|амралтын\s+өд)', said)
+        if ask == 'open' or ask in ('hours', 'start', 'end', 'schedule') and (weekend or when in ('маргааш', 'нөгөөдөр')):
+            # «Бямба гарагт номын сан хэдэн цагт ажилладаг вэ?» lost its day and got the weekday's hours (12/25 review).
+            return short + (' бямба гарагт' if weekend else ' ' + when if when else ' өнөөдөр') + ' ажилладаг уу?', slots
         if ask in ('hours', 'free', 'start', 'end', 'schedule', 'clock', 'now', 'nth'):
             return short + ' хэдэн цагт ажилладаг вэ?', slots
         if ask in ('staff', 'who', 'count'):
@@ -696,8 +794,12 @@ class DialogueFocus:
             rooms = [name for name in re.findall(r'(?<!\w)([0-9]{3,4}[А-Я]?|В\d{1,2}[А-Я]?)\s+тоот', answer) if name.casefold() in self.rooms]
             if len(set(rooms)) == 1:
                 new.update(room=rooms[0], main=new.get('main') or 'room')
-        if new.get('person') and focus.get('person') and new['person'] != focus['person'] and 'recent' not in new:
-            new['recent'] = [focus['person']]
+        if 'recent' not in new:
+            past = self._past(focus, new.get('person'))
+            if past:
+                new['recent'] = past
+        if not new.get('group') and (focus.get('group') or focus.get('past_group')):
+            new['past_group'] = focus.get('group') or focus['past_group']
         card = re.match(r'([^:\n]{2,60}):\s*\d+-р давхар', answer)
         office = card.group(1).strip() if card and reason == 'reception_service_lookup' else None
         if reason == 'referral_office':

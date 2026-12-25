@@ -163,10 +163,13 @@ SPOKEN_DIGITS = NUMBER_UNITS
 # Round 20: a polite opening («Уучлаарай, …», «Сайн байна уу, …») or a short self-introduction («Би шинэ оюутан,
 # …») before the question; its comma kept the desk's lookups from reading «номын сан хаана байдаг вэ».
 COURTESY = re.compile(r'(?:\s*(?:уучлаарай|өршөөгөөрэй|сайн\s+(?:байна\s+|байцгаана\s+)?уу|байна\s+уу|надад\s+тусална\s+уу|'
-                      r'туслаач|нэг\s+юм\s+асууя|асуух\s+юм\s+байна|би\s+(?:шинэ\s+)?(?:оюутан|элсэгч|эцэг\s+эх|зочин)|'
+                      r'туслаач|нэг\s+юм\s+асууя|асуух\s+юм\s+байна|'
+                      # 12/25: «өнөөдөр нэг зүйл асуумаар байна, номын сан хаана вэ» was a question about today
+                      r'(?:(?:өнөөдөр|би|танаас|та\s+бүхнээс|одоо)\s+)*(?:нэг\s+)?(?:юм|зүйл|асуулт)\s+асуу(?:я|маар\s+байна|х\s+(?:гэсэн\s+)?(?:юм|байна)(?:\s+байна)?|ж\s+болох\s+уу)|'
+                      r'би\s+(?:шинэ\s+)?(?:оюутан|элсэгч|эцэг\s+эх|зочин)|'
                       r'би\s+элсэх\s+гэсэн\s+юм|'
                       # 11/28 (3), long chats: an answer acknowledged before the next question («за ойлголоо, …»).
-                      r'ойлголоо|ойлгосон|ойлгомжтой|баярлалаа|за\s+тэгье|тийм\s+үү|за\s+за|болж\s+байна)\s*[,!.]+|\s*сайн\s+(?:байна\s+|байцгаана\s+)?уу\s*[?？]+'
+                      r'ойлголоо|ойлгосон|ойлгомжтой|баярлалаа|за\s+тэгье|тийм\s+үү|за\s+за|болж\s+байна)\s*[,!.]+|\s*(?:би\s+)?(?:нэг\s+)?(?:юм|зүйл|асуулт)\s+асууж\s+болох\s+уу\s*[?？]+|\s*сайн\s+(?:байна\s+|байцгаана\s+)?уу\s*[?？]+'
                       # 11/28 (6) sweep: «сайн байна уу Зоригт багш хаана байдаг вэ» — no comma, two words or more after it.
                       r'|\s*сайн\s+(?:байна\s+|байцгаана\s+)?уу(?=\s+\S+\s+\S))+\s*(?=\S)', re.I)
 
@@ -182,8 +185,14 @@ GREETING = re.compile(r'(?:сайн\s+(?:байна\s+|байцгаана\s+)?у
 # A wish to get a paper (round 9); only papers, so «Шалгалт авах …» (an exam) and «Мэдээлэл авмаар байна»
 # (broad information, which has its own clarification) stay as asked (review).
 REQUEST = re.compile(r'(.{0,60}?(?:тодорхойлолт|хуудас|үнэмлэх|карт|гэрчилгээ|диплом|лавлагаа|маягт|анкет|'
-                     r'гэрээ|өргөдөл|хуулбар)\w*)\s+ав(?:ах\s+гэсэн(?:\s+юм)?|маар\s+байна|ъя|ах\s+хэрэгтэй\s+байна)'
+                     r'гэрээ|өргөдөл|хуулбар|хуулга)\w*)\s+ав(?:ах\s+гэсэн(?:\s+юм)?|маар\s+байна|ъя|ах\s+хэрэгтэй\s+байна)'
                      r'\s*[.!?]*', re.I)
+# «Дүнгийн хуулга яаж авах вэ?» gave the day the entrance results are out (12/25): it asks where the paper is issued.
+PAPER_HOW = re.compile(r'(.{0,40}?(?:тодорхойлолт|лавлагаа|дүнгийн\s+(?:хуулга|хуулбар|жагсаалт))\w*)\s+(?:яаж|хэрхэн)\s+'
+                       r'ав(?:ах|даг|ч\s+болох)(?:\s+(?:вэ|бэ|юм))*\s*[.!?]*', re.I)
+# «Алтанзулаас асуух зүйл байна, хаана суудаг вэ»: the same as wanting to meet that person.
+ASK_SOMEONE = re.compile(r'^\s*((?:[А-ЯӨҮЁ]\.)?[А-ЯӨҮЁа-яөүё-]{3,}?(?:\s+багш)?)(?:аас|ээс|оос|өөс)\s+(?:(?:нэг|юм|зүйл)\s+)*асуу(?:х|маар)'
+                         r'(?:\s+(?:зүйл|юм))*(?:\s+(?:байна|байгаа|гэсэн|байсан))?(?:\s+юм)?\s*[,.]\s*(?=\S)', re.I)
 COURSE = re.compile(r'(?<!\d)([1-5])\s*(?:-?\s*(?:р|дугаар|дүгээр|дахь|дэх)\b)?\s*курс\w*', re.I)
 
 
@@ -229,6 +238,15 @@ COMPUTER_PROGRAMME_QUESTION = 'Компьютерын ухааны мэргэж�
 _THIS = r'(?:(?:энэ|танай|танайх|манай|энд|ер\s+нь)\s+)?'
 _END = r'(?:\s+(?:вэ|бэ|юм|юм\s+бэ|юм\s+вэ|уу|юу|үү))?'
 EVERYDAY_QUESTIONS = tuple((re.compile(pattern), question) for pattern, question in (
+    # 12/25: «Би багш болмоор байна», «Шинээр багш авах уу?», «Багшаар ажилд орох боломж байна уу?»: a job, not a teacher.
+    (r'(?:(?:би|та\s+нар|танайд|танай|танай\s+сургууль|сургууль|сургуульд|шинээр|шинэ|одоо|энд)\s+)*'
+     r'(?:багш\s+(?:болмоор\s+байна|болох\s+гэсэн\s+юм|авах\s+уу|авч\s+байгаа\s+юу|авдаг\s+уу)|'
+     r'(?:(?:багшаар\s+|багшийн\s+)?ажилд\s+(?:орох|ормоор|орж)|багшаар\s+(?:ажиллах|ажиллаж|ажилламаар))(?:\s+(?:боломж|болох|байна|байгаа|байдаг|гэсэн|юм)){0,3}(?:\s+(?:уу|юу))?)'
+     + _END, 'Ажилд орохын тулд хэнд хандах вэ?'),
+    # «Ажлын байр байна уу?» gave a heading of the careers page (12/25): today's vacancies are not known here, and that is said.
+    (r'(?:(?:танайд|танай|танай\s+сургуульд|сургуульд|одоо|энд|нээлттэй|сул)\s+)*ажлын\s+байр(?:\s+(?:байна|байгаа|бий|байдаг|гарсан))?'
+     + _END, 'Сургуульд одоо нээлттэй ажлын байр байна уу?'),
+    (_THIS + r'(?:(?:сургууль(?:\s+дээр|д)?|сургуульд)\s+)?сэтгэл\s*зүйч\s+багш\s+(?:байдаг|байгаа|бий|байна)' + _END, 'Сэтгэл зүйч хаана байдаг вэ?'),
     # What the school is: «энэ яадаг сургууль вэ», «энэ юуны сургууль вэ», «юу заадаг газар вэ», «энд юу хийдэг газар вэ».
     (_THIS + r'(?:(?:сургууль|коллеж|газар)\s+)?(?:чинь\s+)?(?:яадаг|юуны|ямар|юу\s+(?:хийдэг|заадаг|сургадаг|сурдаг))\s+'
      r'(?:сургууль|коллеж|газар)' + _END, SCHOOL_OVERVIEW_QUESTION),
@@ -268,7 +286,8 @@ EVERYDAY_QUESTIONS = tuple((re.compile(pattern), question) for pattern, question
      + _END, 'Элсэхэд ямар бичиг баримт хэрэгтэй вэ?'),
     # IT and programming: the computer science department (not a question who teaches it or where).
     # 12/21: not «програм хангамжийн хөтөлбөр хэдэн жил вэ?» (the programme's length is asked, not the department).
-    (r'(?!.*(?:хэн|хаана|хэзээ|цагт|өрөө|багш|хэдэн\s+жил|индекс|(?:хөтөлбөр|мэргэжл)ийн\s+код))(?=.*(?:программист|програмист|программ\s*хангамж|програм\s*хангамж|'
+    # 12/25: nor installing a program, a contest, a club or an IT centre.
+    (r'(?!.*(?:хэн|хаана|хэзээ|цагт|өрөө|багш|хэдэн\s+жил|суулга|тэмцээн|клуб|дугуйлан|(?<!\w)төв|засвар|индекс|(?:хөтөлбөр|мэргэжл)ийн\s+код))(?=.*(?:программист|програмист|программ\s*хангамж|програм\s*хангамж|'
      r'программчлал|програмчлал|(?<!\w)ай\s*ти(?!\w)|(?<!\w)it(?!\w)|мэдээллийн\s+технологи|кодлол|код\s+бичих))'
      r'.*(?:мэргэжил|хөтөлбөр|сурах|сурч|суралц|байна\s+уу|бий\s+юу|байдаг\s+уу|заадаг\s+уу|сургадаг\s+уу|болох\s+уу).*',
      COMPUTER_PROGRAMME_QUESTION),
@@ -354,7 +373,7 @@ EVERYDAY_QUESTIONS = tuple((re.compile(pattern), question) for pattern, question
     (r'(?:үдийн|өдрийн)\s+(?:цай|хоол)\s+(?:хэзээ|хэдэн\s+цагт|хэдээс)(?:\s+(?:эхэлдэг|болдог|эхлэх|ууж))?' + _END, 'Цайны цаг хэзээ вэ?'),
     (r'(?:хичээл(?:ийн|\s+хоорондын)?|хичээлүүдийн\s+хоорондын)\s+завсарлага\s+хэдэн\s+минут(?:\s+(?:үргэлжилдэг|байдаг))?' + _END
      + r'|хичээл\s+хооронд\s+хэдэн\s+минут\s+(?:завсарладаг|амардаг)' + _END, 'Завсарлага хэдэн минут вэ?'),
-    (_THIS + r'(?:(?:сургууль(?:д)?|сургуулийн|коллежийн)\s+)?лаборатор(?:ийн|ын)\s+өрөөнүүд\s+(?:хэр\s+олон|хэд(?:эн)?)(?:\s+(?:байдаг|байна))?' + _END, 'Хэдэн лабораторитой вэ?'),
+    (_THIS + r'(?:(?:сургууль(?:д)?|сургуулийн|коллежийн)\s+)?лабора?тор(?:ийн|ын)\s+өрөөнүүд\s+(?:хэр\s+олон|хэд(?:эн)?)(?:\s+(?:байдаг|байна))?' + _END, 'Хэдэн лабораторитой вэ?'),
     (r'(?:сургуулийн\s+)?захирал\s+(?:(?:хүн|хүмүүсийг|эцэг\s+эхийг)\s+)?(?:хэдэн\s+цагт|хэзээ)\s+(?:хүлээн\s+авдаг|хүлээж\s+авдаг|уулздаг)' + _END,
      'Захиралтай яаж уулзах вэ?'),
     (r'(?:(?:танай\s+)?(?:сургуулийн|коллежийн)\s+)?захирлын\s+нэр(?:ийг)?\s+(?:хэлнэ\s+үү|хэлээч|хэлж\s+өг(?:өөч|нө\s+үү))', 'Захирал хэн бэ?'),
@@ -627,8 +646,52 @@ class QuestionPlanner:
             pieces.append(' '.join(current))
         return pieces
 
+    # Two or three recorded things and one question: each is asked on its own (12/25 review: the second was dropped in
+    # silence, or neither was found).
+    _AND = r'\s*(?:,|(?<=\s)(?:болон|ба|бас|мөн)(?=\s))\s*'
+    _UNIT = r'(?:компь?ютер|механик|барилг|цахилгаан|хими|ерөнхий\s+эрдм)\w*(?:\s+(?:ухаан|инженер|электроник|дэд|бүтц|технологи)\w*)*'
+    _TWO_UNITS = re.compile(r'(?P<a>' + _UNIT + r')(?:\s+тэнхим\w*)?(?:\s+эрхлэгч)?' + _AND + r'(?P<b>' + _UNIT + r')\s+тэнхим(?P<tail>\w*\s+\S.*)', re.I)
+    _TWO_CLASSES = re.compile(r'(?P<codes>[А-ЯӨҮЁа-яөүё]{2}\s?-?\s?\d(?:(?:' + _AND + r'|\s+)[А-ЯӨҮЁа-яөүё]{2}\s?-?\s?\d){1,2})(?:\s+(?:хоёр|гурав|хоёрын|гурван))?'
+                              r'(?P<tail>\s+анги(?:ийн|йн|уд|удын)?\s+(?:багш|хуваарь|хаана|хэд|ямар|өнөөдөр|маргааш|даваа|мягмар|лхагва|пүрэв|баасан).*)', re.I)
+    _DESK_ASK = re.compile(r'(?:өрөө\s+)?(?:нь\s+)?(?:хаана|хэд(?:дүгээр|эн)\s+(?:давхарт|тоотод)|хэд(?:эн\s+цаг(?:т|аас)|ээс)\s+(?:ажилла|нээ|хаа)\w*)', re.I)
+
+    def _thing(self, words):
+        """An office, post or room of the desk the words name («эмчийн өрөө», «захирал»), or None."""
+        bare = re.sub(r'(?:\s+өрөө|\s+алба)?\s*$', '', words.strip(), flags=re.I).casefold()
+        for office in self.offices:
+            if office and re.fullmatch(re.escape(re.sub(r'\s+алба$', '', office.casefold())) + r'(?:ийн|ын|ны|ний|гийн)?', bare):
+                return office
+        known = re.fullmatch(r'(эмч|захир(?:ал|лын)|нягтлан(?:\s+бодогч)?|номын\s+сан|ресепшн|сэтгэл\s*зүйч|гуанз|санхүү(?:гийн)?|сургалтын|оюутны)(?:ийн|ын|гийн)?', bare)
+        return words.strip() if known else None
+
+    def _together(self, sentence):
+        """«Компьютерын болон механикийн тэнхимийн эрхлэгч хэн бэ», «Номын сан болон эмч хаана вэ», «КУ-2 КУ-3 ангийн багш
+        хэн бэ», «номын сан хаана вэ бас эмчийн өрөө»: a question for each recorded thing, or None."""
+        text = sentence.strip()
+        both = self._TWO_UNITS.fullmatch(text)
+        if both and both['a'].casefold()[:5] != both['b'].casefold()[:5]:
+            return [name + ' тэнхим' + both['tail'] for name in (both['a'], both['b'])]
+        both = self._TWO_CLASSES.fullmatch(text)
+        if both:
+            codes = [code.group(1).upper() + '-' + code.group(2) for code in re.finditer(r'([А-ЯӨҮЁа-яөүё]{2})\s?-?\s?(\d)', both['codes'])]
+            known = self.class_names or set(self.groups.values())
+            if codes and all(code in known for code in codes) and len(set(codes)) == len(codes):
+                tail = re.sub(r'^\s+анги(?:уд|удын)?(?=\s)', lambda one: ' ангийн' if one.group().endswith('ын') else ' анги', both['tail'])
+                return [code + tail for code in codes]
+        pieces = [piece for piece in re.split(r'\s+(?:бас|тэгээд|мөн)\s+', text) if piece.strip()]
+        if 1 < len(pieces) <= MAX_PARTS:
+            heads = [re.split(r'\s+(?=(?:хаана|хэд|хэзээ|ямар|хэн)\w*(?!\w))', piece, maxsplit=1) for piece in pieces]
+            if all(self._thing(head[0]) for head in heads) and (len(heads[0]) > 1 or len(heads[-1]) > 1):
+                # «… бас эмчийн өрөө»: a thing said without its own question word is asked where it is.
+                return [piece if len(head) > 1 else piece.rstrip(' .!') + ' хаана байдаг вэ' for piece, head in zip(pieces, heads)]
+        pair = re.fullmatch(r'(?P<a>\S.{1,40}?)\s+(?:болон|ба)\s+(?P<b>\S.{1,40}?)\s+(?P<ask>(?:хаана|хэд)\w*(?:\s+.*)?)', text, re.I)
+        if pair and self._DESK_ASK.match(pair['ask']) and self._thing(pair['a']) and self._thing(pair['b']):
+            return [pair['a'] + ' ' + pair['ask'], pair['b'] + ' ' + pair['ask']]
+        return None
+
     def _split(self, query):
-        sentences = [piece for s in re.split(r'[?？;]+', query) if s.strip() for piece in self._unpunctuated(s.strip())]
+        sentences = [part for s in re.split(r'[?？;]+', query) if s.strip() for piece in self._unpunctuated(s.strip())
+                     for part in (self._together(piece) or [re.sub(r'^(?:бас|тэгээд|мөн)\s+(?=\S+\s+\S)', '', piece, flags=re.I)])]
         parts = []
         for sentence in sentences:
             pieces = [p.strip() for p in re.split(r',\s*', sentence) if p.strip()]
@@ -640,7 +703,9 @@ class QuestionPlanner:
                 continue
             current = pieces[0]
             for piece in pieces[1:]:
-                ends_ny = re.search(r'(?<!\w)нь\s*$', piece, re.I) and len(piece.split()) <= 3
+                # «…, бүгдийг нь», «…, дэлгэрэнгүй нь» says how to answer, it asks nothing new (12/25).
+                ends_ny = (re.search(r'(?<!\w)нь\s*$', piece, re.I) and len(piece.split()) <= 3
+                           and not re.match(r'(?:бүгд|бүх|дэлгэрэнгүй|товч|нэг\s*бүр|тус\s+бүр|яг)', piece, re.I))
                 if QUESTION_WORD.search(current) and (QUESTION_WORD.search(piece) or ends_ny):
                     parts.append(current)
                     current = piece
@@ -772,6 +837,11 @@ class QuestionPlanner:
             subject = self._subject(result[-1])
             if NOT_A_SUBJECT.search(subject):
                 subject = ''
+            if (re.fullmatch(r'(?:сургалтын\s+)?төлбөр(?:\s+нь)?\s+(?:хэд|хэдэн\s+төгрөг)(?:\s+(?:вэ|бэ|юм))?\s*[?？.!]*', part.strip(), re.I)
+                    and re.search(r'(?<!\w)(?:сурсн?аар|сурвал|сурахад|сурах|элсвэл|орвол)(?!\w)', subject, re.I)):
+                # «энд сурснаар ямар давуу талтай вэ, төлбөр нь хэд вэ» (the user's own question): the school's fee.
+                result.append('Сургалтын төлбөр хэд вэ?')
+                continue
             possessive = re.search(r'(?<!\w)нь(?!\w)', part.casefold())
             if (seed and len(result) == 1) or not subject:
                 # The thing named before — the previous question or an earlier part — for a part with no subject of its
@@ -788,6 +858,10 @@ class QuestionPlanner:
                 if seed and len(result) == 1:
                     result.append(part)        # «Сургуулийн хаяг хаана вэ» after a teacher is a question of its own
                     continue
+            if (subject and not possessive and re.search(r'(?<!\w)(?:цай|үдийн|завсарлага|хичээл)', part.casefold())
+                    and self._everyday(part, sentences_only=True) is not None):
+                result.append(part)         # «…, цайны цаг хэзээ вэ» is a whole question of the school's day (12/25)
+                continue
             if subject and (possessive or not self._has_topic(part)):
                 # «Захирал хэн бэ, өрөө нь хаана вэ?» (round 20): the later part as a follow-up of the one before
                 # («Захирал хаана вэ?»), as when it is asked on its own; one with a topic of its own («…, багш
@@ -1332,6 +1406,36 @@ class QuestionPlanner:
         named = self._named(coded)
         return named or None
 
+    # The words of a question about where or whether something is that name nothing new.
+    _NOTHING_NEW = re.compile(r'(?:нь|тэр|энэ|тэнд|нөгөө|харин|тэгвэл|тэгээд|за|одоо|өнөөдөр|маргааш|яг|өөр|бас|түүн\w*|тэдн\w*|тэдгээр\w*|манай|танай|'
+                              r'өрөө\w*|тоот\w*|давхар\w*|байр(?:шил|лал)\w*|алба\w*|анги\w*|тэнхим\w*|багш\w*|хүн\w*|хичээл\w*|хуваар\w*|ажил\w*|'
+                              r'утас\w*|дугаар\w*|имэйл\w*|и-?мэйл\w*|хаяг\w*|цаг\w*|эрхлэгч\w*|туслах\w*|төлбөр\w*|үнэ\w*|хөнгөлөлт\w*|уулз\w*|хэдэн|хэд\w*|аль|'
+                              r'ямар|гэж|сууд?\w*|байдаг|байх|байгаа|байна|хугацаа\w*|нэр\w*|зураг\w*|лаборатор\w*|хөтөлбөр\w*|мэргэж\w*|бүртгэл\w*|шалгалт\w*)', re.I)
+    _PLACE_OF = re.compile(r'(?P<thing>\S+(?:\s+\S+){0,3}?)\s+(?:хаана|хаагуур)(?:\s+(?:байдаг|байна|байрладаг|байх|байгаа|бий|бдаг))?(?:\s+(?:вэ|бэ|ве))?', re.I)
+    _IS_THERE = re.compile(r'(?P<thing>\S+(?:\s+\S+){0,3}?)\s+(?:байдаг|байгаа|бий|байна|бий\s+юу)(?:\s+(?:уу|юу|юм\s+уу))?', re.I)
+
+    def _own_thing(self, text):
+        """Whether a short question names a thing of its own, so the person or office before it is not put in front:
+        «захирал хэн бэ» · «принтер хаана байдаг вэ» was answered with the director's room (12/25 review)."""
+        plain = ' '.join(re.sub(r'[?？!.,]+', ' ', text).split())
+        if re.search(r'(?<!\w)(?:нь|тэнд|тэндээс|түүн\w*|тэдн\w*|тэр)(?!\w)', plain, re.I):
+            return False
+        if self._everyday(text, sentences_only=True) is not None or re.search(r'завсарлага|(?<!\w)нэг\s+(?:цаг|хичээл|пар)\w*\s+хэдэн\s+минут', plain, re.I):
+            return True
+        if self._staff_word is not None and self._staff_word.search(plain):
+            return True
+        asked = self._PLACE_OF.fullmatch(plain) or self._IS_THERE.fullmatch(plain)
+        return asked is not None and any(not self._NOTHING_NEW.fullmatch(word) for word in asked['thing'].split())
+
+    @property
+    def _staff_word(self):
+        """A given name of the staff with a case ending and no «багш»: «Алтанзулаас асуух зүйл байна»."""
+        if not hasattr(self, '_staff_pattern'):
+            names = sorted({full.split('.', 1)[-1].strip() for full in self.staff.values()} - {''}, key=len, reverse=True)
+            self._staff_pattern = re.compile(r'(?<![\w.])(?:' + '|'.join(map(re.escape, names))
+                                             + r')(?:аас|ээс|оос|өөс|тай|тэй|той|ийг|ыг|ийн|ын|гийн|д|т)(?!\w)') if names else None
+        return self._staff_pattern
+
     def _followup(self, query, previous, max_words=6):
         """«Номын сан хаана вэ?» then «Хэдэн цагт ажилладаг вэ?» (round 4, 11/17): an elliptical
         follow-up takes only the previous question's named thing — a teacher, class, office or
@@ -1407,6 +1511,8 @@ class QuestionPlanner:
                 # a day or an hour said with «түүнтэй» («нөгөө хүнтэй маргааш 10 цагт …») is no topic of its own
                 or (not them and any(keyword in lowered for keyword in self.topic_keywords if keyword not in FOLLOWUP_ATTRIBUTES)
                     and not OWN_ATTRIBUTE.match(lowered))):
+            return None
+        if not them and self._own_thing(text):
             return None
         previous = self._class_code(previous.strip())[0]
         entity = self._named(previous)
@@ -1513,12 +1619,28 @@ class QuestionPlanner:
             head = head[:-1] + [_comitative(head[-1])]
         return dict(rule='followup_context', previous=previous, entity=entity, rewritten=' '.join(head + [rest]))
 
+    def _last_question(self, query):
+        """The question at the end of a long story («…. Номын сан хаана байдаг вэ?») when it names a recorded thing itself
+        and nothing before it is asked; anything else as written (12/25 review: a word of the story was answered)."""
+        if not isinstance(query, str) or len(query) < 200:
+            return query
+        pieces = [piece.strip() for piece in re.split(r'(?<=[.!?？\n])\s+', query.strip()) if piece.strip()]
+        last = pieces[-1]
+        if (len(pieces) < 2 or any('?' in piece or '？' in piece for piece in pieces[:-1]) or not QUESTION_WORD.search(last)
+                or len(last.split()) > 12 or re.search(r'(?<!\w)(?:нь|түүн\w*|тэр|энэ|үүн\w*)(?!\w)', last)):
+            return query
+        head = re.split(r'\s+(?=(?:хаана|хэд|хэзээ|ямар|хэн)\w*(?!\w))', last, maxsplit=1)[0]
+        return last if self._thing(head) or self._named(last) or GROUP.search(self._class_code(last)[0]) else query
+
     def plan(self, query, previous=None):
         """Return parts to route; each keeps the visitor's original wording for the reply.
         ``previous``: the visitor's previous question, for an elliptical follow-up."""
         # Round 21: a spoken question's filler and colloquial ending first («тэгээд захирал хэн юм бэ»), so the
         # follow-up and split rules below read «захирал хэн бэ».
-        stripped = spoken_form(_without_courtesy(strip_fillers(query))[0])
+        stripped = spoken_form(_without_courtesy(strip_fillers(self._last_question(query)))[0])
+        someone = ASK_SOMEONE.match(stripped) if self.enabled else None
+        if someone and self._named(re.sub(r'\s+багш$', '', someone.group(1), flags=re.I) + ' багш'):
+            stripped = _comitative(someone.group(1)) + ' уулзах гэсэн юм, ' + stripped[someone.end():]
         if self.enabled and self.class_lesson is not None:
             coded = self._class_code(stripped)[0]
             if self.class_lesson(coded):
@@ -1601,7 +1723,7 @@ class QuestionPlanner:
                     continue
             # «Сургуулийн тодорхойлолт авах гэсэн юм» (round 9): at the desk, a wish to get a paper
             # asks where it is issued.
-            wish = REQUEST.fullmatch(text.strip())
+            wish = REQUEST.fullmatch(text.strip()) or PAPER_HOW.fullmatch(text.strip())
             if wish and not QUESTION_WORD.search(wish.group(1)):
                 rewrites.append(dict(rule='request', text=text, value=wish.group(1) + ' хаанаас авах вэ?'))
                 text = wish.group(1) + ' хаанаас авах вэ?'
@@ -1726,8 +1848,14 @@ def compose(query, plan, results):
             shown.update(line.strip() for line in result['answer'].split('\n'))
         else:
             # The page shows no note under a compound answer, so where to ask goes with the part (11/22).
+            # A part the system asks back about («Аль багштай …?») asks it here too (12/25: it said «олдсонгүй»).
+            reason = str(result.get('reason_code') or '')
+            back = (result.get('clarification') or {}).get('question') if isinstance(result.get('clarification'), dict) else None
+            if not back and (reason.startswith('clarify') or reason in (
+                    'reception_time_required', 'reception_date_required', 'reception_which_class')):
+                back = result.get('message')
             where = (result.get('referral') or {}).get('office')
-            lines.append(asked + '\nЭнэ талаар мэдээлэл олдсонгүй.' + (' Лавлах газар: ' + where + '.' if where else ''))
+            lines.append(asked + '\n' + (back.strip() if back else 'Энэ талаар мэдээлэл олдсонгүй.' + (' Лавлах газар: ' + where + '.' if where else '')))
         previous = result['answer'].strip() if ok else None
         for item in result.get('citations') or []:
             key = json.dumps(item, sort_keys=True, ensure_ascii=False)

@@ -53,7 +53,35 @@ UNITS = (('sh', ['ш']), ('ch', ['ч']), ('ts', ['ц']), ('kh', ['х']), ('zh', 
          ('o', ['о', 'ө']), ('p', ['п']), ('q', ['ө']), ('r', ['р']), ('s', ['с']), ('t', ['т']), ('u', ['у', 'ү', 'ө']),
          ('v', ['в', 'ү']), ('w', ['в']), ('x', ['х']), ('y', ['ы', 'й', 'ү']), ('z', ['з']))
 # «tulbur» is «төлбөр»: «u» stands for у, ү and ө in chat spelling (the school's words decide).
-ENGLISH = frozenset('where is the what when who how room teacher are you do does can i a an of in on at to for and'.split())
+ENGLISH = frozenset('''where is the what when who how room teacher are you do does can i a an of in on at to for and my me your we our it its
+ this that there was were will would should could have has had not no yes with from about many much long which whose why cost fee
+ fees tuition school college student students library open opens close closes time today tomorrow please tell show need want get
+ give help find contact phone number address office principal director class classes schedule exam exams admission apply register
+ registration program course english japanese dormitory scholarship hello hi thanks thank good morning lesson lessons start starts
+ or if so late next week year day'''.split())
+# 12/25 review: «when does the term end» was read as Mongolian for its «end» (энд). These decide only with no English word.
+WEAK = frozenset(('be', 'end', 'too', 'hen', 'bol', 'ter', 'yum', 'tend'))
+# A message of only such words is Mongolian however short: «margaash», «za bayarlalaa».
+ALONE = {'margaash': 'маргааш', 'unuudur': 'өнөөдөр', 'onoodor': 'өнөөдөр', 'unuuder': 'өнөөдөр', 'nuguudur': 'нөгөөдөр',
+         'bayarlalaa': 'баярлалаа', 'bayrlalaa': 'баярлалаа', 'bayarllaa': 'баярлалаа', 'za': 'за', 'odoo': 'одоо', 'sain': 'сайн',
+         'baina': 'байна', 'daavaa': 'даваа', 'davaa': 'даваа', 'myagmar': 'мягмар', 'lhagva': 'лхагва', 'purev': 'пүрэв',
+         'baasan': 'баасан', 'garagt': 'гарагт', 'garigt': 'гарагт', 'zahiral': 'захирал', 'huvaari': 'хуваарь'}
+# Latin letters that look like Cyrillic ones, typed or copied inside a Cyrillic word («Hучит», «КU-4», «нoмын»).
+_LOOKS = str.maketrans('aoecpxyAOECPXYHKMTBU', 'аоесрхуАОЕСРХУНКМТВУ')
+_MIXED = re.compile(r'[A-Za-zА-Яа-яӨөҮүЁё]+')
+
+
+def same_looking(text):
+    """The text with look-alike Latin letters inside a Cyrillic word written in Cyrillic, and «МИ-З» read «МИ-3»."""
+    def word(match):
+        piece = match.group()
+        latin = re.sub(r'[^A-Za-z]', '', piece)
+        return (piece.translate(_LOOKS) if latin and len(latin) < len(piece) and latin.translate(_LOOKS).isascii() is False
+                and not re.search(r'[A-Za-z]', piece.translate(_LOOKS)) else piece)
+    return re.sub(r'(?<![\w-])([А-ЯӨҮЁ]{2}-?)[ЗзO](?![\w])', lambda code: code.group(1) + ('3' if code.group()[-1] in 'Зз' else '0'),
+                  _MIXED.sub(word, text))
+
+
 # Names written in Latin letters on the school's own pages stay as they are («QPay» is no «өпаы»).
 KEEP = frozenset('qpay sakura internet arc jica nmct it moodle facebook messenger zoom gmail email google kosen robocon naprock '
                  'wifi password pin'.split())
@@ -106,10 +134,13 @@ def latin_question(text):
         known = sum(word in SHORT or word in KEEP for word in words)
         return (len(words) >= 3 and sum(word in SHORT for word in words) >= 2 and known * 5 >= len(words) * 4
                 and sum(word in ENGLISH for word in words) * 2 < len(words))
+    if words and any(word in ALONE for word in words) and all(word in ALONE or word in SHORT for word in words):
+        return True
     if len(words) < 2 or len(''.join(words)) < 3:
         return False
     # A Mongolian sentence has its small words («haana», «ve», «yu», «bdag»); a name or an English question has none.
-    return any(word in SHORT for word in words) and sum(word in ENGLISH for word in words) * 2 < len(words)
+    english = sum(word in ENGLISH for word in words)
+    return any(word in SHORT and (word not in WEAK or not english) for word in words) and english * 2 < len(words)
 
 
 def to_cyrillic(text, vocabulary=None):
@@ -130,6 +161,8 @@ def to_cyrillic(text, vocabulary=None):
             return latin
         if lower in SHORT:
             return SHORT[lower]
+        if lower in ALONE:
+            return ALONE[lower]
         if lower in PRIVATE_WORDS:
             return PRIVATE_WORDS[lower]
         options = _options(lower)

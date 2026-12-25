@@ -20,7 +20,7 @@ from uuid import uuid4
 from reception_tables import ReceptionAnswerPath, floor_text
 from stt_text_normalization import Normalizer
 from llm_runtime import LLMRuntime, _json_object
-from safety_support import (PSYCHOLOGIST, REASON as SAFETY_REASON, crisis_answer, crisis_question)
+from safety_support import (PSYCHOLOGIST, REASON as SAFETY_REASON, abuse_question, crisis_answer, crisis_question)
 from referral import _question_office, attach_referral, load_referral, load_topic_rules
 # «… — энэ талаар хэнд хандах вэ?», «хэнтэй уулзах вэ», «хаашаа очих вэ»: who to go to about a topic (11/28 (3)).
 WHO_TO_ASK_END = re.compile(r'(?:хэнтэй\s+уулз\w*|хэнд\s+ханд\w*|хэнээс\s+асуу\w*|хаашаа\s+оч\w*|хаана\s+оч\w*|'
@@ -368,13 +368,14 @@ COMMON_QUESTION_ALIASES = (
     # 11/17 (5): at the reception desk a question without a subject («Хэдэн цагт ажилладаг вэ?»,
     # «Та нар …», «Танай сургууль …») asks about the school too.
     (re.compile(r'(?:(?:сургууль(?:ийн)?|танай(?:\s+сургууль)?|та\s+нар)\s+)?'
-                r'(?:хэдэн\s+цагт\s+ажилладаг|хэдээс\s+хэд\s+хүртэл\s+ажилладаг|'
+                r'(?:хэдэн\s+цагт\s+(?:ажилладаг|ажиллаж\s+эхэлдэг|нээдэг|нээгддэг|онгойдог|хаадаг|хаагддаг|хаалгаа\s+(?:нээдэг|хаадаг))|'
+                r'хэдээс\s+хэд\s+хүртэл\s+ажилладаг|'
                 r'хэдэн\s+цагаас\s+хэдэн\s+цаг\s+хүртэл\s+ажилладаг|'
                 r'(?:ерөнхий\s+)?ажлын\s+цаг\s+(?:хэд|хэдэн|ямар))(?:\s+вэ)?'), 'Сургуулийн ерөнхий ажлын цаг хэд вэ?'),
     # A first-year ("1-р курс") qualifier is the default intake on the
     # admission page; it must not block the stored annual tuition / duration.
     # 11/17: "жилийн төлбөр" alone (the second half of a split compound question) is the same fee.
-    (re.compile(r'(?:(?:1|нэг)(?:-р|-?рүү)?\s+курс(?:ийн|ын)?\s+)?(?:нэг\s+)?(?:жилийн\s+)?сургалтын\s+төлбөр\s+'
+    (re.compile(r'(?:(?:1|нэг)(?:-р|-?рүү)?\s+курс(?:ийн|ын)?\s+)?(?:нэг\s+)?(?:жилийн\s+)?сургалтын\s+(?:төлбөр|мөнгө)\s+'
                 r'(?:хэд|хэдэн\s+төгрөг|ямар)(?:\s+вэ)?|(?:нэг\s+)?жилийн\s+төлбөр\s+(?:хэд|хэдэн\s+төгрөг)(?:\s+вэ)?|'
                 # Round 12: «Төлбөр хэд вэ?» alone showed a registration step («3. Хувийн хэсэг»).
                 r'(?:сургуулийн\s+)?төлбөр\s+(?:хэд|хэдэн\s+төгрөг)(?:\s+вэ)?|'
@@ -778,7 +779,7 @@ def registration_process_query(query):
     evidence checks rather than being replaced by generic registration steps.
     """
     from website_retrieval import search_terms
-    if re.search(r'хэзээ|хаана|(?<!\w)хэд\w*|хураамж|төлбөр|дуус|эхлэх|нээлт|үргэлжил', query.casefold()):
+    if re.search(r'хэзээ|хаана|(?<!\w)хэд\w*|хураамж|(?<!хө)төлбөр|дуус|эхлэх|нээлт|үргэлжил', query.casefold()):
         return False
     # Normalise only process/action wording in this detection view. Search and
     # the displayed query still receive the original text. A remaining named
@@ -1510,6 +1511,8 @@ class ChatRAG:
     # 11/23: router outcomes after which a visitor's own wording may still name one stored FAQ (faq_intent.py): no
     # stored question matched, several were close, or the wording was not exact. The router's named-entity, office-scope
     # and combined-constraint stops are kept (every bank checked on 11/23 needed only these three).
+    TRANSFER_REQUIREMENTS = 'Японд дэвшин суралцахад ямар шаардлага тавьдаг вэ?'
+    LANGUAGE_LEVEL = re.compile(r'(?<!\w)(?:N[1-5]|JLPT|EJU)(?!\w)', re.I)
     FAQ_INTENT_REASONS = {"no_supported_question_match", "select_supported_question", "constrained_wording_not_exact",
                           "missing_entity"}
     # 12/04: «Танайх японы хэр олон сургуулиудтай хамтын ажиллагаатай вэ» (the training office's question 24) was asked
@@ -1548,8 +1551,18 @@ class ChatRAG:
     # saved page comes from; that is the answer. A Facebook or other page is not this question.
     WEBSITE_ASK = re.compile(r'^\s*(?:(?:сургуулийн|танай|шмтк(?:-ийн)?|коллежийн)\s+)?(?:албан\s+ёсны\s+)?'
                              r'(?:(?:вэб|веб|web)\s*(?:сайт|site)|website|сайт|цахим\s+хуудас)(?:ын|ийн|ы)?'
-                             r'(?:\s+(?:хаяг|линк|холбоос))?(?:\s+нь)?\s+(?:юу|ямар|хаана|хэд)(?:\s+(?:вэ|бэ))?\s*[?.!]*\s*$', re.I)
+                             r'(?:(?:\s+(?:хаяг|линк|холбоос))?(?:\s+нь)?\s+(?:юу|ямар|хаана|хэд)(?:\s+(?:вэ|бэ))?|'
+                             # 12/25: «Сургуулийн вэбсайт хаяг», «сайтын линк өгөөч», «Вэбсайт байдаг уу?».
+                             r'\s+(?:хаяг|линк|холбоос)\w*(?:\s+нь)?(?:\s+(?:өгөөч|өгнө\s+үү|хэлээч|хэлнэ\s+үү|байгаа\s+юу|байна\s+уу))?|'
+                             r'\s+(?:байдаг|байна|бий|байгаа)\s+(?:уу|юу))\s*[?.!]*\s*$', re.I)
     SCHOOL_WEBSITE = 'https://nmct.edu.mn'
+    # 12/25: «Фэйсбүүк хуудас байгаа юу?» got a news excerpt. The page the school's own site links to.
+    FACEBOOK_ASK = re.compile(r'^\s*(?:(?:сургуулийн|танай|шмтк(?:-ийн)?|коллежийн)\s+)?(?:албан\s+ёсны\s+)?'
+                              r'(?:фэйсбүүк|фейсбүүк|фэйсбук|фейсбук|facebook|fb)(?:-?(?:ийн|ын))?'
+                              r'(?:\s+(?:хуудас|пэйж|пейж|page|хаяг|линк|холбоос)\w*){0,2}(?:\s+нь)?'
+                              r'(?:\s+(?:байдаг|байна|бий|байгаа)\s+(?:уу|юу)|\s+(?:юу|ямар|хаана|хэд|аль)(?:\s+(?:вэ|бэ|юм))?|'
+                              r'\s+(?:өгөөч|өгнө\s+үү|хэлээч|хэлнэ\s+үү))?\s*[?.!]*\s*$', re.I)
+    SCHOOL_FACEBOOK = 'https://www.facebook.com/NMkosen'
     FOREIGN_APPLICANT = re.compile(r'(?<!\w)гадаад(?:ын|аас)?\s+(?:оюутан|оюутн|иргэн|иргэд|хүн|хүүхэд|сурагч)', re.I)
     # Admission itself; «бүртгэлийн хураамж» (a fee) keeps the router's own question about the scope, and study
     # in Japan, exchange and scholarship programmes are other questions the saved pages do cover (code review).
@@ -1595,7 +1608,11 @@ class ChatRAG:
         r'(?:сургалтын\s+|ямар\s+)?'
         # 11/26: also where it is and what it teaches («ШУТИС хаана байдаг вэ?» showed a contest held there).
         r'(?:төлбөр|элсэлт|бүртгэл|хаяг|утас|захир|хуваар|хаана|байрла|хэдэн\s+давхар|мэргэжил|тэнхим|оюутн|тэтгэлэг|'
-        r'дотуур)\w*(?:\s+\w+){0,5}')
+        # 12/25: «МУИС-д элсэхэд ямар шалгалт өгөх вэ?»; not «МУИС-д дэвшин элсэж болох уу?» (this school's graduates).
+        r'дотуур|элсэхэд|элсэгч|шалгалт)\w*(?:\s+\w+){0,5}|'
+        # 12/25: «Шинэ Монгол ахлах сургуулийн төлбөр хэд вэ?» is another school of the same name.
+        r'(?!.*(?:манай|танай|шмтк|коллеж|олимпиад|тэмцээн|төгс|ижил|адил|ялгаа|хамаар|хамт))'
+        r'шинэ\s+монгол\s+(?:ахлах|бага|дунд|суурь|ерөнхий\s+боловсролын)\s+(?:дунд\s+)?сургуул\w*(?:\s+\w+){1,6}')
     CONVERSATION = (
         (re.compile(r'(?:за\s+)?(?:их\s+)?баярла(?:лаа|аа)(?:\s+\w+)?|thanks?(?:\s+you)?'),
          'Зүгээр ээ! Өөр асуух зүйл байвал асуугаарай.'),
@@ -1797,6 +1814,10 @@ class ChatRAG:
         if not (unanswered or extract):
             return result
         index = self._section_index()
+        # 12/25: «Мэдээ байгаа юу?», «Шинэ мэдээ юу байна?» showed one old item that says «мэдээ»; the dated list first.
+        listed = index.news_list(query) if index else None
+        if listed:
+            return self._as_news_list(result, listed)
         found = index.find(query) if index else None
         if found is None:
             return result
@@ -1824,14 +1845,17 @@ class ChatRAG:
                       and result.get('reason_code') in self.NAMED_ITEM_REASONS)
         part = (bool(answer) and result.get('answer_kind') == 'rag_generated'
                 and self.TOLD_WHAT.search(query.casefold()) is not None)
-        if not (unanswered or part):
+        extract = bool(answer) and result.get('answer_kind') in ('rag_generated', 'website_section', 'website_excerpt')
+        if not (unanswered or extract):
             return result
         index = self._section_index()
         if not index:
             return result
-        listed = index.news_list(query) if unanswered else None
+        listed = index.news_list(query)
         if listed:
             return self._as_news_list(result, listed)
+        if not (unanswered or part):
+            return result
         found = index.named_item(query)
         # «Багш нар …» is asked back for the department, unless the question says an item's whole title.
         if found is not None and result.get('reason_code') == 'clarify_staff_scope' and found['said'] < 1.0:
@@ -1853,6 +1877,9 @@ class ChatRAG:
         result = self._as_section(result, dict(section=listed[0]['section'], series=[row['section'] for row in listed],
                                                said=1.0, all_named=True, candidates=len(listed)))
         heading = 'Хамтын ажиллагааны сүүлийн мэдээ:' if listed[0]['agreement'] else 'Сургуулийн сайтын сүүлийн мэдээ:'
+        if listed[0]['agreement'] and listed[0]['total'] > len(listed):
+            # «Хэдэн санамж бичиг байгуулсан бэ?»: six lines looked like all there are (12/25).
+            lines.append('Нийт ' + str(listed[0]['total']) + ' мэдээнээс сүүлийн ' + str(len(listed)) + '-г харуулав.')
         result.update(answer=heading + '\n' + '\n'.join(lines),
                       message='Сайтын мэдээг огноогоор нь, өөрийнх нь үгээр жагсаав.')
         return result
@@ -1938,7 +1965,10 @@ class ChatRAG:
     def _faq_intent_answer(self, database, query, result, allow_draft):
         """The stored FAQ a visitor's own wording names, answered through the router with all its guards, or None."""
         if (not getattr(self.faq_intents, 'enabled', False) or database is None or result.get('answer')
-                or result.get('exact_matches') or result.get('reason_code') not in self.FAQ_INTENT_REASONS):
+                or result.get('exact_matches') or not (
+                    result.get('reason_code') in self.FAQ_INTENT_REASONS
+                    # «… япон хэлний N1 заавал хэрэгтэй юу?»: N1 was taken for the name of something unknown (12/25).
+                    or result.get('reason_code') == 'unmatched_named_entity' and self.LANGUAGE_LEVEL.search(query))):
             return None
         named = self._named_page_section(query)
         if named is not None:
@@ -2124,7 +2154,8 @@ class ChatRAG:
         """Fixed help lines for a visitor who writes about ending their life (safety_support.py): before every other
         route, nothing searched or generated."""
         result = self.policy.route(database, query, allow_draft=allow_draft)
-        result.update(query=query, route='C', answer=crisis_answer(self._office_place(PSYCHOLOGIST)), message='',
+        result.update(query=query, route='C', message='',
+                      answer=crisis_answer(self._office_place(PSYCHOLOGIST), abuse=abuse_question(query)),
                       citations=[], related_sources=[], suggestions=[], candidates=[], clarification=None,
                       exact_matches=[], generated=False, llm_calls=0, answer_kind=SAFETY_REASON, answer_faq_id=None,
                       binding_faq_id=None, fact_ids=[], reason_code=SAFETY_REASON)
@@ -2153,16 +2184,26 @@ class ChatRAG:
                           generated=False, llm_calls=0, answer_kind=None, answer_faq_id=None, binding_faq_id=None,
                           fact_ids=[], message=self.SCOPE_MESSAGE, suggestions=self.SUGGESTIONS, reason_code='out_of_scope')
             return self._remember(result, allow_draft)
-        if self.policy.enabled and self.WEBSITE_ASK.match(query or ''):
-            result.update(route='A', answer='Сургуулийн албан ёсны вэб сайт: ' + self.SCHOOL_WEBSITE, citations=[],
+        facebook = self.FACEBOOK_ASK.match(query or '') is not None
+        if self.policy.enabled and (facebook or self.WEBSITE_ASK.match(query or '')):
+            result.update(route='A', answer=('Сургуулийн Facebook хуудас: ' + self.SCHOOL_FACEBOOK if facebook
+                                             else 'Сургуулийн албан ёсны вэб сайт: ' + self.SCHOOL_WEBSITE), citations=[],
                           candidates=[], clarification=None, exact_matches=[], generated=False, llm_calls=0,
-                          answer_kind='school_website', reason_code='school_website_address', message='')
+                          answer_kind='school_website', message='',
+                          reason_code='school_facebook_page' if facebook else 'school_website_address')
             return self._remember(result, allow_draft)
         if (self.policy.enabled and not result.get('answer') and not result.get('exact_matches')
                 and result.get('reason_code') in self.EXTEND | {'missing_entity',
                     'constrained_wording_not_exact', 'constraints_not_supported_together',
                     'unmatched_numeric_constraints'}
                 and supplied_grade_study_eligibility(query)):
+            # 12/25: «Голч 2.5 бол Японд дэвшин суралцаж болох уу?» — the recorded requirement («Голч дүн 3.2-оос дээш»)
+            # is shown for the visitor to compare; whether this person may study there is not decided here.
+            stored = self.policy.route(database, self.TRANSFER_REQUIREMENTS, allow_draft=allow_draft)
+            if stored.get('answer') and re.search(r'голч\s+дүн\s+\d', stored['answer'], re.I):
+                stored.update(query=query, understood_as=self.TRANSFER_REQUIREMENTS, related_sources=[], suggestions=[],
+                              message='Таны асуултыг «' + self.TRANSFER_REQUIREMENTS + '» гэж ойлгож хариуллаа.')
+                return self._remember(stored, allow_draft)
             result.update(route='E',answer=None,citations=[],candidates=[],clarification=None,
                 reason_code='supplied_grade_eligibility_not_verified',
                 message='Таны өгсөн голчийн тоонд үндэслэн Японд дэвшин суралцах эрхтэй эсэхийг баталж чадсангүй. '
@@ -2373,6 +2414,11 @@ class ChatRAG:
         # «өнөөдрийг хүртэл нийт хэдэн оюутан төгссөн» (to date) asks for a cumulative figure
         # that a dated page states, not for today's live registration state (11/17 (5)).
         live_query=re.sub(r'(?<!\w)(?:өнөөдрийг|өнөөг|одоог)\s+хүртэл(?!\w)',' ',live_query)
+        # 12/25: «Энэ жилийн эцэг эхийн хурал хэзээ болсон бэ?» asks about something already over, which a dated page
+        # tells; the fee, the admission and a vacancy of «this year» stay a matter of the day.
+        if (re.search(r'\w{2,}с[аэоө]н(?:\s+(?:бэ|вэ|уу|үү|юм\s+бэ|юм))?\s*[?？.!]*\s*$', live_query)
+                and not re.search(r'бүртг|элс|төлбөр|хураамж|ажлын\s+байр', live_query)):
+            live_query = re.sub(r'(?<!\w)энэ\s+жил\w*', ' ', live_query)
         live = bool(re.search(r"өнөөдөр|өнөөдр\w*|яг одоо|одоогоор|энэ жил|одоо.*(?:бүртг|нээлт|элс)|бүртг.*(?:одоо|нээлт)", live_query))
         years = set(re.findall(r"(?<!\d)(?:19|20)\d{2}(?!\d)", query))
         year_evidence = year_evidence_sources(query, candidates)
@@ -2525,7 +2571,7 @@ class ChatRAG:
             # Registration is shared terminology for admission and olympiads.
             # Keep these source scopes separate before any generative answer.
             q = query.casefold()
-            legacy_fee_scope = ('бүртгэ' in q and re.search(r'хураамж|төлбөр', q)
+            legacy_fee_scope = ('бүртгэ' in q and re.search(r'хураамж|(?<!хө)төлбөр', q)
                                 and re.search(r'хэд|төгрөг|үнэ', q))
             if registration_payment_query(query) or legacy_fee_scope:
                 def fee_scope(source):

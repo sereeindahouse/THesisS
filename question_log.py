@@ -478,15 +478,23 @@ class QuestionLog:
         return self._read('SELECT day, n FROM opt_out_counts ORDER BY day')
 
     def review_rows(self):
-        """B2 rows — for the local review only; the report tool never prints them."""
+        """B2 rows — for the local review only; the report tool never prints them. A row past its time is not shown even
+        when no question has come since to purge it (12/25 review)."""
         return self._read('SELECT asked_week, question, masked, outcome, flagged_by_visitor FROM review_queue '
-                          'ORDER BY asked_week')
+                          'WHERE asked_week > ? ORDER BY asked_week',
+                          (_week(self._local_now().date() - timedelta(days=self.review_days)),))
 
     def forget_review(self, questions):
         """Delete these waiting questions (the staff page: answered, or not needed). Returns rows removed."""
         if not self.enabled or not self.path.is_file() or not questions:
             return 0
         return self._write([('DELETE FROM review_queue WHERE question = ?', (str(question),)) for question in questions])
+
+    def forget_all_review(self):
+        """Delete every waiting question, also one past its time that ``review_rows`` no longer shows."""
+        if not self.enabled or not self.path.is_file():
+            return 0
+        return self._write([('DELETE FROM review_queue', ())])
 
     def review_count(self):
         """How many B2 rows wait for review, without reading their text."""

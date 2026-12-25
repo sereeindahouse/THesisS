@@ -218,6 +218,7 @@ class SectionIndex:
         if not self.sections or _NOT_AN_EVENT.search(text) or (_WHEN.search(text) and not _WHEN_PAST.search(text)):
             return None
         text = _CASE_AFTER_HYPHEN.sub(' ', text)
+        text = re.sub(r'(?<!\w)энэ\s+(?:хичээлийн\s+)?жил\w*', ' ', text)        # when, not what (12/25)
         wanted = []             # what the item must hold: a stem, or a pattern for a name with two spellings
         for pattern, spelling in _SAME_NAME:
             if pattern.search(text):
@@ -278,7 +279,7 @@ class SectionIndex:
             if sentences and len(sentences[0]) <= 320:
                 rows.append((date, section, sentences[0]))
         rows.sort(key=lambda row: row[0], reverse=True)
-        return [dict(section=section, date='%d.%02d.%02d' % date, sentence=sentence, agreement=agreements)
+        return [dict(section=section, date='%d.%02d.%02d' % date, sentence=sentence, agreement=agreements, total=len(rows))
                 for date, section, sentence in rows[:NEWS_LIST_LIMIT]] or None
 
 
@@ -339,7 +340,7 @@ _VERB_END = re.compile(r'(?:с[аэоө]н|д[аэоө]г|л[аэоө]{2}|[аэ�
 _CASE_AFTER_HYPHEN = re.compile(r'-(?:т[аэо]й|ыг|ийг|ын|ийн|н[ыи]й?|д|т|[аэоө]{2}с|р[уү]{2})(?!\w)')
 _NOT_AN_EVENT = re.compile(r'(?<!\w)(?:хэд|хэдэн|хэдийн|хаана|хаашаа|хаанаас|яаж|хэрхэн|ирэх|дараагийн|маргааш|өнөөдөр|одоо)(?!\w)|'
                            r'(?<!\w)(?:байдаг|байгаа|байна|бий|болох|болдог|боломжтой)\s+(?:уу|юу|юү|үү|вэ|бэ|юм)(?!\w)|'
-                           r'утас|мэйл|шуудан|(?<!\w)хаяг|үнэ|төлбөр|(?<!\w)элс')
+                           r'утас|мэйл|шуудан|(?<!\w)хаяг|үнэ|(?<!хө)төлбөр|(?<!\w)элс')
 _WHEN = re.compile(r'(?<!\w)(?:хэзээ|хэдийд)(?!\w)')
 _WHEN_PAST = re.compile(r'(?<!\w)(?:хэзээ|хэдийд)\s+(?:\w+\s+){0,2}?\w+с[аэоө]н(?!\w)')
 _WINNER = re.compile(r'түрүүл|(?<!\w)ял(?:с|ж)|аварга|хэддүгээр\s+байр')
@@ -355,8 +356,10 @@ _SAME_NAME = (
     (re.compile(r'хамтын\s+ажиллагаа\w*|хамтран\s+ажилла\w*|хамтар\w*|санамж\s+бичиг\w*'), _TOGETHER),
     (re.compile(r'(?<!\w)(?:ххк|хк|компани)\w*'), _COMPANY),
 )
-_LATEST_NEWS = re.compile(r'(?:сүүлийн\s+үеийн|сүүлийн|шинэ|шинээр\s+гарсан)\s+(?:ямар\s+)?мэдээ(?!лэл|лл)|(?<!\w)(?:ямар|юу)\s+(?:шинэ\s+)?мэдээ\s+(?:байна|гарсан)|'
-                          r'^\s*мэдээ\s+юу\s+байна')
+_LATEST_NEWS = re.compile(r'(?:сүүлийн\s+(?:үеийн|сарын|долоо\s+хоногийн|өдрүүдийн)|сүүлийн|шинэ|шинээр\s+гарсан)\s+(?:ямар\s+)?мэдээ(?!лэл|лл)|(?<!\w)(?:ямар|юу)\s+(?:шинэ\s+)?мэдээ\s+(?:байна|гарсан)|'
+                          r'^\s*мэдээ\s+юу\s+байна|'
+                          # 12/25: «Мэдээ байгаа юу?», «Ямар нэг мэдээ бий юу?», «Сургуулийн мэдээ».
+                          r'^\s*(?:сургуулийн\s+)?(?:ямар\s+нэг\s+)?мэдээ(?:\s+(?:байна|байгаа|бий|гарсан|байдаг)\s+(?:уу|юу|юү))?\s*[?.!]*\s*$')
 _AGREEMENTS = re.compile(r'^\s*хамтын\s+ажиллагааны\s+(?:мэдээ(?:лэл)?|талаар(?:\s+мэдээлэл)?|тухай)\s*[?.!]*\s*$|'
                          r'(?:ямар|аль|хэнтэй|хэдэн)\s+(?:\w+\s+){0,3}?санамж\s+бичиг|санамж\s+бичиг\s+байгуулсан\s+(?:\w+\s+)?(?:байгууллага|газр)')
 _SIGNED = re.compile(r'санамж\s+бичиг[^.!?]*байгууллаа', re.I)

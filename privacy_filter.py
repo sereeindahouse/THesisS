@@ -17,12 +17,14 @@ starting with 8/9 after the school's line, closed by «утсаар»; they were
 import re
 
 HIDDEN = '[гар утсыг нуусан]'
-_LABEL = r'(?:утас|утсаар|утсанд|утасны|залга\w*|холбоо\s+барих|phone|tel)'
+_LABEL = r'(?:утас|утсаар|утсанд|утасны|утсыг|утсаа|утсан|залга\w*|холбоо\s+барих|phone|tel)'
 # One 8/9 mobile, joined or split once; +976 before it belongs to it.
-_ONE = r'(?:\+?976[\s-]?)?[89]\d{3}[\s-]?\d{4}'
+# 12/25 review: «(976) 9900-0000», «99.00.00.00» too.
+_CODE = r'(?:\(?\+?976\)?[\s-]?)?'
+_ONE = _CODE + r'(?:[89]\d{3}[\s-]?\d{4}|[89]\d(?:[.\s-]\d{2}){3})'
 _ONE_RE = re.compile(r'(?<!\d)' + _ONE + r'(?!\d)')
 # Any 8-digit phone (the school's 7577-7799 too) and a list of them: «7577-7799, 9911-2233 ба 8811-2233».
-_PHONE = r'(?:\+?976[\s-]?)?\d{4}[\s-]?\d{4}(?!\d)'
+_PHONE = _CODE + r'(?:\d{4}[\s-]?\d{4}|[89]\d(?:[.\s-]\d{2}){3})(?!\d)'
 _SEP = r'(?:\s*[,;/]\s*(?:(?:ба|болон|эсвэл)\s+)?|\s+(?:ба|болон|эсвэл)\s+)'
 _LIST = _PHONE + r'(?:' + _SEP + _PHONE + r')*'
 # The list holds at least one 8/9 mobile (so MOBILE.search still means «a mobile is here»).
@@ -35,7 +37,9 @@ MOBILE = re.compile(
     # «…, 9911-2233, 8811-2233 утсаар лавлана»: a list of phones a phone word closes.
     + r'|(?<![\w.+-])' + _HAS_MOBILE + _LIST + r'(?=\s*[,;]?\s*(?:' + _LABEL + r'|дугаар))'
     # «+976 9911-2233», «99112233»; «99112233/88112233»: a slash may join two numbers; letters, dots, + may not.
-    + r'|(?<![\w.+-])\+?976[\s-]?[89]\d{3}[\s-]?\d{4}' + _END
+    + r'|(?<![\w.+-])\(?\+?976\)?[\s-]?[89]\d{3}[\s-]?\d{4}' + _END
+    # Four pairs, «99.00.00.00», «99-00-00-00»: no price, date or room is written so.
+    + r'|(?<![\w.+-])[89]\d(?:(?:\.\d{2}){3}|(?:-\d{2}){3})' + _END
     + r'|(?<![\w.+-])[89]\d{7}' + _END, re.I)
 _URL = re.compile(r'https?://\S*')
 
@@ -48,7 +52,7 @@ def _hide(match):
 def hide_mobiles(value):
     """The same value with every staff mobile number replaced; other values are unchanged."""
     if isinstance(value, str):
-        if not re.search(r'[89]\d{3}', value) or _URL.fullmatch(value):
+        if not re.search(r'[89]\d', value) or _URL.fullmatch(value):
             return value
         return MOBILE.sub(_hide, value)
     if isinstance(value, dict):

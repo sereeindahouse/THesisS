@@ -117,5 +117,6 @@ def attach_referral(result, referral, *, rules=(), locate=None):
         # 12/23: «Сургалтын алба — тусдаа утасны дугаар бүртгэлд алга. Сургалтын алба: 4-р давхар, 406 тоот …» already
         # says where that office is; only the school's general phone and e-mail are added.
         text = general.get('with_office_mn', general['text_mn'])
+        result['referral']['text'] = text       # the page shows it under the message: the office twice (12/25 review)
     result['message'] = (message + ' ' + text).strip()
     return result

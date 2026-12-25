@@ -20,7 +20,7 @@ ADMISSION, OLYMPIAD, SCHOLARSHIP, CLUB, CANTEEN, DORMITORY, STUDY, PAPER, FEE = 
     'admission', 'olympiad', 'scholarship', 'club', 'canteen', 'dormitory', 'study', 'paper', 'fee')
 SUBJECTS = (ADMISSION, OLYMPIAD, SCHOLARSHIP, CLUB, CANTEEN, DORMITORY, STUDY, PAPER, FEE)
 RETAKE = (r'дахин\s+(?:шалгалт|суралц|үзэх|өгөх|өгч|сурах)|нөхөн\s+шалгалт|(?<![\w-])[fф]\s+(?:ав|үнэлгээ|дүн)|'
-          r'(?:шалгалт|хичээл)(?:ад|анд|д|т)?\s+(?:уна|тэнц(?:эх)?гүй|тэнцээгүй)|^\s*(?:хэрэв\s+)?уна(?:вал|чихвал|сан\s+бол)')
+          r'(?:шалгалт|хичээл)(?:ад|анд|д|т)?\s+(?:уна(?:ч|в|с|х|л|г|ж|ад|\b)|тэнц(?:эх)?гүй|тэнцээгүй)|^\s*(?:хэрэв\s+)?уна(?:вал|чихвал|сан\s+бол)')
 LEAVE = (r'(?:жилийн|эрүүл\s+мэндийн)\s+чөлөө|(?<!\w)чөлөө\s+(?:ав|хүс)|сургуулиас\s+(?:гар(?:ах|вал|ъя)|хас)|'
          r'анги(?:а|аа|ийг|ийгээ)?\s+(?:соли|сольж)')
 # The subject a message opens; the first that fits. A message with none keeps the subject before it.
@@ -29,8 +29,8 @@ TOPICS = tuple((name, re.compile(pattern)) for name, pattern in (
     (PAPER, r'тодорхойлолт|лавлагаа|дүнгийн\s+(?:хуулга|жагсаалт)'),
     (OLYMPIAD, r'олимпиад'), (SCHOLARSHIP, r'тэтгэл(?:эг|г)'), (DORMITORY, r'дотуур\s+байр|оюутны\s+байр'),
     (CLUB, r'(?<!\w)клуб|дугуйлан|робокон|секц'), (CANTEEN, r'гуанз|(?<!\w)хоол|цайны\s+газар|буфет|кафе'),
-    (ADMISSION, r'элс(?:эх|элт|эж|ье|ээд|вэл)|бүртгүүл|бүртгэл|2\s*-?\s*р\s+курст|шилжиж\s+(?:орж|сурч)|анги\s+төгс|инженерт?\s+(?:орох|орж|оръё)'),
-    (FEE, r'төлбөр|хөнгөлөлт')))
+    (ADMISSION, r'(?<!\w)эссэ|элс(?:эх|элт|эж|ье|ээд|вэл)|бүртгүүл|бүртгэл|2\s*-?\s*р\s+курст|шилжиж\s+(?:орж|сурч)|анги\s+төгс|инженерт?\s+(?:орох|орж|оръё)'),
+    (FEE, r'(?<!хө)төлбөр|хөнгөлөлт')))      # not the end of «хөтөлбөр» (12/25)
 END = r'(?:\s+(?:вэ|бэ|уу|үү|юу|юм|бол|гэж|байна))*'
 _THEN = r'(?:(?:за|харин|тэгвэл|тэгээд|нөгөө|тэгэхээр)\s+)*'
 PROGRAMMES = (('механик', 'Механик инженерийн тэнхимийн талаар танилцуулна уу.'),
@@ -55,6 +55,14 @@ WHOM = r'хэнд\s+(?:ханд|хэл)\w+|(?:хаана|хаашаа)\s+хан�
 WHOLE = tuple((topics, re.compile(_THEN + '(?:' + pattern + ')' + END), question) for topics, pattern, question in (
     (None, r'(?:онлайн\s+|цахим\s+|элсэлтийн\s+)?бүртгэл(?:\s+нь)?\s+(?:хэзээ|хэдийд|хэдэн\s+сард)(?:\s+(?:эхл|бол|дуус|хаагд|нээгд)\w*)?', 'Элсэлтийн бүртгэл хэзээ эхлэх вэ?'),
     ((ADMISSION, FEE, None), r'(?:хэзээ|хэдийд|хэдэн\s+сард)\s+бүртгүүл\w*|бүртгүүлэх\s+хугацаа(?:\s+нь)?(?:\s+хэзээ)?', 'Элсэлтийн бүртгэл хэзээ эхлэх вэ?'),
+    # «тэтгэлэг нь?», «дотуур байр байгаа юу» after a discount and «ярилцлага нь?» after the essay repeated the earlier
+    # answer (12/25): a subject said alone is asked by itself.
+    (None, r'(?:дотуур|оюутны)\s+байр(?:\s+(?:нь|чинь))?(?:\s+(?:байдаг|байгаа|бий))?', 'Дотуур байр байдаг уу?'),
+    (None, r'тэтгэлэг(?:\s+(?:нь|чинь))?(?:\s+(?:байдаг|байгаа|бий))?', 'Ямар тэтгэлэг байдаг вэ?'),
+    ((ADMISSION, FEE), r'ярилцлага(?:\s+(?:нь|чинь))?(?:\s+(?:ямар|яадаг|яах))?', 'Элсэлтийн ярилцлага ямар байдаг вэ?'),
+    ((ADMISSION, FEE), r'(?:онлайн\s+|цахим\s+)?бүртгэл(?:\s+(?:нь|чинь))', 'Элсэлтийн бүртгэл хэзээ эхлэх вэ?'),
+    ((ADMISSION, FEE), r'(?:төлбөрийн\s+)?хөнгөлөлт(?:\s+(?:нь|чинь))?(?:\s+(?:байдаг|байгаа|бий))?', 'Сургалтын төлбөрийн хөнгөлөлт байдаг уу?'),
+    (None, r'номын\s+сан(?:\s+(?:нь|чинь))', 'Номын сан хаана байдаг вэ?'),
     (None, r'байр(?:\s+нь)?\s+(?:байдаг|байгаа|бий|байна|өгдөг|гаргаж\s+өгдөг)', 'Дотуур байр байдаг уу?'),
     # «танай сургуульд сурмаар байна», «би оюутан болох гэсэн юм»: a wish, not a question; how to apply is what is meant.
     (None, r'(?:(?:би|бид|хүү|охин|хүүхэд|дүү|маань|минь|манай|хүүхдээ|хүүгээ|охиноо|танайд|энд|(?:танай\s+|энэ\s+)?(?:сургуульд|коллежид|шмтк-?д))\s+)*'
@@ -84,7 +92,8 @@ FEE_WORDS = frozenset('''нь нөгөө энэ тэр мэргэжилд мэр
  төгрөг вэ бэ уу үү юу адил ижил ялгаатай өөр байдаг харин тэгвэл за юм бол хэдийг төлөх төлдөг'''.split())
 UNCLEAR = frozenset(('цаг', 'үнэ', 'хаана', 'хэзээ', 'хэн', 'хэд', 'яаж', 'яагаад', 'юу', 'ямар', 'өөр', 'тэгээд', 'дараа нь', 'аль нь',
                      'яах вэ', 'юу вэ', 'гэж юу', 'гэж юу вэ', 'үнэ нь', 'цаг нь', 'хэдэн цагт', 'хэд вэ', 'хаана вэ', 'хэзээ вэ', 'хэн бэ',
-                     'нөгөө нь', 'эхнийх нь', 'хэдэн хувь'))
+                     'нөгөө нь', 'эхнийх нь', 'хэдэн хувь', 'тодорхойлолт', 'шалгалт', 'багш хаана байдаг вэ', 'багш хаана вэ',
+                     'багш хаана байна'))
 CLASS_CODE = re.compile(r'(?<![\w-])([а-яөү]{2})\s?-?\s?([1-9])(?![\w-])')
 
 WHICH_CLASS = re.compile(r'([1-5])\s*-?\s*(?:р|дугаар|дүгээр)\s+курс(?:ийнхэн|ийнхан|ынхан|ийн|ын|т)?(?:\s+(?:оюутн|сурагч)\w*)?'
@@ -102,6 +111,15 @@ def topic_of(text, before=None):
     own = next((name for name, pattern in TOPICS if pattern.search(plain)), None)
     # «төлбөр нь хэд вэ» in a talk about admission or a dormitory asks about that; the subject stays.
     return before if own is None or (own == FEE and before not in (None, OLYMPIAD, CANTEEN)) else own
+
+
+def other_subject(text, before, answer):
+    """Whether a message names a subject of its own that the answer found together with the question before never speaks of:
+    «дотуур байр» shares only the word «байр» with «I байр 50%» (12/25)."""
+    own = topic_of(text)
+    if own not in (OLYMPIAD, SCHOLARSHIP, CLUB, CANTEEN, DORMITORY, PAPER) or own == topic_of(before):
+        return False
+    return not dict(TOPICS)[own].search((answer or '').casefold())
 
 
 def whole_question(text, topic=None, previous=None):
@@ -151,7 +169,10 @@ class Gaps:
         (r'^(?:би\s+|бид\s+|тэнд\s+)?(?:яаж|хэрхэн|хаана)\s+(?:элсэх|орох|бүртгүүлэх|нэгдэх)(?:\s+(?:вэ|бэ))?$', (CLUB,), 'клуб', ()),
         (r'клуб\w*\s+(?:яаж|хэрхэн|хаана)\s+(?:элсэх|орох|бүртгүүлэх|нэгдэх)', None, 'клуб', ('клубт элсэх', 'клубт бүртгүүлэх')),
     ))
-    TERM_EXAM = re.compile(r'(?:улирлын\s+)?шалгалт(?:\s+нь)?\s+(?:хэзээ|хэдэнд|хэдний\s+өдөр)(?:\s+(?:болох|эхлэх|дуусах|авах|болдог))?' + END)
+    TERM_EXAM = re.compile(r'(?:улирлын\s+)?(?:(?:математик|физик|хими|биологи|(?:англи|япон|монгол)\s+хэл)(?:ийн|ний|ын)\s+)?шалгалт(?:\s+нь)?\s+'
+                           r'(?:хэзээ|хэдэнд|хаана|хэдний\s+өдөр)(?:\s+(?:болох|эхлэх|дуусах|авах|болдог))?' + END)
+    # «дүн хэзээ гарах вэ», «унавал яах вэ» in a talk about lessons gave the entrance results (12/25).
+    TERM_MARK = re.compile(r'(?:(?:улирлын|шалгалтын|миний)\s+)*(?:дүн(?:\s+нь)?\s+(?:хэзээ|хэдэнд)\s+(?:гарах|гардаг|гарна)|(?:шалгалтад\s+)?унавал\s+яа(?:х|даг))' + END)
 
     def __init__(self, texts=(), tables=None):
         joined = '\n'.join(text.casefold() for text in texts if isinstance(text, str))
@@ -171,6 +192,9 @@ class Gaps:
         if topic != ADMISSION and self.TERM_EXAM.fullmatch(plain):
             return dict(message='Улирлын шалгалтын хуваарь энд алга. Элсэлтийн шалгалтын тухай бол «Элсэлтийн шалгалт хэзээ болдог '
                                 'вэ?» гэж асууна уу.', hint='шалгалт')
+        if topic != ADMISSION and self.TERM_MARK.fullmatch(plain):
+            return dict(message='Хичээлийн шалгалт, дүнгийн тухай мэдээлэл энд алга. Элсэлтийн шалгалтын тухай бол «Элсэлтийн шалгалтын '
+                                'дүн хэзээ гарах вэ?» гэж асууна уу.', hint='шалгалт')
         if self.tables is None:
             return None
         if not self.vice_known and re.search(r'(?<!\w)дэд\s+захир(?:а)?л', plain):
@@ -203,9 +227,24 @@ class Gaps:
                 for head, numbers in letters.items()]
 
 
-def unclear(text):
-    """A crumb with no subject before it («цаг», «дараа нь»): any page would fit it, so the visitor is asked to say more."""
-    return _plain(text) in UNCLEAR
+def about_term_exams(text, topic=None):
+    """«дүн хэзээ гарах вэ» after a teacher's card is no question about that teacher (12/25)."""
+    return topic != ADMISSION and any(one.fullmatch(_plain(text)) for one in (Gaps.TERM_EXAM, Gaps.TERM_MARK))
+
+
+def somebody_else(text):
+    """«үгүй, өөр хүн», «биш ээ өөр багш»: not the one just shown, and no name of the right one."""
+    return re.fullmatch(r'(?:(?:үгүй|биш|буруу)(?:\s*ээ)?,?\s+)*(?:өөр|тэр\s+биш,?\s+өөр)\s+(?:хүн|багш|анги)(?:ийг|ний|ийн|аас|ийнх)?'
+                        r'(?:\s+(?:асуу\w+|хэлсэн|гэсэн|байна|юм|шүү|дээ))*', _plain(text)) is not None
+
+
+def unclear(text, talk=False):
+    """A crumb with no subject before it («цаг», «дараа нь»): any page would fit it, so the visitor is asked to say more.
+    ``talk``: whether something was talked about before; then only what no talk explains."""
+    plain = _plain(text)
+    if re.fullmatch(r'(?:үгүй\s+)?(?:тэр|энэ)\s+биш(?:\s+(?:ээ|шүү|шүү\s+дээ|дээ))?|\d{1,2}', plain):
+        return True         # «4» was the fourth-years' greeting, «тэр биш» any page (12/25 review)
+    return not talk and (plain in UNCLEAR or re.fullmatch(r'[1-5]\s*-?\s*(?:р|дугаар|дүгээр)\s+курс', plain) is not None)
 
 
 def texts_of(database):

@@ -763,6 +763,7 @@ __pycache__/
 !/papers/83-w08-answer-selection-office-variants-20261213.mn.md
 !/papers/84-seminar-user-chat-fixes-20261215.mn.md
 !/papers/87-long-conversations-staff-page-20261224.mn.md
+!/papers/88-similar-systems-mistakes-20261225.mn.md
 
 # 2026-12-17: crisis help lines; archived PDF copies and compiled files stay local
 !/safety_support.py
@@ -793,3 +794,6 @@ thesis/archive-*/
 !/web/admin.js
 !/tests/test_dialogue_focus.py
 !/tests/test_admin_panel.py
+# 2026-12-25: everyday desk questions (date, class lists, periods of time) and the tests of the 12/25 review.
+!/desk_questions.py
+!/tests/test_review_1225.py

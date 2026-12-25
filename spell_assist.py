@@ -82,9 +82,11 @@ class SpellAssist:
     def nearest(self, token):
         limit = 1 if len(token) < 6 else 2
         found = []
-        for word in self.by_first.get(token[0], ()):
+        # «Оргоо», «улирал»: о for ө and у for ү are the commonest slips, at the first letter too (12/25 review).
+        twin = {'о': 'ө', 'ө': 'о', 'у': 'ү', 'ү': 'у'}.get(token[0])
+        for word in [*self.by_first.get(token[0], ()), *(self.by_first.get(twin, ()) if twin else ())]:
             gap = _distance(token, word, limit)
-            if gap <= limit:
+            if gap <= limit and not _another_word(token, word):
                 found.append((gap, -self.words[word], word))
         if not found:
             return None
@@ -111,6 +113,19 @@ class SpellAssist:
                     changed = True
             parts.append(piece)
         return ''.join(parts) if changed else None
+
+
+_ONE_SOUND = str.maketrans('өүэй', 'оуеи')
+
+
+def _another_word(token, word):
+    """«визийн» → «вэбийн», both changed letters in a three-letter stem: another word, not a slip (12/25)."""
+    one, two = token.translate(_ONE_SOUND), word.translate(_ONE_SOUND)
+    end = re.search(r'(?:иин|гиин|ын|аас|еес|оос|таи|теи|тои|аар|еер|оор|иг|ыг)$', one)
+    if not end or not two.endswith(end.group()):
+        return False
+    one, two = one[:end.start()], two[:len(two) - len(end.group())]
+    return len(one) <= 4 and len(one) == len(two) and sum(a != b for a, b in zip(one, two)) >= 2
 
 
 @lru_cache(maxsize=2)

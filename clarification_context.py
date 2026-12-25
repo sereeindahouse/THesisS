@@ -153,6 +153,10 @@ def _choices(result):
     def add(reply, query):
         mappings.setdefault(_key(reply), set()).add(query)
 
+    # «эхнийх нь», «2»: the choices as the page lists them (12/25 review: read only for the partner question).
+    listed = [item.get('question') for item in (clarification.get('options') or []) if isinstance(item, dict)
+              ] if isinstance(clarification, dict) else []
+    listed = [one.strip() for one in listed or offered if isinstance(one, str) and one.strip()]
     for option in offered[:12]:
         if not isinstance(option, str) or not option.strip() or len(option) > 1000:
             continue
@@ -161,6 +165,9 @@ def _choices(result):
         if resolved is None:
             continue
         add(option, resolved)
+        if option in listed[:len(ORDINALS)]:
+            for reply in ORDINALS[listed.index(option)]:
+                add(reply, resolved)
         # A short category cannot silently supply a new year. A user can still
         # choose the full dated option, or explicitly reply with a listed year.
         if set(YEAR_RE.findall(option)) - set(YEAR_RE.findall(original)):
