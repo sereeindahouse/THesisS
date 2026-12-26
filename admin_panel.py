@@ -289,8 +289,12 @@ class AdminStore:
         name = now.strftime('%Y%m%d-%H%M%S-') + '%05x' % now.microsecond + secrets.token_hex(1)[0]
         changed = base is not None and (state['tables'] != rows_of(base) or state['general'] != dict(
             school_hours=base.school_hours, lunch_break=base.lunch_break))
+        try:
+            parent = self.active_name() or ''
+        except AdminError:
+            parent = None           # what answered before could not be read
         _write(self.folder / 'versions' / (name + '.json'),
-               dict(version=name, at=_now().isoformat(timespec='seconds'), by=email, note=note, tables_changed=changed,
+               dict(version=name, parent=parent, at=_now().isoformat(timespec='seconds'), by=email, note=note, tables_changed=changed,
                     **{'import': self.import_id(base) if base else None}, tables=state['tables'], general=state['general'],
                     answers=state['answers'], edits=state['edits'] + ([note] if edit else []), old_edits=state['old_edits']))
         _write(self.folder / 'active.json', dict(version=name))
@@ -308,7 +312,19 @@ class AdminStore:
             except (OSError, ValueError):
                 continue
             rows.append(dict(version=one['version'], at=one['at'], by=one['by'], note=one['note'], active=one['version'] == active,
-                             usable=self._fits(one)))
+                             usable=self._fits(one), parent=one.get('parent')))
+        # The changes that answer now are the active one and those it was built on; the others were taken back. A change
+        # saved before 12/26 does not say what it was built on: nothing is said about those older than it.
+        by_name, name, in_use = {row['version']: row for row in rows}, active, set()
+        while name in by_name and name not in in_use:
+            in_use.add(name)
+            name = by_name[name]['parent']
+        known = active is not False and (name in (None, '') if not in_use else name == '')
+        oldest = min(in_use) if in_use else ''
+        for row in rows:
+            row['undone'] = active is not False and row['version'] not in in_use and (known or row['version'] > oldest)
+            if row['parent'] and not (row['parent'] in by_name and by_name[row['parent']]['usable']):
+                row['parent'] = None        # nothing to go back to
         rows.append(dict(version='', at='', by='', note='Сургуулийн анхны файл (засваргүй)', active=active in (None, ''), usable=True))
         return rows
 

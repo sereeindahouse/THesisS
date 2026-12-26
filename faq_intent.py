@@ -229,6 +229,12 @@ class FaqIntents:
                 break
         return result
 
+    def written(self, query, faqs):
+        """Whether the question is word for word one of a stored answer's own wordings."""
+        flat = _flat(query)
+        return self.enabled and bool(flat) and any(
+            intent['faq_id'] in faqs and any(_flat(example) == flat for example in intent.get('examples', ())) for intent in self.intents)
+
     def match(self, query, faqs):
         """The FAQ a question maps to, or None. ``faqs``: faq_id -> stored record (question, aliases, answer)."""
         if not self.enabled or not isinstance(query, str) or not query.strip():

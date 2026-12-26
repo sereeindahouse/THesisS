@@ -6,249 +6,270 @@
 <link rel="icon" href="/logo.png">
 <title>ШМТК · Ухаалаг туслах</title>
 <style>
-:root{color-scheme:light;--navy:#1d2089;--navy-dark:#12145c;--red:#d10010;--sky:#00a0e8;--ink:#17183a;--muted:#565a78;--line:#cfd4e3;--wall:#e7eaf3;--floor:#c9cfdf;--accent:#1d2089;--accent-dark:#12145c;--surface:#fff;--soft:#eef0f8;--warn:#7a4b00;--error:#b3000e;--user:#1d2089;--sign:"Bahnschrift","DIN Alternate","Segoe UI",Roboto,Arial,sans-serif}
+/* 2026-12-26, third design. Two quiet fields on the first screen, sage for a visitor and sand for staff; each page keeps
+   the tone of the field it was entered by. One accent, soft ink, white sheets for what is read or changed. Label on the
+   left, content on the right, everywhere. No downloaded fonts. Sources: papers/89-entrance-and-easy-editing-20261226.mn.md */
+:root{color-scheme:light;--ground:#eff2ee;--sheet:#fdfdfb;--sage:#dbe5de;--sand:#e9e6df;--soft:#f1f4f0;--line:#e0e4de;--edge:#b9bfb6;--ink:#2d2f2b;--muted:#51544d;--accent:#2d5a4c;--accent-dark:#234a3e;--on:#fbfbf8;--tint:#e3ece6;--warn:#6f4a12;--error:#8a3324;--rest:0 0 0 1px rgba(45,52,42,.08),0 1px 2px rgba(45,52,42,.04);--lift:0 0 0 1px rgba(45,52,42,.1),0 10px 30px -14px rgba(45,52,42,.28);--display:"Segoe UI Variable Display","Segoe UI",-apple-system,BlinkMacSystemFont,Roboto,"Noto Sans",Arial,sans-serif;--text:"Segoe UI Variable Text","Segoe UI",-apple-system,BlinkMacSystemFont,Roboto,"Noto Sans",Arial,sans-serif;--ease:cubic-bezier(.25,.8,.3,1)}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{height:100%}
-body{margin:0;font:17px/1.6 "Segoe UI",Roboto,Arial,sans-serif;color:var(--ink);background:var(--surface)}
-:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
-h1,h2,h3,h4{font-family:var(--sign);font-weight:600}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font:18px/1.55 var(--text);color:var(--ink);background:var(--ground)}
+:focus-visible{outline:3px solid rgba(45,90,76,.55);outline-offset:2px}
+h1,h2,h3,h4{font-family:var(--display);font-weight:600}
 button,textarea,select,input{font:inherit;color:inherit}
 button{cursor:pointer}
-button:disabled{cursor:not-allowed;opacity:.5}
-a{color:var(--accent)}
+button:disabled{cursor:not-allowed;opacity:.55}
+::placeholder{color:#5c5f57;opacity:1}
+::selection{background:#cfe0d6}
+a{color:var(--accent);text-underline-offset:3px}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.loading{margin:40vh 16px 0;text-align:center;color:var(--muted)}
+/* ---- the first screen: who is there? Each field shows what is done behind it: questions asked, a room corrected. */
+.entry{display:flex;flex-direction:column;justify-content:center;min-height:100%;padding:0 clamp(14px,2.2vw,32px) clamp(14px,2.2vw,32px);background:#f2f3f0}
+.entry-top{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 24px;padding:clamp(16px,3.4vh,34px) 6px clamp(14px,3vh,30px)}
+.entry-top h1 span{white-space:nowrap}
+.entry-top h1{margin:0;font-size:clamp(24px,2.3vw,34px);line-height:1.25;letter-spacing:-.015em}
+.entry-top p{margin:0;color:var(--muted)}
+.ways{flex:1;display:flex;gap:clamp(10px,1vw,16px);max-height:660px}
+.way{display:flex;flex-direction:column;justify-content:space-between;gap:26px;flex:1.35 1 0;min-width:0;padding:clamp(20px,3vw,44px);border:0;border-radius:28px;background:var(--sage);text-align:left;transition:flex-grow .5s var(--ease),opacity .3s}
+.way-staff{flex-grow:1;background:var(--sand)}
+.way:focus-visible{outline-offset:-6px}
+.shows{display:block;font:400 clamp(19px,2.35vw,34px)/1.42 var(--display);letter-spacing:-.01em;color:var(--muted)}
+.shows span{display:block}
+.shows .first{color:var(--ink)}
+.shows .room{margin-top:2px;font-size:1.9em;line-height:1.15;letter-spacing:-.03em}
+.shows s{position:relative;margin-right:.28em;text-decoration:none}
+.shows s::after{content:"";position:absolute;left:-3px;right:-3px;top:54%;height:3px;background:currentColor;transform-origin:left;animation:strike .5s .5s var(--ease) both}
+.shows b{font-weight:600;color:var(--accent);animation:arrive .5s .95s var(--ease) both}
+@keyframes strike{from{transform:scaleX(0)}}
+@keyframes arrive{from{opacity:0;transform:translateX(-6px)}}
+.way .word{display:block;margin:0 0 0 -.045em;font:600 clamp(60px,min(9.6vw,22vh),148px)/1.05 var(--display);letter-spacing:-.045em}
+.does{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;margin-top:14px;font-size:clamp(18px,1.4vw,20px)}
+.press{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 26px;border-radius:14px;background:var(--accent);color:var(--on);font-weight:600;transition:background .18s}
+.way:hover .press{background:var(--accent-dark)}
+.way-staff .press{background:var(--sheet);color:var(--ink);box-shadow:inset 0 0 0 1px #aca89d}
+.way-staff:hover .press{background:#fff;box-shadow:inset 0 0 0 1px var(--ink)}
+@media (hover:hover){.way:hover{flex-grow:1.5}.way-staff:hover{flex-grow:1.15}}
+.way.going{flex-grow:9}
+.ways:has(.going) .way:not(.going){opacity:0}
+@media (max-width:760px),(max-width:900px) and (orientation:portrait){.ways{max-height:none}.entry-top p{order:-1;width:100%;font-size:16px}.entry-top h1 span{display:block}.ways{flex-direction:column}.way{gap:20px;flex:1.35 1 auto;padding:18px 20px 20px;border-radius:22px}.way-staff{flex-grow:1}.way .word{font-size:58px}.does{flex-direction:column;align-items:stretch;gap:10px;margin-top:2px}}
+/* ---- the visitor's page */
 .app{display:flex;flex-direction:column;height:100%}
-.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 20px;border-bottom:3px solid var(--navy);background:#fff}
-.brand{display:flex;align-items:center;gap:12px;padding:0;border:0;background:none;text-align:left}
-.brand img{width:36px;height:auto}
-.brand strong{display:block;font:600 19px/1.15 var(--sign);color:var(--navy)}
-.brand small{color:var(--muted);font-size:13.5px}
-.top-actions{display:flex;gap:4px}
-.ghost{display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid transparent;border-radius:2px;background:transparent;color:var(--navy);font-size:15.5px}
-.followup-bar .ghost,.capture .ghost,.dialog-body .ghost,.assistant .ghost{border-color:var(--navy)}
-.ghost:hover:not(:disabled){border-color:var(--navy);background:#fff}
-.scroll{flex:1;overflow-y:auto;padding:24px 20px}
-.column{max-width:760px;margin:0 auto}
-/* The question board: the lobby directory, white letters on the school's navy; one line, one question. */
-.board{padding:1vh 0 2vh}
-.board h1{margin:0 0 4px;font-size:32px;line-height:1.2;color:var(--navy)}
-.board>p{margin:0 0 18px;color:var(--muted)}
-.directory{margin:0;padding:6px 0;list-style:none;background:var(--navy);color:#fff}
-.directory li+li{border-top:1px solid rgba(255,255,255,.18)}
-.directory button{display:grid;grid-template-columns:150px 1fr auto;align-items:baseline;gap:14px;width:100%;padding:11px 20px;border:0;border-radius:0;background:transparent;color:#fff;text-align:left;font-size:17px}
-.directory small{font:400 15.5px/1.3 var(--sign);color:#a9dcf6}
-.directory button::after{content:"→";color:#a9dcf6}
-.directory button:hover:not(:disabled),.directory button:focus-visible{background:#fff;color:var(--navy)}
-.directory button:hover:not(:disabled) small,.directory button:hover:not(:disabled)::after,.directory button:focus-visible small,.directory button:focus-visible::after{color:var(--navy)}
-.directory button:disabled{opacity:1}
-.messages{display:flex;flex-direction:column;gap:12px}
-.user{margin-top:22px;padding:14px 0 0;border-top:3px solid var(--navy);font:600 21px/1.35 var(--sign);color:var(--navy);white-space:pre-wrap;overflow-wrap:anywhere}
-.user:first-child{margin-top:0}
-.user details{margin-top:6px;font:400 14px/1.5 "Segoe UI",Roboto,Arial,sans-serif;color:var(--muted)}
-.assistant{display:block}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;max-width:792px;margin:0 auto;padding:14px 16px 10px 20px}
+.app.tree-open .top{max-width:none}
+.brand{padding:4px 0;border:0;border-radius:8px;background:none;text-align:left;line-height:1.3}
+.brand strong{display:block;font:600 19px/1.3 var(--display)}
+.brand.leads strong::before{content:"";display:inline-block;width:8px;height:8px;margin:0 9px 2px 2px;border:solid var(--accent);border-width:0 0 2px 2px;transform:rotate(45deg)}
+.brand.leads small{margin-left:19px}
+.brand.leads:hover strong{color:var(--accent)}
+.brand small{color:var(--muted);font-size:16px}
+.top-actions{display:flex;gap:2px}
+.ghost{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:0 13px;border:0;border-radius:11px;background:none;color:var(--muted);font-size:17px;transition:background .18s}
+.ghost svg{display:none}
+.ghost:hover:not(:disabled){background:var(--sage);color:var(--ink)}
+.followup-bar .ghost,.capture .ghost,.dialog-body .ghost{background:var(--sheet);box-shadow:inset 0 0 0 1px var(--edge);color:var(--ink)}
+.start #newChat{display:none}
+.workspace{flex:1;display:flex;min-height:0}
+.chat{flex:1;display:flex;flex-direction:column;min-width:0}
+.scroll{flex:1;overflow-y:auto;padding:14px 20px 32px}
+.column{max-width:752px;margin:0 auto}
+/* Before the first question the box is the page; afterwards it waits at the bottom. */
+.ask-title{display:none}
+.start .chat{overflow-y:auto}
+.start .scroll{display:none}
+.start .composer-area{padding-top:clamp(18px,6vh,64px)}
+.start #welcome{margin-top:22px}
+.start .ask-title{display:block;margin:0 0 20px;font-size:clamp(30px,3vw,42px);line-height:1.2;letter-spacing:-.02em}
+.start .composer{flex-wrap:wrap;gap:0 8px;padding:8px}
+.start .composer textarea{flex-basis:100%;min-height:78px;padding:14px 16px;font-size:21px}
+.start .composer .round{margin-top:4px}
+.start .send{margin-left:auto}
+.start .small-print{padding-bottom:26px}
+.composer-area{flex:none;padding:6px 20px 0}
+/* A longer answer fades out above the box: there is more below. */
+.app:not(.start) .composer-area{position:relative}
+.app:not(.start) .composer-area::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:26px;background:linear-gradient(transparent,var(--ground));pointer-events:none}
+.composer{display:flex;align-items:flex-end;gap:6px;padding:7px;border-radius:20px;background:var(--sheet);box-shadow:var(--lift)}
+.composer:focus-within{box-shadow:0 0 0 2px rgba(45,90,76,.6),0 10px 30px -14px rgba(45,52,42,.28)}
+.composer textarea{flex:1;min-width:0;border:0;outline:0;resize:none;background:none;padding:11px 14px;max-height:160px;font-size:19px;line-height:1.4}
+.round{display:inline-flex;align-items:center;justify-content:center;gap:9px;flex:none;min-height:50px;padding:0 20px;border:0;border-radius:14px;background:none;font-weight:600;box-shadow:inset 0 0 0 1px var(--edge);transition:background .18s}
+.round:hover:not(:disabled){background:var(--soft)}
+.round.send{padding:0 26px;background:var(--accent);color:var(--on);box-shadow:none}
+.round.send:hover:not(:disabled){background:var(--accent-dark)}
+.round.send:disabled{opacity:1;background:#dfe5df;color:#5a5e56}
+.round.stop{background:var(--error);color:#fff;box-shadow:none}
+.status{margin:0 4px 6px;color:var(--muted);font-size:16.5px}
+.status:empty{display:none}
+.status.recording{color:var(--error);font-weight:600}
+.small-print{flex:none;width:100%;max-width:792px;margin:0 auto;padding:9px 20px 13px;color:var(--muted);font-size:15.5px;line-height:1.5}
+.small-print>p{display:inline;margin:0 6px 0 0}
+/* Ready questions: the subject on the left, the question on the right. */
+.ready{margin:0;padding:0;list-style:none}
+.ready li+li{border-top:1px solid #d9dfd8}
+.ready button{display:grid;grid-template-columns:136px 1fr;gap:2px 16px;width:calc(100% + 24px);margin:0 -12px;padding:12px;border:0;border-radius:12px;background:none;text-align:left;line-height:1.45}
+.ready small{color:var(--muted);font-size:inherit}
+.ready button:hover:not(:disabled){background:var(--sage)}
+.ready button:disabled{opacity:1}
+.from{margin:14px 0 0;color:var(--muted);font-size:15.5px}
+/* ---- a question and its answer */
+.messages{display:flex;flex-direction:column}
+.user{margin:38px 2px 12px;font:500 21px/1.35 var(--display);white-space:pre-wrap;overflow-wrap:anywhere}
+.user:first-child{margin-top:6px}
+.user details{margin-top:4px;font:400 16px/1.5 var(--text);color:var(--muted)}
 .assistant-mark{display:none}
-.body{min-width:0}
-.notice{margin:0 0 8px;color:var(--muted);font-size:13.5px}
-.answer p{margin:0 0 10px;white-space:pre-line;overflow-wrap:anywhere}
+.body{min-width:0;padding:22px 26px 20px;border-radius:20px;background:var(--sheet);box-shadow:var(--rest)}
+.notice{margin:0 0 12px;color:var(--muted);font-size:16px}
+.answer p{margin:0 0 12px;white-space:pre-line;overflow-wrap:anywhere}
+.answer .lead{margin-bottom:12px;font:600 25px/1.38 var(--display);letter-spacing:-.008em}
 .answer p:last-child,.answer ul:last-child,.answer .facts:last-child{margin-bottom:0}
-.answer h3{margin:16px 0 6px;font-size:17px;color:var(--navy)}
+.answer h3{margin:24px 0 7px;font-size:19px;line-height:1.4}
 .answer h3:first-child{margin-top:0}
-.answer ul{margin:0 0 10px;padding-left:22px}
-.answer li{margin:2px 0}
-.facts{display:grid;grid-template-columns:minmax(120px,max-content) 1fr;margin:0 0 12px;border-top:1px solid var(--line)}
-.facts dt{padding:7px 18px 7px 0;border-bottom:1px solid var(--line);color:var(--muted)}
-.facts dd{margin:0;padding:7px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
-.where{margin:14px 0 0;padding:12px 18px;background:var(--navy);color:#fff;font:400 17px/1.45 var(--sign);white-space:pre-line}
-.where a{color:#fff}
-.options{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-.options button{padding:8px 13px;border:1px solid var(--navy);border-radius:2px;background:#fff;color:var(--navy);font-size:15.5px;text-align:left}
-.options button:hover:not(:disabled){background:var(--navy);color:#fff}
-.hint{margin:12px 0 0;color:var(--muted);font-size:13.5px}
-.sources{margin-top:12px;border-top:1px solid var(--line);padding-top:10px;font-size:13.5px}
-.sources summary{cursor:pointer;color:var(--muted)}
+.answer ul{margin:0 0 12px;padding-left:22px}
+.answer li{margin:7px 0}
+.answer li,.answer h3,.facts dt,.where{overflow-wrap:anywhere}
+.answer li::marker{color:var(--accent)}
+.answer .people{padding:0;list-style:none}
+.answer .people li{display:grid;grid-template-columns:minmax(150px,30%) minmax(0,1fr);gap:2px 18px;margin:0;padding:9px 0;border-top:1px solid var(--line)}
+.answer .people b{font-weight:600}
+.facts{display:grid;grid-template-columns:minmax(130px,max-content) 1fr;margin:4px 0 14px}
+.facts dt{padding:9px 20px 9px 0;border-top:1px solid var(--line);color:var(--muted)}
+.facts dd{margin:0;padding:9px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.where{margin:16px 0 0;padding:14px 18px;border-radius:14px;background:var(--tint);white-space:pre-line}
+.where a{color:inherit}
+.options{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin-top:12px}
+.options button{min-height:44px;padding:8px 16px;border:0;border-radius:12px;background:none;box-shadow:inset 0 0 0 1px var(--edge);font-size:17px;line-height:1.4;text-align:left}
+.options button:hover:not(:disabled){background:var(--tint)}
+.hint{margin:14px 0 0;color:var(--muted);font-size:16px}
+.sources{margin-top:14px;font-size:16px}
+.sources summary{color:var(--muted);cursor:pointer}
 .sources ul{margin:8px 0 0;padding-left:20px}
-.sources li{margin:3px 0}
+.sources li{margin:4px 0}
 .sources .locator{color:var(--muted)}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin-top:12px}
-.card{display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
-.card img{width:74px;height:96px;object-fit:cover;flex:none}
-.card h4{margin:0 0 2px;font-size:15px}
-.card p{margin:0;color:var(--muted);font-size:13px}
-.actions{display:inline-flex;gap:8px;margin:14px 20px 0 0;vertical-align:middle}
-.rate{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px;vertical-align:middle;color:var(--muted);font-size:14.5px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:4px 22px;margin-top:14px}
+.card{display:flex;gap:14px;padding:12px 0;border-top:1px solid var(--line)}
+.card img{width:74px;height:96px;object-fit:cover;flex:none;border-radius:8px}
+.card h4{margin:0 0 2px;font-size:17px}
+.card p{margin:0;color:var(--muted);font-size:16px}
+.card a{font-size:16px}
+.actions{display:inline-flex;gap:8px;margin:18px 22px 0 0;vertical-align:middle}
+.rate{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:18px;vertical-align:middle;color:var(--muted);font-size:17px}
 .rate-buttons{display:inline-flex;flex-wrap:wrap;gap:6px}
-.rate button{padding:4px 11px;border:1px solid var(--line);border-radius:2px;background:#fff;font-size:14.5px;color:var(--ink)}
-.rate button:hover:not(:disabled){border-color:var(--navy)}
-.listen{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border:1px solid var(--line);border-radius:2px;background:#fff;font-size:14.5px}
-.listen:hover:not(:disabled){border-color:var(--navy)}
-.dock{margin-top:10px}
+.rate button,.listen{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 17px;border:0;border-radius:12px;background:none;box-shadow:inset 0 0 0 1px var(--edge);color:var(--ink);font-size:17px;transition:background .18s}
+.rate button:hover:not(:disabled),.listen:hover:not(:disabled){background:var(--tint)}
+.dock{margin-top:12px}
 .dock audio{width:100%}
 .waiting{margin:0;color:var(--muted)}
 .waiting::after{content:"";display:inline-block;width:1.2em;text-align:left;animation:dots 1.2s steps(4,end) infinite}
 @keyframes dots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
 .failed{margin:0 0 8px;color:var(--error)}
-.composer-area{background:var(--wall);padding:14px 20px 12px}
-.status{min-height:1.2em;margin:0 0 6px;color:var(--muted);font-size:13.5px}
-.status.recording{color:var(--error);font-weight:600}
-.composer{display:flex;align-items:stretch;border:2px solid var(--navy);background:#fff}
-.composer:focus-within{box-shadow:0 0 0 3px rgba(0,160,232,.45)}
-.composer textarea{flex:1;min-width:0;border:0;outline:0;resize:none;background:transparent;padding:13px 14px;max-height:160px;font-size:18px;line-height:1.4}
-.round{display:inline-flex;align-items:center;gap:7px;padding:0 15px;border:0;border-radius:0;background:transparent;color:var(--navy);font:600 17px/1 var(--sign)}
-.round:hover:not(:disabled){background:var(--soft)}
-.round.send{padding:0 24px;background:var(--navy);color:#fff}
-.round.send:hover:not(:disabled){background:var(--navy-dark)}
-.round.send:disabled{opacity:1;background:#8d90bf}
-.round.stop{background:var(--error);color:#fff}
-.foot{color:var(--muted);font-size:13.5px}
-.small-print{margin:8px 0 0;line-height:1.5}
-.small-print>p{display:inline;margin:0 6px 0 0}
-.board .from{margin:12px 0 0;font-size:14.5px}
-.capture{display:flex;align-items:center;gap:10px;margin:0 0 6px;font-size:13.5px;color:var(--muted)}
-.capture audio{height:32px}
+.capture,.followup-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 4px 8px;font-size:16.5px;color:var(--muted)}
+.capture audio{height:36px;max-width:100%}
 /* 2026-12-09: the question log notice line, its «Хадгалуулахгүй» switch and the personal-data warning (question log report 3.5) */
-.linkish{padding:0;border:0;background:none;color:var(--accent-dark);text-decoration:underline;font-size:inherit}
-.log-line{margin:8px 0 0;color:var(--muted);font-size:13.5px}
-.pii-warn{margin:6px 0 0;color:var(--warn);font-size:14px}
-.log-details h3{margin:6px 0 2px;font-size:15px}
-.log-details ul{margin:0;padding-left:20px;font-size:14.5px}
-.followup-bar{display:flex;align-items:center;gap:10px;margin:0 0 6px;font-size:13.5px;color:var(--muted)}
-dialog{border:2px solid var(--navy);border-radius:0;padding:0;max-width:520px;width:calc(100% - 32px);color:var(--ink)}
-dialog::backdrop{background:rgba(18,20,92,.35)}
-.dialog-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--line)}
-.dialog-head h2{margin:0;font-size:18px}
-.dialog-body{padding:16px 18px;display:grid;gap:12px}
-.dialog-body label{display:grid;gap:4px;font-size:14.5px}
-.dialog-body select,.dialog-body input[type=password]{padding:9px;border:1px solid #8a90ad;border-radius:2px;background:#fff}
-.dialog-body .check{display:flex;gap:8px;align-items:flex-start}
-.small{font-size:13px;color:var(--muted);margin:0}
-.workspace{flex:1;display:flex;min-height:0}
-.chat{flex:1;display:flex;flex-direction:column;min-width:0}
-.knowledge{width:390px;flex:none;display:flex;flex-direction:column;border-left:1px solid var(--line);background:#fff;min-height:0}
+.linkish{padding:6px 0;border:0;background:none;color:var(--accent-dark);text-decoration:underline;text-underline-offset:3px;font-size:inherit}
+.pii-warn{margin:8px 4px 0;color:var(--warn);font-size:16.5px}
+.log-details h3{margin:6px 0 2px;font-size:17px}
+.log-details ul{margin:0;padding-left:20px}
+dialog{width:calc(100% - 32px);max-width:520px;padding:0;border:0;border-radius:20px;background:var(--sheet);color:var(--ink);box-shadow:0 24px 70px -20px rgba(45,52,42,.45)}
+dialog::backdrop{background:rgba(58,66,56,.32)}
+.dialog-head{display:flex;align-items:center;justify-content:space-between;padding:14px 12px 4px 24px}
+.dialog-head h2{margin:0;font-size:21px}
+.dialog-body{padding:10px 24px 24px;display:grid;gap:14px;font-size:17px}
+.dialog-body label{display:grid;gap:5px}
+.dialog-body select,.dialog-body input[type=password]{min-height:48px;padding:0 12px;border:1px solid var(--edge);border-radius:12px;background:var(--sheet)}
+.dialog-body .check{display:flex;gap:10px;align-items:flex-start}
+.small{font-size:16px;color:var(--muted);margin:0}
+/* ---- the knowledge tree beside the talk: opened with its button */
+.knowledge{width:390px;flex:none;display:flex;flex-direction:column;border-left:1px solid #d9dfd8;background:var(--sheet);min-height:0}
 .app.tree-closed .knowledge{display:none}
-.k-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
-.k-tabs{display:flex;gap:4px;padding:3px;border-radius:2px;background:var(--soft)}
-.k-tab{padding:6px 11px;border:0;border-radius:2px;background:transparent;font-size:14px;color:var(--muted)}
-.k-tab.on{background:#fff;color:var(--ink);font-weight:600;}
-.k-close{padding:4px 10px}
-.k-body{flex:1;overflow-y:auto;padding:12px}
-.k-now{margin:0 0 12px;padding:10px 12px;border-radius:2px;background:var(--soft);font-size:13.5px;line-height:1.45}
+.k-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px 0 18px}
+.k-tabs{display:flex;gap:18px}
+.k-tab{min-height:44px;padding:0;border:0;border-bottom:2px solid transparent;background:none;font-size:16.5px;color:var(--muted)}
+.k-tab.on{border-color:var(--accent);color:var(--ink);font-weight:600}
+.k-body{flex:1;overflow-y:auto;padding:14px 18px 22px;font-size:16px}
+.k-now{margin:0 0 14px;padding:12px 14px;border-radius:12px;background:var(--soft);line-height:1.5}
 .k-now strong{display:block;margin-bottom:2px}
 .k-now .ok{color:var(--accent-dark)}
 .k-now .miss{color:var(--warn)}
-.k-intro{margin:0 0 10px;color:var(--muted);font-size:13px}
-.k-domain{margin:0 0 6px;padding:8px 10px;border:1px solid var(--line);border-radius:2px;transition:background .2s,border-color .2s}
-.k-domain.hit{border-color:var(--accent);background:#f3f4fc;box-shadow:0 0 0 2px rgba(29,32,137,.18)}
-.k-domain.asked{border-color:#c9a24a;border-style:dashed;background:#fffaf0}
-.k-dhead{display:flex;align-items:center;gap:8px}
-.k-num{display:grid;place-items:center;width:22px;height:22px;flex:none;border-radius:2px;background:var(--soft);color:var(--accent-dark);font-size:12px;font-weight:700}
-.k-domain.hit .k-num{background:var(--accent);color:#fff}
-.k-dhead strong{font-size:14.5px}
-.k-counts{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0 0 30px}
-.k-count{padding:1px 7px;border-radius:2px;font-size:11.5px;border:1px solid}
-.k-count.site{color:#1f4e8c;border-color:#b9cdea;background:#f1f6fd}
-.k-count.school{color:#22643f;border-color:#b6dcc4;background:#f0f9f3}
-.k-chips{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0 0 30px}
-.k-chip{padding:1px 8px;border:1px solid var(--line);border-radius:2px;background:#fff;font-size:12px;color:var(--ink)}
-.k-chip.hit{background:var(--accent);border-color:var(--accent);color:#fff}
-.k-set{margin:0 0 10px;padding:11px 12px;border:1px solid var(--line);border-left-width:4px;border-radius:2px}
-.k-set.site,.k-set.stored{border-left-color:#3b6fb6}
-.k-set.school{border-left-color:#2f855a}
-.k-set.tree{border-left-color:var(--accent)}
-.k-set h4{margin:0 0 4px;font-size:14.5px}
-.k-all{margin-top:8px;padding:5px 12px;border:1px solid var(--accent);border-radius:2px;background:#fff;color:var(--accent-dark);font-size:13.5px;font-weight:600}
-.k-all:hover{background:var(--soft)}
-.dv{position:fixed;inset:0;z-index:60;display:flex;align-items:stretch;justify-content:center;padding:24px;background:rgba(18,20,92,.45)}
-.dv-box{display:flex;flex-direction:column;width:min(1280px,100%);max-height:100%;border-radius:0;background:#fff;overflow:hidden}
-.dv-head{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
-.dv-head h3{margin:0;font-size:17px;flex:1}
-.dv-head input{width:min(320px,45vw);padding:7px 10px;border:1px solid var(--line);border-radius:2px}
-.dv-note{margin:0;padding:8px 16px;color:var(--muted);font-size:13px;border-bottom:1px solid var(--line)}
-.dv-tabs{display:flex;flex-wrap:wrap;gap:6px;padding:8px 16px;border-bottom:1px solid var(--line)}
-.dv-tabs button{padding:5px 11px;border:1px solid var(--line);border-radius:2px;background:#fff;font-size:13.5px}
-.dv-tabs button.on{background:var(--accent);border-color:var(--accent);color:#fff}
-.dv-body{overflow:auto;padding:0 16px 16px}
-.dv-body table{width:100%;border-collapse:collapse;font-size:13.5px}
-.dv-body th{position:sticky;top:0;z-index:1;padding:8px 6px;background:var(--soft);text-align:left;font-weight:600;border-bottom:1px solid var(--line)}
-.dv-body td{padding:6px;vertical-align:top;border-bottom:1px solid var(--line);white-space:pre-line}
-.dv-body tr:hover td{background:#f6f7fc}
-.dv-body details summary{cursor:pointer;color:var(--accent-dark)}
-.dv-count{padding:8px 0;color:var(--muted);font-size:13px}
-@media (max-width:700px){.dv{padding:0}.dv-box{border-radius:0}.dv-head{flex-wrap:wrap}.dv-head input{width:100%}}
-.k-set ul{margin:0;padding-left:18px;font-size:13.5px}
+.k-intro{margin:0 0 12px;color:var(--muted);font-size:15.5px}
+.k-domain{margin:0 -8px;padding:11px 8px;border-top:1px solid var(--line);transition:background .2s}
+.k-domain.hit{border-radius:12px;background:var(--tint)}
+.k-domain.asked{border-radius:12px;background:#f5eedd}
+.k-dhead{display:flex;align-items:baseline;gap:8px}
+.k-num{flex:none;width:20px;color:var(--muted)}
+.k-dhead strong{font-weight:600}
+.k-counts{display:flex;flex-wrap:wrap;gap:0 12px;margin:2px 0 0 28px;font-size:15px}
+.k-count.site{color:#3c5a7d}
+.k-count.school{color:#356046}
+.k-chips{display:flex;flex-wrap:wrap;gap:5px;margin:7px 0 0 28px}
+.k-chip{padding:2px 9px;border-radius:7px;background:var(--soft);font-size:15px}
+.k-domain.hit .k-chip{background:var(--sheet)}
+.k-domain.hit .k-chip.hit,.k-chip.hit{background:var(--accent);color:var(--on)}
+.k-set{margin:0;padding:13px 0;border-top:1px solid var(--line)}
+.k-set h4{margin:0 0 4px;font-size:17px}
+.k-set.site h4,.k-set.stored h4{color:#3c5a7d}
+.k-set.school h4{color:#356046}
+.k-set ul{margin:0;padding-left:18px}
 .k-set li{margin:2px 0}
-.k-feeds{display:flex;flex-wrap:wrap;gap:4px;margin-top:7px}
+.k-feeds{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.k-all{min-height:42px;margin-top:10px;padding:0 15px;border:0;border-radius:11px;background:none;box-shadow:inset 0 0 0 1px var(--edge)}
+.k-all:hover{background:var(--tint)}
+.dv{position:fixed;inset:0;z-index:60;display:flex;align-items:stretch;justify-content:center;padding:24px;background:rgba(58,66,56,.36)}
+.dv-box{display:flex;flex-direction:column;width:min(1280px,100%);max-height:100%;border-radius:20px;background:var(--sheet);overflow:hidden}
+.dv-head{display:flex;align-items:center;gap:12px;padding:14px 14px 8px 22px}
+.dv-head h3{margin:0;font-size:21px;flex:1}
+.dv-head input{width:min(320px,45vw);min-height:46px;padding:0 14px;border:1px solid var(--edge);border-radius:12px;background:var(--sheet)}
+.dv-note{margin:0;padding:0 22px 10px;color:var(--muted);font-size:16px}
+.dv-note:empty{display:none}
+.dv-tabs{display:flex;flex-wrap:wrap;gap:6px;padding:0 22px 12px}
+.dv-tabs button{min-height:42px;padding:0 14px;border:0;border-radius:11px;background:none;box-shadow:inset 0 0 0 1px var(--edge);font-size:16px}
+.dv-tabs button.on{background:var(--tint);box-shadow:inset 0 0 0 1.5px var(--accent);font-weight:600}
+.dv-body{overflow:auto;padding:0 22px 18px}
+.dv-body table{width:100%;border-collapse:collapse;font-size:16px}
+.dv-body th{position:sticky;top:0;z-index:1;padding:9px 12px 9px 0;background:var(--sheet);text-align:left;font-weight:600;box-shadow:inset 0 -1px 0 var(--edge)}
+.dv-body td{padding:8px 12px 8px 0;vertical-align:top;border-bottom:1px solid var(--line);white-space:pre-line}
+.dv-body tr:hover td{background:var(--soft)}
+.dv-body details summary{cursor:pointer;color:var(--accent-dark)}
+.dv-count{padding:8px 0;color:var(--muted);font-size:16px}
 /* Where in the tree an answer came from is for whoever opened the tree. */
 .app:not(.tree-open) .kplace{display:none}
-.kplace{display:flex;align-items:center;gap:7px;margin:12px 0 0;padding:6px 10px;border-radius:2px;background:var(--soft);font-size:13px;color:var(--ink);cursor:pointer;border:0;text-align:left;width:100%}
-.kplace:hover{background:#dfe3f3}
-.kdot{width:9px;height:9px;border-radius:50%;flex:none;background:#3b6fb6}
-.kdot.school{background:#2f855a}
-.kdot.miss{background:#c9a24a}
-@media (max-width:1100px){.knowledge{position:fixed;top:0;right:0;bottom:0;z-index:30;width:min(390px,94vw);box-shadow:-8px 0 30px rgba(0,0,0,.15)}.app:not(.tree-open) .knowledge{display:none}.app.tree-closed.tree-open .knowledge{display:flex}}
-@media (max-width:600px){.top{padding:8px 12px}.scroll{padding:16px 14px}.composer-area{padding:10px 12px}.top-actions{gap:2px}.top-actions .ghost{flex-direction:column;gap:1px;padding:4px 6px;font-size:12.5px;line-height:1.2}.brand{gap:8px}.brand img{width:28px}.brand strong{font-size:16px}.brand small{display:none}.facts{grid-template-columns:1fr}.facts dt{padding:8px 0 0;border:0}.facts dd{padding:0 0 8px}.board h1{font-size:27px}.directory button{grid-template-columns:1fr auto;gap:1px 10px;padding:10px 14px}.directory small{grid-column:1/-1}.round{padding:0 12px}.round .word{display:none}.round.send{padding:0 16px}}
-/* The entrance (12/26): the school's corridor and its two doors, the blue and the red half of its mark. The visitors'
-   door stands open; the staff door is shut and has a lock. */
-.hall{--ground:118px;min-height:100%;display:flex;flex-direction:column;align-items:center;background:var(--wall);text-align:center}
-.hall-sign{display:flex;align-items:center;gap:12px;margin-top:clamp(18px,4vh,40px);font:400 18px/1.2 var(--sign);color:var(--navy)}
-.hall-sign img{width:46px;height:auto}
-.loading{margin:40vh 16px 0;text-align:center;color:var(--muted)}
-.hall-hello{margin:clamp(10px,2.4vh,24px) 0 0;font:400 20px/1.3 var(--sign);color:var(--navy)}
-.hall h1{margin:2px 14px clamp(14px,2.6vh,28px);font-size:clamp(27px,min(4.8vh,7.8vw),44px);line-height:1.15;text-wrap:balance;color:var(--navy)}
-.doors{flex:1;display:flex;justify-content:center;align-items:flex-end;gap:clamp(18px,9vw,150px);width:100%;padding:0 14px;background:linear-gradient(to top,var(--floor) var(--ground),#fff var(--ground),#fff calc(var(--ground) + 12px),transparent calc(var(--ground) + 12px))}
-.door{display:flex;flex-direction:column;align-items:center;width:clamp(148px,25vw,300px);padding:0;border:0;background:none;color:var(--ink)}
-.door:focus-visible{outline-offset:6px}
-.plate{margin-bottom:12px;padding:8px 24px 7px;background:var(--navy);color:#fff;font:600 clamp(21px,3vh,28px)/1.15 var(--sign);letter-spacing:.02em}
-.opening{position:relative;height:clamp(230px,100vh - 392px,500px);aspect-ratio:1/2;max-width:100%;border:9px solid #fff;border-bottom:0;background:#ffe9a8;perspective:1000px}
-/* Light from the open room falls on the floor in front of the door. */
-.opening::after{content:"";position:absolute;left:0;right:-30%;top:100%;height:var(--ground);background:linear-gradient(#ffe9a8,rgba(255,233,168,0));clip-path:polygon(0 0,77% 0,100% 100%,8% 100%)}
-.door-staff .opening::after{content:none}
-.door-staff .opening{background:#5d0a10}
-.leaf{position:absolute;inset:0;background:var(--navy);transform-origin:left center;transform:rotateY(38deg);transition:transform .45s ease}
-.pane{position:absolute;left:24%;right:24%;top:10%;height:44%;background:linear-gradient(118deg,#cfeafb 0 38%,#e9f6fe 38% 52%,#cfeafb 52%)}
-.handle{position:absolute;right:9%;top:56%;width:7px;height:15%;background:#e4e7f2}
-.door:hover .leaf,.door:focus-visible .leaf{transform:rotateY(56deg)}
-.door.going .leaf{transform:rotateY(86deg)}
-.door-staff .plate{background:var(--red)}
-.door-staff .leaf{background:var(--red);transform:none}
-.door-staff:hover .leaf,.door-staff:focus-visible .leaf{transform:rotateY(9deg)}
-.door-staff.going .leaf{transform:rotateY(86deg)}
-.lock{position:absolute;right:7%;top:37%;width:19%;aspect-ratio:3/4;background:#fff}
-.lock::before{content:"";position:absolute;left:50%;top:22%;width:34%;aspect-ratio:1;border-radius:50%;background:var(--ink);transform:translateX(-50%)}
-.lock::after{content:"";position:absolute;left:50%;top:44%;width:14%;height:34%;background:var(--ink);transform:translateX(-50%)}
-.door-says{position:relative;height:var(--ground);padding-top:14px;font-size:16.5px;line-height:1.4}
-@media (max-width:600px){.hall{--ground:136px}.door-says{font-size:15.5px}.opening{height:clamp(200px,100vh - 430px,310px)}}
+.kplace{display:flex;align-items:center;gap:9px;width:100%;margin:14px 0 0;padding:9px 13px;border:0;border-radius:11px;background:var(--soft);font-size:16px;text-align:left}
+.kplace:hover{background:var(--tint)}
+.kdot{width:9px;height:9px;border-radius:50%;flex:none;background:#5a7ba1}
+.kdot.school{background:#4c8262}
+.kdot.miss{background:#b6904a}
+@media (max-width:1100px){.knowledge{position:fixed;top:0;right:0;bottom:0;z-index:30;width:min(390px,94vw);box-shadow:-10px 0 40px -10px rgba(45,52,42,.35)}.app:not(.tree-open) .knowledge{display:none}.app.tree-closed.tree-open .knowledge{display:flex}}
+/* On a narrow screen each row of a table is read from top to bottom. */
+@media (max-width:900px){.dv{padding:0}.dv-box{border-radius:0}.dv-head{flex-wrap:wrap;padding-left:18px}.dv-head h3{flex:1 1 0;min-width:0;font-size:19px}.dv-head input{order:3;width:100%}.dv-note,.dv-tabs,.dv-body{padding-left:18px;padding-right:18px}.dv-body table,.dv-body tbody,.dv-body tr,.dv-body td{display:block}.dv-body thead{display:none}.dv-body tr{padding:11px 0;border-bottom:1px solid var(--edge)}.dv-body td{padding:2px 0;border:0;overflow-wrap:anywhere}.dv-body td:empty{display:none}.dv-body td::before{content:attr(data-label) ": ";color:var(--muted)}}
+@media (max-width:600px){.top{gap:6px;padding:8px 6px 6px 14px}.brand strong{font-size:16.5px;white-space:nowrap}.brand.leads strong::before{width:7px;height:7px;margin-right:6px}.brand small{display:none}.top-actions{gap:0}.top-actions .ghost{flex-direction:column;gap:1px;min-width:44px;min-height:48px;padding:3px 4px;font-size:13px;line-height:1.2}.top-actions .ghost svg{display:block}.scroll{padding:10px 14px 18px}.composer-area{padding:6px 12px 0}.start .composer-area{padding-top:14px}.start .ask-title{margin-bottom:14px}.small-print{padding:8px 16px 11px;font-size:15px}.ready button{grid-template-columns:1fr;gap:0;padding:9px 12px}.ready small{font-size:16px}.body{padding:18px 18px 16px;border-radius:18px}.user{margin:28px 4px 10px}.answer .lead{font-size:22px}.answer .people li,.facts{grid-template-columns:minmax(0,1fr)}.facts dt{padding:9px 0 0}.facts dd{padding:0 0 9px;border:0}.round{padding:0 15px}.app:not(.start) .round .word{display:none}.round.send,.start .round.send{padding:0 20px}}
 /* A low window keeps its room for the questions. */
-@media (max-height:700px){.composer-area{padding-top:8px;padding-bottom:8px}.scroll{padding-top:14px}.directory button{padding-top:7px;padding-bottom:7px}.small-print{margin-top:4px}}
-@media (prefers-reduced-motion:reduce){.leaf{transition:none}}
+@media (max-height:700px){.start .composer-area{padding-top:8px}.start .ask-title{margin-bottom:12px;font-size:30px}.start .composer textarea{min-height:54px;padding-top:10px}.ready button{padding-top:8px;padding-bottom:8px}.small-print{padding-top:6px;padding-bottom:8px}.shows span:nth-child(3){display:none}}
+@media (max-height:520px){.shows{display:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}}
+/* Windows high contrast draws no shadows: the edges are given as lines. */
+@media (forced-colors:active){.composer,.round,.rate button,.listen,.options button,.body,.way,.press{border:1px solid ButtonText}.composer:focus-within{outline:3px solid Highlight;outline-offset:2px}}
+@media print{html,body,.app{height:auto}.workspace,.chat{display:block}.scroll{overflow:visible}.top-actions,.composer-area,.small-print,.actions,.rate,.knowledge{display:none!important}}
 </style>
 </head>
 <body>
 <p id="loading" class="loading">Ачаалж байна…</p>
-<section id="entry" class="hall" aria-labelledby="entryTitle" hidden>
-  <div class="hall-sign"><img src="/logo.png" alt="" width="80" height="85"><span>Шинэ Монгол технологийн коллеж</span></div>
-  <p class="hall-hello">Сайн байна уу!</p>
-  <h1 id="entryTitle">Та зочин уу, админ уу?</h1>
-  <div class="doors">
-    <button id="enterVisitor" class="door" type="button">
-      <span class="plate">Зочин</span>
-      <span class="opening" aria-hidden="true"><span class="leaf"><span class="pane"></span><span class="handle"></span></span></span>
-      <span class="door-says">Сургуулийн талаар асууна.<br>Бүртгэл хэрэггүй.</span>
+<section id="entry" class="entry" aria-labelledby="entryTitle" hidden>
+  <div class="entry-top"><h1 id="entryTitle"><span>Сайн байна уу.</span> <span>Та зочин уу, админ уу?</span></h1><p>Шинэ Монгол технологийн коллеж</p></div>
+  <div class="ways">
+    <button id="enterVisitor" class="way" type="button" aria-label="Зочин. Сургуулийн талаар асууна.">
+      <span class="shows" aria-hidden="true"><span class="first">Сургалтын төлбөр хэд вэ?</span><span>Ямар мэргэжлээр сургадаг вэ?</span><span>Сургалтын алба хаана байдаг вэ?</span></span>
+      <span><span class="word">Зочин</span><span class="does"><span>Сургуулийн талаар асууна.</span><span class="press">Асуулт асуух</span></span></span>
     </button>
-    <button id="enterStaff" class="door door-staff" type="button">
-      <span class="plate">Админ</span>
-      <span class="opening" aria-hidden="true"><span class="leaf"><span class="lock"></span><span class="handle"></span></span></span>
-      <span class="door-says">Сургуулийн мэдээллийг засна.<br>Нууц үгээр нэвтэрнэ.</span>
+    <button id="enterStaff" class="way way-staff" type="button" aria-label="Админ. Мэдээллийг засна, нууц үгээр нэвтэрнэ.">
+      <span class="shows" aria-hidden="true"><span>Багшийн өрөө</span><span class="room"><s>604</s> <b>406</b></span></span>
+      <span><span class="word">Админ</span><span class="does"><span>Мэдээллийг засна.</span><span class="press">Нэвтрэх</span></span></span>
     </button>
   </div>
 </section>
 <noscript><p>Энэ хуудсанд JavaScript хэрэгтэй.</p></noscript>
-<div class="app tree-closed" id="app" hidden>
+<div class="app start tree-closed" id="app" hidden>
   <header class="top">
-    <button id="toEntry" class="brand" type="button" title="Эхлэл рүү буцах">
-      <img src="/logo.png" alt="" width="80" height="85">
-      <span><strong>ШМТК · Ухаалаг туслах</strong><small>Шинэ Монгол технологийн коллеж</small></span>
-    </button>
+    <button id="toEntry" class="brand" type="button" title="Эхлэл рүү буцах"><strong>Ухаалаг туслах</strong><small>Шинэ Монгол технологийн коллеж</small></button>
     <div class="top-actions">
       <button id="toggleTree" class="ghost" type="button" title="Мэдлэгийн мод ба мэдээллийн сан" aria-controls="knowledge"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="4.5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M12 6.5V17M12 11H5v6M12 11h7v6"/></svg><span>Мэдлэгийн мод</span></button>
       <button id="newChat" class="ghost" type="button" title="Яриаг цэвэрлэж шинээр эхлэх"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Шинэ яриа</span></button>
@@ -260,27 +281,13 @@ dialog::backdrop{background:rgba(18,20,92,.35)}
   <div class="chat">
   <main id="scroll" class="scroll">
     <div class="column">
-      <section id="welcome" class="board">
-        <h1>Юу мэдмээр байна?</h1>
-        <p>Асуултаа доор бичээрэй. Эсвэл эндээс сонгоно уу.</p>
-        <ul class="directory" aria-label="Жишээ асуултууд">
-          <li><button type="button" data-example="Элсэлтийн шалгалтад ямар ямар хичээл ордог вэ?"><small>Элсэлт</small>Элсэлтийн шалгалтад ямар ямар хичээл ордог вэ?</button></li>
-          <li><button type="button" data-example="Сургалтын төлбөр хэд вэ?"><small>Төлбөр</small>Сургалтын төлбөр хэд вэ?</button></li>
-          <li><button type="button" data-example="Ямар ямар мэргэжлээр сургадаг вэ?"><small>Мэргэжил</small>Ямар ямар мэргэжлээр сургадаг вэ?</button></li>
-          <li><button type="button" data-example="Төгсөөд Японд үргэлжлүүлж сурч болох уу?"><small>Төгсөөд</small>Төгсөөд Японд үргэлжлүүлж сурч болох уу?</button></li>
-          <li><button type="button" data-example="Сургалтын алба хаана байдаг вэ?"><small>Алба, өрөө</small>Сургалтын алба хаана байдаг вэ?</button></li>
-          <li><button type="button" data-example="Номын сан хаана байдаг вэ?"><small>Номын сан</small>Номын сан хаана байдаг вэ?</button></li>
-          <li><button type="button" data-example="Компьютерын ухааны тэнхимийн эрхлэгч хэн бэ?"><small>Багш</small>Компьютерын ухааны тэнхимийн эрхлэгч хэн бэ?</button></li>
-          <li><button type="button" data-example="Сургуультай танилцаж болох уу?"><small>Танилцах</small>Сургуультай танилцаж болох уу?</button></li>
-        </ul>
-        <p class="from">Хариулт сургуулийн сайт, сургуулиас өгсөн мэдээллээс гарна. <span id="updated" hidden></span></p>
-      </section>
       <div id="messages" class="messages" role="log" aria-label="Яриа" aria-live="polite"></div>
     </div>
   </main>
 
   <section class="composer-area" aria-label="Асуултаа илгээх">
     <div class="column">
+      <h1 class="ask-title">Юу мэдмээр байна?</h1>
       <div id="followupBar" class="followup-bar" hidden><span>Өмнөх асуултын тодруулгад богино хариулж болно.</span><button id="clearFollowup" class="ghost" type="button">Өөр асуулт асуух</button></div>
       <div id="capture" class="capture" hidden><span>Таны бичлэг:</span><audio id="capturePlayer" controls preload="metadata"></audio><button id="removeCapture" class="ghost" type="button">Хасах</button></div>
       <p id="status" class="status" role="status" aria-live="polite"></p>
@@ -292,12 +299,23 @@ dialog::backdrop{background:rgba(18,20,92,.35)}
         <button id="send" class="round send" type="submit" disabled aria-label="Илгээх" title="Илгээх · Enter">Асуух</button>
       </form>
       <p id="piiWarn" class="pii-warn" role="status" hidden><span id="piiText"></span> <button id="piiStrip" class="linkish" type="button">Хасаад илгээх</button> · <button id="piiEdit" class="linkish" type="button">Засах</button></p>
-      <div class="small-print">
-      <p id="logLine" class="log-line" hidden><span id="logText"></span> <button id="noLog" class="linkish" type="button" aria-pressed="false">Хадгалуулахгүй</button> · <button id="logMore" class="linkish" type="button">Дэлгэрэнгүй</button></p>
-      <p id="micNotice" class="foot" hidden>«Ярих» дарвал таны яриаг бичвэр болгохын тулд Google руу илгээнэ.</p>
-      </div>
+      <section id="welcome">
+        <ul class="ready" aria-label="Жишээ асуултууд">
+          <li><button type="button" data-example="Элсэлтийн шалгалтад ямар ямар хичээл ордог вэ?"><small>Элсэлт</small><span>Элсэлтийн шалгалтад ямар ямар хичээл ордог вэ?</span></button></li>
+          <li><button type="button" data-example="Сургалтын төлбөр хэд вэ?"><small>Төлбөр</small><span>Сургалтын төлбөр хэд вэ?</span></button></li>
+          <li><button type="button" data-example="Ямар ямар мэргэжлээр сургадаг вэ?"><small>Мэргэжил</small><span>Ямар ямар мэргэжлээр сургадаг вэ?</span></button></li>
+          <li><button type="button" data-example="Төгсөөд Японд үргэлжлүүлж сурч болох уу?"><small>Төгсөөд</small><span>Төгсөөд Японд үргэлжлүүлж сурч болох уу?</span></button></li>
+          <li><button type="button" data-example="Сургалтын алба хаана байдаг вэ?"><small>Алба, өрөө</small><span>Сургалтын алба хаана байдаг вэ?</span></button></li>
+          <li><button type="button" data-example="Сургуультай танилцаж болох уу?"><small>Танилцах</small><span>Сургуультай танилцаж болох уу?</span></button></li>
+        </ul>
+        <p class="from">Хариулт сургуулийн сайт, сургуулиас өгсөн мэдээллээс гарна. <span id="updated" hidden></span></p>
+      </section>
     </div>
   </section>
+  <div class="small-print">
+  <p id="logLine" class="log-line" hidden><span id="logText"></span> <button id="noLog" class="linkish" type="button" aria-pressed="false">Хадгалуулахгүй</button> · <button id="logMore" class="linkish" type="button">Дэлгэрэнгүй</button></p>
+  <p id="micNotice" class="foot" hidden>«Ярих» дарвал таны яриаг бичвэр болгохын тулд Google руу илгээнэ.</p>
+  </div>
   </div>
   <aside id="knowledge" class="knowledge" aria-label="Мэдлэгийн мод ба мэдээллийн сан">
     <div class="k-head">

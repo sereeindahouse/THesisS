@@ -150,6 +150,27 @@ class StoreTests(Case):
         self.store.put_back(before, EMAIL, instead_of=mine)
         self.assertIn('604', self.store.over(self.base).answer('А.Сарнай багшийн өрөө хаана вэ?')['answer'])
 
+    def test_the_newest_change_knows_what_it_was_made_from(self):
+        # 12/26 review: after going back and saving again, the line below the newest change is one that was taken back.
+        self.edit('staff', 'А.Сарнай', room='406')
+        first = self.store.active_name()
+        self.edit('staff', 'В.Болорхон', role='Ахлах багш')
+        self.store.put_back(first, EMAIL)
+        self.edit('staff', 'А.Сарнай', role='Эрхлэгч')
+        rows = self.store.versions()
+        self.assertEqual([(row['active'], row.get('undone', False)) for row in rows],
+                         [(True, False), (False, True), (False, False), (False, False)])
+        self.assertEqual(first, rows[0]['parent'])
+        self.store.put_back(rows[0]['parent'], EMAIL, instead_of=rows[0]['version'])
+        self.assertEqual([row.get('undone', False) for row in self.store.versions()], [True, True, False, False])
+        self.assertEqual('', self.store.versions()[2]['parent'])
+        # Saved before versions said so: nothing is claimed about what is older than such a one.
+        file = self.root / 'runtime/admin/versions' / (first + '.json')
+        old = json.loads(file.read_text(encoding='utf-8'))
+        del old['parent']
+        file.write_text(json.dumps(old, ensure_ascii=False), encoding='utf-8')
+        self.assertIsNone(self.store.versions()[2]['parent'])
+
     def test_the_history_says_what_changed(self):
         self.edit('staff', 'А.Сарнай', room='406')
         self.assertEqual('Ажилтан: А.Сарнай — Өрөө: 604 → 406', self.store.versions()[0]['note'])

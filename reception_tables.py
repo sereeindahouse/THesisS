@@ -4452,12 +4452,12 @@ class ReceptionAnswerPath:
                         result['answer'] = 'Хуваариар бол ' + re.sub(r'^Хуваарийн дагуу\s*', '', result['answer'])
                 return result
             if intent == 'teacher_meet':
-                text = person.name + ' — ' + (person.role or 'багш') + '.' + self._workplace(person)
+                text = person.name + ' — ' + (person.role or 'ажилтан') + '.' + self._workplace(person)
                 schedule = self._teacher_schedule(person, now) if self.complete else None
                 if schedule and re.search(r'одоо|өрөөндөө|байгаа юу|байна уу', query, flags=re.I):
                     plain = self._now_sentence(person, now)
                     if plain:
-                        text = person.name + ' — ' + (person.role or 'багш') + '. ' + plain + self._workplace(person)
+                        text = person.name + ' — ' + (person.role or 'ажилтан') + '. ' + plain + self._workplace(person)
                 # Staff who teach no lesson: the timetable says nothing about them («хичээлгүй (чөлөөтэй)» read as
                 # available, 11/26).
                 teaches = any(_key(lesson.teacher) == _key(person.name) for lesson in self.tables.timetable)
@@ -4516,7 +4516,7 @@ class ReceptionAnswerPath:
             if not person.room or room is None:
                 # 11/25 (sweep of every teacher): who the person is, that the office room is not recorded, and the
                 # department's teachers' room as the department's; the e-mail and today's lessons follow.
-                text = person.name + ' — ' + (person.role or 'багш') + '. Ажлын өрөө нь бүртгэлд алга.'
+                text = person.name + ' — ' + (person.role or 'ажилтан') + '. Ажлын өрөө нь бүртгэлд алга.'
                 unit = re.sub(r'\s*тэнхим\w*$', '', person.department or '', flags=re.I).strip()
                 shared = next((row for row in (self._department_rooms(unit) if unit else ())
                                if 'багш нарын өрөө' in (row.purpose or '').casefold()), None)

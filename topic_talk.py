@@ -122,6 +122,32 @@ def other_subject(text, before, answer):
     return not dict(TOPICS)[own].search((answer or '').casefold())
 
 
+_POINTS_BACK = re.compile(r'(?<!\w)(?:нь|тэнд|тэндээс|тэндхийн|түүн\w*|тэдн?\w*|тэдгээр\w*|үүн\w*|тэр|энэ|нөгөө\w*)(?!\w)')
+# What the thing before has of its own: a teacher's e-mail, a scholarship's documents, a programme's length.
+_ITS_ADDRESS = re.compile(r'(?<!\w)(?:утас|утсан|и-?мэйл|имейл|мэйл|хаяг|өрөө|тоот|давхар|цаг|хуваарь|эрхлэгч|уулз|холбоо\s+бар|холбогд)\w*')
+_ITS_CONDITIONS = re.compile(r'(?<!\w)(?:бичиг|баримт|материал|шаардлага|хугацаа|гэрээ|сонголт|хөнгөлөлт|тэнц|бүрдүүл|бүртг|элс|орж|орох|авдаг|авах|үнэгүй|хэнд)\w*')
+_ITS_STUDY = re.compile(r'(?<!\w)(?:жил|төгс|ажил|сур|үздэг|үзэх|хичээл|лаборатор|онцлог|орчин|диплом|зэрэг|боловсрол|боломж|цалин|дадлага|кредит)\w*')
+_THE_SCHOOLS = re.compile(r'(?<!\w)(?:танай|танайд|манай|сургуул|коллеж|шмтк)\w*')
+_PROGRAMME = re.compile(r'(?<!\w)' + _NAME)
+
+
+def stands_alone(text, before=None, previous=None):
+    """Whether a message that names a stored answer of its own is asked as typed, not with the thing before it (12/26):
+    «Ямар ямар мэргэжлээр сургадаг вэ?» after the fee was read as «Сургалтын төлбөр ямар ямар мэргэжлээр …» and got the fee
+    again; 54 of the 94 stored wordings joined this way lost their answer. What the thing before may have of its own stays
+    with it: «имэйл хаяг» after a teacher, «ямар бичиг баримт» after a scholarship, «төгсөөд хаана ажиллах вэ» after a
+    programme. ``before``: the subject of the talk; ``previous``: the question just before."""
+    plain = _plain(text)
+    if _THE_SCHOOLS.search(plain):
+        return True
+    if _POINTS_BACK.search(re.sub(r'^\S+\s+\S+\s+нь(?!\w)', '', plain)) or _ITS_ADDRESS.search(plain):
+        return False            # «сургалтын онцлог нь юу вэ» names its thing before «нь»; «онцлог нь юу вэ» does not
+    if before in (OLYMPIAD, SCHOLARSHIP, CLUB, DORMITORY, PAPER, STUDY) and topic_of(text) in (None, FEE, before) and _ITS_CONDITIONS.search(plain):
+        return False
+    return not (_PROGRAMME.search(_plain(previous)) and not _PROGRAMME.search(plain)
+                and _ITS_STUDY.search(plain) and not re.search(r'(?<!\w)мэргэж', plain))
+
+
 def whole_question(text, topic=None, previous=None):
     """The full question a short or everyday message means, or None. ``topic``: what the talk was about before it;
     ``previous``: the question just before."""

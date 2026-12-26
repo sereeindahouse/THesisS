@@ -1533,6 +1533,9 @@ class QuestionPlanner:
             unit = re.fullmatch(r'(.+?)\s+тэнхим(?:ийн)?(?:\s+(?:багш(?:\s*нар\w*)?|ажилтн\w*|бусад\s+багш\s*нар\w*))?', entity, re.I)
             if unit:
                 entity = unit.group(1) + ' тэнхим'
+        # «Танай имэйл хаяг юу вэ?» then «Хэдэн цагт ажилладаг вэ?»: the school's hours, not the address's (12/26).
+        if re.fullmatch(r'(?:танай|манай|сургуулийн)\s+(?:сургуулийн\s+)?(?:и-?мэйл|имейл|мэйл|утас|утасны|хаяг)(?:\s+(?:хаяг|дугаар))?', entity, re.I):
+            return None
         # «тэнд» (there) points at the previous thing, which takes its place (round 13); «энд» (here) is
         # the school itself and starts a new question (review). So does a room number or the school by name
         # («604 тоот хаана байдаг вэ», «Сургуулийн хаяг хаана вэ» after a teacher, 11/28 (2) sweep).

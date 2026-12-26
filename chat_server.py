@@ -809,6 +809,10 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                     plan['followup'] = dict(rule='conversation_focus', previous=context_query, rewritten=read['question'])
             else:
                 plan = own or (planner.plan(conversation['resolved_query'], previous=context_query) if readable else None)
+                if (own is None and plan is not None and (plan.get('followup') or {}).get('rule') == 'followup_context'
+                        and topic_talk.stands_alone(conversation['resolved_query'], before_topic, context_query)
+                        and getattr(rag, 'names_stored_answer', lambda *_: False)(database, conversation['resolved_query'])):
+                    plan = planner.plan(conversation['resolved_query'])     # a question of its own, not about the thing before
             if fresh and plan is not None and admin.answers.find(asked):
                 plan = read = None              # the staff's answer is to the question as asked, not to a reading of it
                 conversation['resolved_query'] = asked

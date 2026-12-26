@@ -33,15 +33,17 @@ async function tried(place, work) {
   working = true;
   const buttons = [...document.querySelectorAll("main button, nav button")].filter(node => !node.disabled);
   for (const node of buttons) node.disabled = true;
-  place?.querySelector(":scope > .wrong")?.remove();
+  for (const old of place?.querySelectorAll(".wrong") || []) old.remove();
   const wait = el("p", "Түр хүлээнэ үү…", "quiet"), slow = setTimeout(() => place?.append(wait), 300);
   try { return await work(); }
   catch (error) {
     // Signed out meanwhile (half an hour away): the password is asked above the page and what was typed stays. At the
     // sign-in itself 401 is a wrong password, said below.
-    if (error.status === 401 && data) { signInAgain(); return null; }
+    if (error.status === 401 && data && !place?.classList.contains("again")) { signInAgain(); return null; }
     const said = el("p", error.message, "wrong"); said.setAttribute("role", "alert");
-    if (place) { place.prepend(said); said.scrollIntoView({ block: "nearest" }); }
+    // Beside the button that was pressed; an address that was refused gets the cursor.
+    const bar = place?.querySelector("form > .row:last-child"); if (bar) bar.before(said); else place?.prepend(said);
+    said.scrollIntoView({ block: "nearest" }); if (bar && /имэйл/i.test(error.message)) place.querySelector("input[name=email]")?.focus({ preventScroll: true });
     return null;
   } finally { clearTimeout(slow); wait.remove(); working = false; for (const node of buttons) node.disabled = false; }
 }
@@ -104,7 +106,7 @@ function clock(text) {
 }
 function between(name, title, value) {
   const box = el("div", undefined, "row"), [from = "", to = ""] = (value || "").split(/[–-]/);
-  const first = field(name + "_from", title + ": эхлэх", from, { hint: "Жишээ нь 08:00" }), last = field(name + "_to", "дуусах", to, { hint: "Жишээ нь 17:00" });
+  const first = field(name + "_from", title + ": эхлэх", from, { hint: "Жишээ нь 08:00" }), last = field(name + "_to", "Дуусах", to, { hint: "Жишээ нь 17:00" });
   first.style.width = last.style.width = "200px"; return put(box, first, last);
 }
 const joined = (sent, name) => sent[name + "_from"] || sent[name + "_to"] ? clock(sent[name + "_from"]) + "–" + clock(sent[name + "_to"]) : "";
@@ -143,31 +145,37 @@ function form(fields, submitText, act, cancel) {
 }
 function confirmed(place, question, yes, act) {
   // Only a removal asks first, naming what goes; every other change can simply be taken back.
-  const box = el("div", undefined, "ask"); box.setAttribute("role", "group");
-  put(box, el("p", question), put(el("div", undefined, "row"), button(yes, "go remove", () => act(box)), button("Үгүй, үлдээх", "plain", () => box.remove())));
+  const box = el("div", undefined, "ask"), from = document.activeElement; box.setAttribute("role", "group");
+  put(box, el("p", question), put(el("div", undefined, "row"), button(yes, "go remove", () => act(box)), button("Үгүй, үлдээх", "plain", () => { box.remove(); from?.focus(); })));
   place.querySelector(":scope > .ask")?.remove(); place.append(box); box.querySelector(".plain").focus(); box.scrollIntoView({ block: "nearest" });
 }
 
 // ---- saving ----------------------------------------------------------------------------------
 async function refresh() { data = await call("all"); return data; }
 // ``send`` posts the change; ``question`` is what a visitor would ask about it, answered by the assistant itself.
-async function save(place, send, words, question, then) {
-  const before = data.version, undoable = data.usable;
+// ``words``: a sentence, or the changed facts as [title, old, new]. ``more``: whose they are, the heading, and what a
+// visitor would have asked before the change (for «Буцааж»).
+async function save(place, send, words, question, then, more = {}) {
+  const before = data.version, undoable = data.usable, was = location.hash;
   const done = await tried(place, async () => { await send(); await refresh(); return true; });
   if (!done) return;
-  saved = { words, question, ...(undoable ? { undo: before } : {}), version: data.version };
+  saved = { ...more, words, question, was, ...(undoable ? { undo: before } : {}), version: data.version };
   // The page shown next takes the place of the form: «Буцах» never leads to an old name or an empty form again.
   history.replaceState(null, "", then ? "#" + then : location.pathname); route();
 }
 function savedBox() {
   if (!saved) return null;
   const mine = saved, box = el("section", undefined, "saved"); saved = null; box.setAttribute("role", "status");
-  put(box, el("p", "Хадгаллаа. " + mine.words));
-  if (mine.undo !== undefined) box.append(button("Буцааж, хуучнаар нь болгох", "plain", async () => {
+  put(box, el("h2", mine.title || "Хадгаллаа"), mine.whose && el("p", mine.whose, "whose"), ...(Array.isArray(mine.words) ? mine.words.map(([title, old, now]) => put(el("p", undefined, "changed"), el("span", title), el("s", old || "хоосон"), document.createTextNode(" "), el("b", now || "хоосон"))) : [el("p", mine.words)]));
+  const foot = put(el("div", undefined, "row"), button("Болсон", "go", () => go("")));
+  if (mine.undo !== undefined) foot.append(button("Буцааж, хуучнаар нь болгох", "plain", async () => {
     const back = await tried(box, async () => { await call("versions/back", { version: mine.undo, instead_of: mine.version }); await refresh(); return true; });
-    if (back) { saved = { words: "Өмнөх байдалд нь буцаасан.", question: mine.question }; route(); }
+    if (!back) return;
+    if (mine.was !== undefined) history.replaceState(null, "", mine.was.startsWith("#add/") ? "#" + mine.was.slice(5) : mine.was || location.pathname);
+    saved = { title: "Буцаалаа", words: "Өмнөх байдалд нь оруулсан.", question: mine.asked }; route();
   }));
-  if (mine.question) assistantSays(mine.question).then(text => { if (text) put(box, put(el("div", undefined, "says"), el("b", "Зочин «" + mine.question + "» гэж асуувал туслах одоо ингэж хариулна:"), document.createTextNode(text))); });
+  box.append(foot);
+  if (mine.question) assistantSays(mine.question).then(text => { if (text) foot.before(put(el("div", undefined, "says"), el("b", "Зочин «" + mine.question + "» гэж асуувал туслах одоо ингэж хариулна:"), document.createTextNode(text))); });
   return box;
 }
 async function assistantSays(query) {
@@ -194,7 +202,7 @@ function route() {
   const [name, ...rest] = decodeURIComponent(location.hash.slice(1)).split("/"), key = rest.join("/");
   const top = TABS.some(one => one[0] === name) ? name : "";
   $("tabs").replaceChildren(...TABS.map(([where, title]) => { const node = button(title, "", () => { looked = ""; go(where); }); if (where === top) node.setAttribute("aria-current", "page"); return node; }));
-  const page = $("page"); page.replaceChildren(); put(page, savedBox());
+  const page = $("page"); page.replaceChildren(); document.body.classList.remove("wide"); put(page, savedBox());
   const views = { questions, answers, versions, settings, hours, timetable: () => key ? week(page, key) : classes(page), add: () => adding(page, key), remove: () => list(page, "staff", "Хэн ажлаас гарсан бэ?") };
   const made = views[name] ? views[name](page) : data.tables[name] ? (key ? record(page, name, key) : list(page, name)) : home(page);
   window.scrollTo(0, 0); return made;
@@ -202,7 +210,7 @@ function route() {
 const begun = {};       // what was typed into a «нэмэх» form, by table: going away to add the room first loses nothing
 let steps = 0;          // pages opened from inside this one: «Буцах» then returns to where the person was, a search included
 function heading(page, title, note, back) {
-  put(page, back !== undefined && put(el("div"), button("← Буцах", "link back", () => { if (steps > 0) { steps -= 2; history.back(); } else go(back); })), el("h1", title), note && el("p", note, "quiet"));
+  put(page, back !== undefined && put(el("div"), button("Буцах", "link back", () => { if (steps > 0) { steps -= 2; history.back(); } else go(back); })), el("h1", title), note && el("p", note, "quiet"));
 }
 
 // ---- the first question --------------------------------------------------------------------------
@@ -213,6 +221,7 @@ function describe(table, row) {
   return [row.room + " тоот", row.teacher && "ангийн багш " + row.teacher].filter(Boolean).join(" · ");
 }
 function line(title, note, act) { const item = el("li"), node = button(undefined, "pick", act); put(node, el("b", title), note && el("small", note)); return put(item, node); }
+function jobs(groups) { return put(el("div", undefined, "jobs"), ...groups.map(([title, work]) => put(el("section"), el("h2", title), put(el("ul", undefined, "lines"), ...work.map(one => line(...one)))))); }
 function matches(table, words) {
   const wanted = words.toLowerCase().split(/\s+/).filter(Boolean);
   const first = columnsOf(table)[0][0], named = row => wanted.every(word => row[first].toLowerCase().includes(word));
@@ -222,18 +231,14 @@ function matches(table, words) {
 function home(page) {
   heading(page, "Юу өөрчлөгдсөн бэ?", "Нэр, өрөөний дугаар, алба эсвэл ангиа бичээд сонгоно уу.");
   if (data.damaged || data.newer_import) page.append(button(data.damaged ? "Сүүлийн засвар ачаалагдсангүй. Энд дарж өмнөх засвараа сэргээнэ үү." : "Сургуулийн шинэ файл орсон. Өмнөх засвараа энд дарж шалгана уу.", "plain remove", () => go(data.damaged ? "versions" : "questions")));
-  const box = el("label", undefined, "search"), find = el("input"); find.type = "search"; find.placeholder = "Жишээ нь: Сарнай, 406, КУ-2"; find.setAttribute("aria-label", "Нэр, өрөө, анги хайх"); find.autocomplete = "off"; box.append(find);
-  const found = el("ul", undefined, "lines"), tasks = el("div"); found.hidden = true; put(page, box, found, tasks);
-  put(tasks, el("h2", "Эсвэл эндээс сонгоно уу"), put(el("ul", undefined, "lines"),
-    line("Хүний өрөө, албан тушаал, имэйл солигдсон", "", () => go("staff")),
-    line("Шинэ хүн ажилд орсон", "", () => go("add/staff")),
-    line("Хүн ажлаас гарсан", "", () => go("remove")),
-    line("Албаны байршил, ажиллах цаг солигдсон", "", () => go("offices")),
-    line("Хичээлийн хуваарь өөрчлөгдсөн", "", () => go("timetable")),
-    line("Анги өөр өрөөнд шилжсэн, ангийн багш солигдсон", "", () => go("classes")),
-    line("Өрөө нэмэгдсэн, зориулалт нь солигдсон", "", () => go("rooms")),
-    line("Сургуулийн ажлын цаг, цайны цаг солигдсон", data.general.school_hours + ", цайны цаг " + data.general.lunch_break, () => go("hours")),
-    line("Туслахын мэдэхгүй зүйлд хариулт бичих", "", () => { draft = {}; go("answers"); })));
+  const box = el("label", undefined, "search"), find = el("input"); find.type = "search"; find.placeholder = "Жишээ нь: Сарнай, 406"; find.setAttribute("aria-label", "Нэр, өрөө, анги хайх"); find.autocomplete = "off"; box.append(find);
+  const found = el("ul", undefined, "lines found"), tasks = el("div"); found.hidden = true; put(page, box, found, tasks);
+  put(tasks, jobs([
+    ["Хүн", [["Хүний өрөө, албан тушаал, имэйл солигдсон", "", () => go("staff")], ["Шинэ хүн ажилд орсон", "", () => go("add/staff")], ["Хүн ажлаас гарсан", "", () => go("remove")]]],
+    ["Хичээл, анги", [["Хичээлийн хуваарь өөрчлөгдсөн", "", () => go("timetable")], ["Анги өөр өрөөнд шилжсэн, ангийн багш солигдсон", "", () => go("classes")]]],
+    ["Байр, цаг", [["Албаны байршил, ажиллах цаг солигдсон", "", () => go("offices")], ["Өрөө нэмэгдсэн, зориулалт нь солигдсон", "", () => go("rooms")],
+      ["Сургуулийн ажлын цаг, цайны цаг солигдсон", data.general.school_hours + ", цайны цаг " + data.general.lunch_break, () => go("hours")]]],
+    ["Туслах", [["Туслахын мэдэхгүй зүйлд хариулт бичих", "", () => { draft = {}; go("answers"); }]]]]));
   const show = () => {
     const words = looked = find.value.trim(); tasks.hidden = Boolean(words); found.hidden = !words; found.replaceChildren(); if (!words) return;
     let any = false;
@@ -248,11 +253,11 @@ function home(page) {
   find.addEventListener("input", show); find.value = looked; show();
   find.focus({ preventScroll: true });
 }
-const TITLES = { staff: "Хэнийх өөрчлөгдсөн бэ?", offices: "Аль алба вэ?", rooms: "Аль өрөө вэ?", classes: "Аль анги вэ?" };
+const TITLES = { staff: "Хэний мэдээлэл өөрчлөгдсөн бэ?", offices: "Аль алба вэ?", rooms: "Аль өрөө вэ?", classes: "Аль анги вэ?" };
 const ADDS = { staff: "Шинэ хүн нэмэх", offices: "Шинэ алба нэмэх", rooms: "Шинэ өрөө нэмэх", classes: "Шинэ анги нэмэх" };
 function list(page, table, title) {
   heading(page, title || TITLES[table], "", "");
-  const box = el("label", undefined, "search"), find = el("input"), found = el("ul", undefined, "lines"); find.type = "search"; find.placeholder = "Хайх"; find.setAttribute("aria-label", "Жагсаалтаас хайх"); find.autocomplete = "off"; box.append(find);
+  const box = el("label", undefined, "search"), find = el("input"), found = el("ul", undefined, "lines found"); find.type = "search"; find.placeholder = "Хайх"; find.setAttribute("aria-label", "Жагсаалтаас хайх"); find.autocomplete = "off"; box.append(find);
   put(page, box, title ? null : put(el("p"), button(ADDS[table], "link", () => go("add/" + table))), found);
   const show = () => { const hits = matches(table, find.value); found.replaceChildren(...hits.map(row => line(row[columnsOf(table)[0][0]], describe(table, row), () => go(table + "/" + encodeURIComponent(keyOf(table, row)))))); if (!hits.length) found.append(el("li", "Олдсонгүй.", "kind")); };
   find.addEventListener("input", show); show(); find.focus({ preventScroll: true });
@@ -274,31 +279,41 @@ function record(page, table, key) {
     box.className = "open";
     box.append(form([control(table, column, title, row[column])], "Хадгалах", sent => {
       const next = { ...row, [column]: column + "_from" in sent ? joined(sent, column) : sent[column] };
-      save(box, change(table, "edit", { index, row: next }), title + ": " + (row[column] || "хоосон") + " → " + (next[column] || "хоосон") + ".", visitorAsks(table, next), table + "/" + encodeURIComponent(keyOf(table, next)));
+      save(box, change(table, "edit", { index, row: next }), [[title, row[column], next[column]]], visitorAsks(table, next), table + "/" + encodeURIComponent(keyOf(table, next)), { whose: name, asked: visitorAsks(table, row) });
     }, () => draw(null)));
-    setTimeout(() => box.querySelector("input,select")?.focus(), 0);
+    setTimeout(() => { box.querySelector("input,select")?.focus({ preventScroll: true }); box.scrollIntoView({ block: "nearest" }); }, 0);
     return box;
   }));
   draw(null); page.append(facts);
-  const foot = el("div"); foot.style.marginTop = "26px";
+  const foot = el("div", undefined, "foot");
   put(foot, put(el("div", undefined, "row"), table === "classes" && button("Хичээлийн хуваарийг засах", "plain", () => go("timetable/" + encodeURIComponent(name))),
     button("Жагсаалтаас хасах", "plain remove", () => confirmed(foot, "«" + name + "»-г жагсаалтаас хасах уу? Туслах энэ тухай хариулахаа болино.", "Тийм, хасах", place =>
-      save(place, change(table, "delete", { index }), "«" + name + "» хасагдсан.", null, table)))));
+      save(place, change(table, "delete", { index }), "«" + name + "» жагсаалтаас хасагдсан.", null, table, { title: "Хаслаа" })))));
   page.append(foot);
 }
 function adding(page, table) {
   if (!data.tables[table] || table === "timetable") return home(page);
-  heading(page, ADDS[table], "Мэдэхгүй зүйлээ хоосон үлдээж болно. Одтой нь заавал.", table);
+  heading(page, ADDS[table], "Од (*) тэмдэгтэйг заавал бөглөнө. Бусдыг нь мэдэхгүй бол хоосон үлдээж болно.", table);
   const must = data.tables[table].required, box = el("div");
   box.append(form(columnsOf(table).map(([name, title]) => control(table, name, title + (must.includes(name) ? " *" : ""), "")), "Нэмэх", (sent, sheet) => {
     const row = sentRow(table, sent); if (!complete(sheet, row, must)) return;
-    begun[table] = null;
-    save(box, change(table, "add", { row }), "«" + row[columnsOf(table)[0][0]] + "» нэмэгдсэн.", visitorAsks(table, row), table + "/" + encodeURIComponent(keyOf(table, row)));
+    save(box, async () => { await change(table, "add", { row })(); begun[table] = null; }, "«" + row[columnsOf(table)[0][0]] + "» нэмэгдсэн.", visitorAsks(table, row), table + "/" + encodeURIComponent(keyOf(table, row)));
   }, () => { begun[table] = null; go(table); }));
   page.append(box);
   const sheet = box.querySelector("form");
   for (const [name, value] of Object.entries(begun[table] || {})) { const input = sheet.elements[name]; if (input) { input.value = value; input.dispatchEvent(new Event("change")); } }
   sheet.addEventListener("input", () => { begun[table] = Object.fromEntries([...sheet.elements].filter(one => one.name).map(one => [one.name, one.value])); });
+}
+
+// The school's own hours: the commonest lesson times that do not overlap. A lesson stands in the hour it begins in.
+function periods(lessons) {
+  const often = new Map(), found = []; for (const row of rows("timetable")) often.set(row.time, (often.get(row.time) || 0) + 1);
+  const free = time => { const [from, to] = time.split("-"); return found.every(one => to <= one.from || from >= one.to); };
+  const take = time => { const [from, to] = time.split("-"); if (free(time)) found.push({ from, to, time }); };
+  const usual = [...often].sort((a, b) => b[1] - a[1]).map(one => one[0]);
+  for (const time of usual) if (found.length < 4 || lessons.some(one => one.row.time === time)) take(time);
+  for (const { row } of lessons) if (!found.some(one => row.time.slice(0, 5) >= one.from && row.time.slice(0, 5) < one.to)) found.push({ from: row.time.slice(0, 5), to: row.time.slice(6), time: row.time });
+  return found.sort((a, b) => a.from.localeCompare(b.from));
 }
 
 // ---- the timetable, drawn as a week ----------------------------------------------------------------
@@ -310,50 +325,66 @@ function termNote() {
 function classes(page) {
   heading(page, "Аль ангийн хуваарь вэ?", termNote(), "");
   const box = el("div", undefined, "classes");
-  for (const course of known(rows("classes").map(one => one.course))) put(box, el("span", course + "-р курс"), put(el("div", undefined, "row"), ...rows("classes").filter(one => one.course === course).map(one => button(one.group, "", () => go("timetable/" + encodeURIComponent(one.group))))));
+  for (const course of known(rows("classes").map(one => one.course))) put(box, put(el("div"), el("span", course + "-р курс"), put(el("div", undefined, "row"), ...rows("classes").filter(one => one.course === course).map(one => button(one.group, "", () => go("timetable/" + encodeURIComponent(one.group)))))));
   page.append(box);
 }
 function week(page, group) {
   if (!rows("classes").some(one => one.group === group)) { heading(page, "Олдсонгүй", "Ийм анги жагсаалтад алга.", "timetable"); return; }
   heading(page, group + " ангийн хуваарь", "Өөрчлөх хичээлээ дарна уу. " + termNote(), "timetable");
-  const place = el("div"), grid = el("div", undefined, "week"); put(page, place, grid);
+  const place = el("div", undefined, "place"), grid = el("div", undefined, "week"), board = put(el("div", undefined, "board"), place, grid); document.body.classList.add("wide"); page.append(board);
   const lessons = rows("timetable").map((row, index) => ({ row, index })).filter(one => one.row.group === group);
   const same = (a, b) => ["day", "time", "subject", "teacher", "room"].every(name => a[name] === b[name]);
-  const close = () => { place.replaceChildren(); grid.querySelector(".on")?.classList.remove("on"); };
+  const close = () => { place.replaceChildren(); board.classList.remove("editing"); grid.querySelector(".on")?.classList.remove("on"); };
   const here = "timetable/" + encodeURIComponent(group);
-  function open(one, day, node) {
-    close(); node?.classList.add("on");
-    const row = one?.row || { day, time: "08:00-09:30", group, subject: "", teacher: "", room: rows("classes").find(item => item.group === group).room };
+  function open(one, day, node, time = "08:00-09:30") {
+    const from = node || document.activeElement; close(); node?.classList.add("on");
+    const row = one?.row || { day, time, group, subject: "", teacher: "", room: rows("classes").find(item => item.group === group).room };
     const others = one ? known(rows("timetable").filter(item => item.group !== group && same(item, row)).map(item => item.group)) : [];
     const box = el("section", undefined, "panel"), title = one ? big(row.day) + " " + row.time.replace("-", "–") + ", " + (row.subject || "нэргүй хичээл") : big(day) + " гарагт хичээл нэмэх";
     const fields = put(el("div", undefined, "three"), ...["subject", "teacher", "room", "day", "time"].map(name => control("timetable", name, Object.fromEntries(columnsOf("timetable"))[name], row[name])));
     const both = el("label", undefined, "check"), tick = el("input"); tick.type = "checkbox"; tick.name = "together"; tick.checked = true; put(both, tick, el("span", others.join(", ") + " хамт ордог хичээл. Тэдний хуваарьт мөн өөрчлөх"));
-    put(box, el("h2", title), form(others.length ? [fields, both] : [fields], one ? "Хадгалах" : "Нэмэх", (sent, sheet) => {
+    put(box, el("h2", title), form(others.length ? [both, fields] : [fields], one ? "Хадгалах" : "Нэмэх", (sent, sheet) => {
       if (!complete(sheet, sent, data.tables.timetable.required.filter(name => name !== "group"))) return;
       const next = { ...sentRow("timetable", sent), group }, names = Object.fromEntries(columnsOf("timetable"));
-      const words = one ? Object.keys(names).filter(name => next[name] !== row[name]).map(name => names[name] + ": " + (row[name] || "хоосон") + " → " + (next[name] || "хоосон")).join("; ") + "." : "«" + (next.subject || "Хичээл") + "» " + next.day + " гарагт нэмэгдсэн.";
-      save(box, change("timetable", one ? "edit" : "add", one ? { index: one.index, row: next, together: Boolean(sent.together) } : { row: next }), words, visitorAsks("timetable", next), here);
-    }, close));
+      const words = one ? Object.keys(names).filter(name => next[name] !== row[name]).map(name => [names[name], row[name], next[name]]) : "«" + (next.subject || "Хичээл") + "» " + next.day + " гарагт нэмэгдсэн.";
+      save(box, change("timetable", one ? "edit" : "add", one ? { index: one.index, row: next, together: Boolean(sent.together) } : { row: next }), words, visitorAsks("timetable", next), here, { whose: [group, ...(one && sent.together ? others : [])].join(", ") + " анги. " + (one ? big(row.day) + " " + row.time.replace("-", "–") + ", " + (row.subject || "нэргүй хичээл") : big(next.day) + " " + next.time.replace("-", "–")), asked: visitorAsks("timetable", row) });
+    }, () => { close(); from?.focus(); }));
     tick.addEventListener("change", () => box.querySelector(":scope > .ask")?.remove());
     if (one) box.append(put(el("p"), button("Энэ хичээлийг хуваариас хасах", "link", () => confirmed(box, "«" + (row.subject || "Энэ хичээл") + "»-ийг " + row.day + " гарагийн " + row.time.replace("-", "–") + " цагаас хасах уу?" + (!others.length ? "" : tick.checked ? " " + others.join(", ") + " ангийн хуваариас ч бас хасагдана." : " Зөвхөн " + group + " ангиас хасагдана."), "Тийм, хасах", spot =>
-      save(spot, change("timetable", "delete", { index: one.index, together: others.length > 0 && tick.checked }), "«" + (row.subject || "Хичээл") + "» хасагдсан.", visitorAsks("timetable", row), here)))));
-    place.replaceChildren(box); box.scrollIntoView({ block: "nearest" }); box.querySelector("input,select").focus({ preventScroll: true });
+      save(spot, change("timetable", "delete", { index: one.index, together: others.length > 0 && tick.checked }), "«" + (row.subject || "Хичээл") + "» хуваариас хасагдсан.", visitorAsks("timetable", row), here, { title: "Хаслаа", whose: [group, ...(others.length && tick.checked ? others : [])].join(", ") + " анги. " + big(row.day) + " " + row.time.replace("-", "–"), asked: visitorAsks("timetable", row) })))));
+    place.replaceChildren(box); board.classList.add("editing"); box.scrollIntoView({ block: "nearest" }); box.querySelector("input,select").focus({ preventScroll: true });
   }
-  for (const day of [...DAYS, ...known(lessons.map(one => one.row.day)).filter(one => !DAYS.includes(one))]) {
-    const column = put(el("section"), el("h3", big(day)));
-    for (const one of lessons.filter(item => item.row.day === day).sort((a, b) => a.row.time.localeCompare(b.row.time))) {
-      const node = button(undefined, "lesson", () => open(one, day, node));
-      put(node, el("time", one.row.time.replace("-", "–")), el("b", one.row.subject || "нэргүй хичээл"), document.createTextNode([one.row.teacher, one.row.room].filter(Boolean).join(", "))); column.append(node);
-    }
-    column.append(button("+ Хичээл нэмэх", "link add", () => open(null, day))); grid.append(column);
-  }
+  const slots = periods(lessons), days = [...DAYS, ...known(lessons.map(one => one.row.day)).filter(one => !DAYS.includes(one))];
+  const at = (node, column, line) => { node.style.gridColumn = column; node.style.gridRow = line; return node; };
+  put(grid, at(el("span", "", "corner"), 1, 1), ...slots.map((slot, n) => at(put(el("div", undefined, "hour"), el("div", slot.from), el("div", slot.to)), 1, n + 2)));
+  days.forEach((day, column) => {
+    const mine = lessons.filter(item => item.row.day === day).sort((a, b) => a.row.time.localeCompare(b.row.time));
+    grid.append(at(el("h3", big(day)), column + 2, 1));
+    slots.forEach((slot, n) => {
+      const here = mine.filter(one => { const from = one.row.time.slice(0, 5); return from >= slot.from && from < (slots[n + 1]?.from || "24:00"); }), cell = at(el("div", undefined, "cell"), column + 2, n + 2);
+      for (const one of here) {
+        const node = button(undefined, "lesson" + (one.row.time === slot.time ? "" : " own"), () => open(one, day, node));
+        put(cell, put(node, el("time", one.row.time.replace("-", "–")), el("b", one.row.subject || "нэргүй хичээл"), el("span", [one.row.teacher, one.row.room].filter(Boolean).join(", "))));
+      }
+      if (!here.length) {
+        cell.classList.add("blank");
+        if (mine.some(one => one.row.time.slice(0, 5) < slot.from && one.row.time.slice(6) > slot.from)) cell.append(el("span", "үргэлжилнэ", "going-on"));
+        else { const node = button("+", "free", () => open(null, day, node, slot.time)); node.title = "Хичээл нэмэх"; node.setAttribute("aria-label", big(day) + " " + slot.from + ": хичээл нэмэх"); cell.append(node); }
+      }
+      grid.append(cell);
+    });
+    // The first hour the class has nothing in; a full day leaves the hour to be chosen.
+    const spare = slots.find(slot => !mine.some(one => { const [from, to] = one.row.time.split("-"); return from < slot.to && slot.from < to; }));
+    grid.append(at(button("Хичээл нэмэх", "link add", () => open(null, day, undefined, spare?.time || "")), column + 2, slots.length + 2));
+  });
 }
 function hours(page) {
   heading(page, "Сургуулийн цаг", "", "");
   const box = el("div");
   box.append(form([between("school_hours", "Ажлын цаг", data.general.school_hours), between("lunch_break", "Цайны цаг", data.general.lunch_break)], "Хадгалах", sent => {
     const next = { school_hours: joined(sent, "school_hours"), lunch_break: joined(sent, "lunch_break") };
-    save(box, () => call("hours", { ...next, version: data.version }), "Ажлын цаг " + next.school_hours + ", цайны цаг " + next.lunch_break + ".", "Ажлын цаг хэдээс хэдэн хүртэл вэ?", "hours");
+    save(box, () => call("hours", { ...next, version: data.version }), [["Ажлын цаг", data.general.school_hours, next.school_hours], ["Цайны цаг", data.general.lunch_break, next.lunch_break]].filter(one => one[1] !== one[2]),
+      next.lunch_break !== data.general.lunch_break ? "Цайны цаг хэдэд вэ?" : "Ажлын цаг хэдээс хэдэн хүртэл вэ?", "hours", { asked: next.lunch_break !== data.general.lunch_break ? "Цайны цаг хэдэд вэ?" : "Ажлын цаг хэдээс хэдэн хүртэл вэ?" });
   }, () => go("")));
   page.append(box);
 }
@@ -387,6 +418,7 @@ async function questions(page) {
 }
 
 // ---- answers the staff write themselves ---------------------------------------------------------------
+let writing = null;       // an answer being written: {entry, number, wordings}
 function answers(page) {
   const editing = draft; draft = null;
   heading(page, "Бичсэн хариулт", "Зочин яг ийм үгээр асуувал туслах таны бичсэнийг хэлнэ.");
@@ -405,16 +437,18 @@ function answers(page) {
       // Only the wordings this answer was saved for leave the waiting list; one taken out of the box still waits.
       const plain = text => text.trim().split(/\s+/).join(" "), kept = new Set(sent.question.split("\n").map(plain)), answered = (wordings || []).filter(one => kept.has(plain(one)));
       if (answered.length) await call("questions/remove", { wordings: answered }).catch(() => {});
-    }, "Хариулт бичигдлээ.", sent.question.split("\n")[0].trim(), "answers"); }, () => place.replaceChildren(start)));
+          writing = null;
+    }, "Хариулт бичигдлээ.", sent.question.split("\n")[0].trim(), "answers"); }, () => { writing = null; place.replaceChildren(start); start.focus(); }));
+    box.addEventListener("input", () => { writing = { entry: values(box.querySelector("form")), number, wordings }; });
     place.replaceChildren(box); box.querySelector("textarea").focus({ preventScroll: true });
   }
   const start = button("Шинэ хариулт бичих", "go", () => edit({}, null)); place.append(start);
-  if (editing) edit(editing, null, editing.wordings);
+  if (editing?.question) edit(editing, null, editing.wordings); else if (writing) edit(writing.entry, writing.number, writing.wordings); else if (editing) edit(editing, null);
   if (!names.length) page.append(put(el("p", undefined, "quiet"), el("br"), document.createTextNode("Одоогоор бичсэн хариулт алга.")));
   names.forEach((one, number) => {
-    const box = el("section"), foot = el("div");
+    const box = el("section", undefined, "said"), foot = el("div");
     put(foot, put(el("div", undefined, "row"), button("Засах", "link", () => { edit({ question: one.questions.join("\n"), answer: one.answer, source: one.source, until: one.until }, number); place.scrollIntoView({ block: "nearest" }); }),
-      button("Хасах", "link", () => confirmed(foot, "«" + one.questions[0] + "» гэсэн асуултын хариултыг хасах уу?", "Тийм, хасах", spot => save(spot, () => call("answer", { action: "delete", version: data.version, number }), "Хариулт хасагдсан.", null, "answers")))));
+      button("Хасах", "link", () => confirmed(foot, "«" + one.questions[0] + "» гэсэн асуултын хариултыг хасах уу?", "Тийм, хасах", spot => save(spot, async () => { await call("answer", { action: "delete", version: data.version, number }); writing = null; }, "«" + one.questions[0] + "» гэсэн асуултын хариулт хасагдсан.", null, "answers", { title: "Хаслаа" })))));
     const answer = el("p", one.answer); answer.style.whiteSpace = "pre-line";
     put(page, put(box, el("h2", one.questions[0]), one.questions.length > 1 && el("p", "Мөн: " + one.questions.slice(1).join(" / "), "quiet"), answer, el("p", "Эх сурвалж: " + one.source + (one.until ? ". " + one.until + " хүртэл" : ""), "quiet"), foot));
   });
@@ -422,16 +456,25 @@ function answers(page) {
 
 // ---- earlier changes --------------------------------------------------------------------------------
 async function versions(page) {
-  heading(page, "Өмнөх засвар", "Хэн, хэзээ, юуг сольсон нь энд үлдэнэ. Буруу болсон бол зөв байсан үеийнх нь доорх товчийг дарна уу.");
+  heading(page, "Өмнөх засвар", "Хэн, хэзээ, юуг сольсон нь энд үлдэнэ.");
   const place = el("div"); page.append(place);
   const value = await tried(place, () => call("versions")); if (!value) return;
+  const active = value.versions.find(one => one.active);
+  const back = (spot, version, title, words) => tried(spot, async () => { await call("versions/back", { version, ...(active ? { instead_of: active.version } : {}) }); await refresh(); return true; }).then(done => {
+    if (done) { saved = { title, words, ...(active ? { undo: active.version, version } : {}) }; route(); }
+  });
   place.append(put(el("ul", undefined, "lines"), ...value.versions.map((one, at) => {
-    const item = el("li"), box = el("div"); box.style.padding = "12px 4px";
-    put(box, el("b", one.note), el("div", [one.at.replace("T", " ").slice(0, 16), one.by].filter(Boolean).join(", "), "quiet"),
-      one.active ? el("span", "Одоо энэ байдлаар хариулж байна", "quiet") : !one.usable ? el("span", "Хуучин файл дээр хийсэн тул буцаах боломжгүй", "quiet") : button(one.version ? "Энэ засварын дараах байдалд буцаах" : "Бүх засварыг болиулах", "link", () => confirmed(item, (at ? "Үүнээс хойш орсон " + at + " засвар хүчингүй болно: " + value.versions.slice(0, Math.min(at, 3)).map(other => "«" + other.note + "»").join(", ") + (at > 3 ? " г.м." : "") + "." : "") + " Буцаах уу?", "Тийм, буцаах", async spot => {
-        const before = value.versions.find(other => other.active)?.version;
-        if (await tried(spot, async () => { await call("versions/back", { version: one.version }); await refresh(); return true; })) { saved = { words: "«" + one.note + "» гэсэн үе рүү буцаасан.", ...(before === undefined ? {} : { undo: before, version: one.version }) }; route(); }
-      })));
+    const item = el("li"), box = el("div", undefined, "plainly");
+    put(box, el("b", one.note), el("div", [one.at.replace("T", " ").slice(0, 16), one.by].filter(Boolean).join(", "), "quiet"));
+    if (one.active) {
+      put(box, el("div", "Одоо энэ байдлаар хариулж байна.", "quiet"), typeof one.parent === "string" && button("Энэ засварыг болиулах", "link", () =>
+        confirmed(item, "«" + one.note + "». Үүнийг болиулах уу?", "Тийм, болиулах", spot => back(spot, one.parent, "Болиуллаа", "«" + one.note + "» гэсэн засвар болигдсон."))));
+    } else if (!one.usable) box.append(el("div", "Сургуулийн өмнөх файл дээр хийсэн тул буцаах боломжгүй.", "quiet"));
+    else {
+      const lost = value.versions.slice(0, at).filter(other => !other.undone);
+      put(box, one.undone && el("div", "Болиулсан засвар.", "quiet"), button(one.version ? "Энэ үеийн байдалд буцаах" : "Бүх засварыг болиулах", "link", () =>
+        confirmed(item, (lost.length ? "Үүнээс хойш орсон " + lost.length + " засвар хүчингүй болно: " + lost.slice(0, 3).map(other => "«" + other.note + "»").join(", ") + (lost.length > 3 ? " г.м." : "") + "." : "") + " Буцаах уу?", "Тийм, буцаах", spot => back(spot, one.version, "Буцаалаа", one.version ? "«" + one.note + "» гэсэн үеийн байдалд орсон." : "Сургуулийн анхны файлаар хариулна."))));
+    }
     return put(item, box);
   })));
 }
@@ -461,22 +504,22 @@ async function settings(page) {
 }
 
 // ---- signing in ---------------------------------------------------------------------------------------
-async function start() {
-  const page = $("page"); page.replaceChildren(); $("tabs").hidden = $("out").hidden = true; $("who").textContent = "";
+async function start(left) {
+  const page = $("page"); page.replaceChildren(); document.body.classList.remove("wide"); $("tabs").hidden = $("out").hidden = true; $("who").textContent = "";
   const state = await tried(page, () => call("state")); if (!state) return;
   token = state.token; $("who").textContent = state.email || "";
   if (state.signed_in) { if (await tried(page, refresh)) { $("tabs").hidden = $("out").hidden = false; route(); } return; }
   const box = el("div", undefined, "sign"), first = !state.ready;
-  put(box, el("span", "Админ", "plate"), el("h1", first ? "Анхны бүртгэл" : "Нэвтрэх"), first && el("p", "Нууц үгээ өөрөө зохионо: " + state.min_password + "-аас дээш тэмдэгт. Хэнд ч бүү хэлээрэй.", "quiet"));
+  put(box, left === true && el("p", "Та системээс гарлаа.", "quiet"), el("h1", first ? "Анхны бүртгэл" : "Нэвтрэх"), first && el("p", "Нууц үгээ өөрөө зохионо: " + state.min_password + "-аас дээш тэмдэгт. Хэнд ч бүү хэлээрэй.", "quiet"));
   const fields = [field("email", "Сургуулийн имэйл", "", { type: "email", hint: "…@nmct.edu.mn" }), field("password", "Нууц үг", "", { type: "password" })];
   if (first) fields.push(field("again", "Нууц үгээ дахин бичнэ үү", "", { type: "password" }));
   const show = el("label", undefined, "check"), tick = el("input"); tick.type = "checkbox"; put(show, tick, el("span", "Нууц үгийг харуулах")); fields.push(show);
   const sheet = form(fields, first ? "Бүртгүүлэх" : "Нэвтрэх", async sent => { if (await tried(box, () => call(first ? "setup" : "login", sent))) start(); });
   const secret = [...sheet.querySelectorAll("input[type=password]")]; tick.addEventListener("change", () => { for (const one of secret) one.type = tick.checked ? "text" : "password"; });
   sheet.elements.email.autocomplete = "username"; for (const one of secret) one.autocomplete = first ? "new-password" : "current-password";
-  put(box, sheet, el("p"), !first && el("p", "Нууц үгээ мартсан бол систем хариуцсан хүнд хэлнэ үү.", "quiet")); page.append(box); sheet.elements.email.focus();
+  put(box, sheet, !first && el("p", "Нууц үгээ мартсан бол систем хариуцсан хүнд хэлнэ үү.", "quiet")); page.append(box); sheet.elements.email.focus();
 }
 $("visit").addEventListener("click", () => { try { sessionStorage.setItem("nmct-entered", "visitor"); } catch {} });     // straight to the visitors' page
-$("out").addEventListener("click", async () => { if (working) return; await tried($("page"), () => call("logout", {})); token = data = null; location.hash = ""; start(); });
+$("out").addEventListener("click", async () => { if (working) return; await tried($("page"), () => call("logout", {})); token = data = null; writing = null; for (const table of Object.keys(begun)) begun[table] = null; location.hash = ""; start(true); });
 window.addEventListener("hashchange", () => { if (token && data) route(); });
 start();

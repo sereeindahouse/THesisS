@@ -44,10 +44,12 @@ const context = vm.createContext({
   setTimeout: () => 0, clearTimeout() {},
   document: { getElementById: $, createElement: () => node(null), querySelectorAll: () => [], querySelector: () => null,
               addEventListener(kind, handler) { handlers.set('document:' + kind, handler); } },
-  window: { addEventListener() {}, matchMedia: () => ({ matches: true }), MediaRecorder: function () {} },
+  window: { addEventListener(kind, handler) { handlers.set('window:' + kind, handler); }, matchMedia: () => ({ matches: true }), MediaRecorder: function () {} },
   navigator: { mediaDevices: { getUserMedia() {} } },
   location: { search: scenario === 'linked' ? '?q=' + encodeURIComponent('Номын сан хаана вэ?') : '', href: '' },
   sessionStorage: { store: scenario === 'returned' ? { 'nmct-entered': 'visitor' } : {}, getItem(key) { return this.store[key] ?? null; }, setItem(key, value) { this.store[key] = String(value); } },
+  history: { steps: [null], get state() { return this.steps.at(-1); }, pushState(state) { this.steps.push(state); }, replaceState(state) { this.steps[this.steps.length - 1] = state; },
+             back() { this.steps.pop(); handlers.get('window:popstate')({ state: this.state }); } },
   CSS: { escape: value => value },
   async fetch(path, options = {}) {
     requests.push({ path, body: options.body ? JSON.parse(options.body) : null });
@@ -91,7 +93,13 @@ async function send(text) {
     handlers.get('enterVisitor:click')();
     assert.deepEqual([$('entry').hidden, $('app').hidden], [true, false]);
     assert.equal(run('entered()'), true);
+    // The phone's own «Back» leads to this first screen, not out of the site; so does the name at the top.
+    run('history.back()');
+    assert.deepEqual([$('entry').hidden, $('app').hidden], [false, true]);
+    handlers.get('enterVisitor:click')();
+    assert.deepEqual([$('entry').hidden, $('app').hidden, run('history.steps.length')], [true, false, 2]);
     handlers.get('toEntry:click')();
+    assert.equal(run('history.steps.length'), 1);
     assert.deepEqual([$('entry').hidden, $('app').hidden], [false, true]);
     assert.equal($('loading').hidden, true);
     handlers.get('enterStaff:click')();
@@ -99,6 +107,16 @@ async function send(text) {
   } else if (scenario === 'returned' || scenario === 'linked' || scenario === 'broken') {
     // The same tab again, a link that carries a question, and a server that does not answer: never an empty page.
     assert.deepEqual([$('entry').hidden, $('app').hidden], [true, false]);
+  } else if (scenario === 'answer') {
+    // How the server's plain text is laid out: nothing said is lost, what was asked for stands first and large.
+    const words = (one, between) => one.children.length ? one.children.map(child => words(child, ' | ')).join(between) : one.textContent;
+    const drawn = text => run('renderAnswer')(text).children.map(one => [one.className || 'text', words(one, ' / ')]);
+    assert.deepEqual(drawn('Номын сан: 10-р давхар, 1006 тоот. Ажлын цаг 08:00–18:00.\nАжилтнууд:\n• А.Сарнай — Номын санч\n• Б.Болор — Туслах'),
+                     [['lead', 'Номын сан: 10-р давхар, 1006 тоот.'], ['text', 'Ажлын цаг 08:00–18:00.'], ['text', 'Ажилтнууд'], ['people', 'А.Сарнай | Номын санч / Б.Болор | Туслах']]);
+    assert.deepEqual(drawn('Тийм, болно.\n\nУтас: 7000\nБайр: 4-р давхар\nЛавлах газар: Сургалтын алба.\n(Эх сурвалж: сургуулийн сайт.)'),
+                     [['lead', 'Тийм, болно.'], ['facts', 'Утас / 7000 / Байр / 4-р давхар'], ['where', 'Лавлах газар: Сургалтын алба.'], ['hint said-source', 'Эх сурвалж: сургуулийн сайт.']]);
+    // A sentence that the next one turns around is not set large alone.
+    assert.deepEqual(drawn('Сайн инженер номноос мэдлэг авдаг. Харин шилдэг нь туршиж сурдаг.'), [['text', 'Сайн инженер номноос мэдлэг авдаг. Харин шилдэг нь туршиж сурдаг.']]);
   } else if (scenario === 'public') {
     assert.deepEqual([$('entry').hidden, $('app').hidden], [true, false]);
     // The school's name opens no staff door here (review 12/26).

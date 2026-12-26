@@ -370,6 +370,8 @@ class DialogueFocus:
         elif corrected:
             found = self._read(text)
         asks = list(found.get('asks') or [])
+        if 'jobs' in asks:
+            asks = [ask for ask in asks if ask != 'where']      # «төгсөөд хаана ажиллах вэ» is no question about rooms (12/26)
         if found.get('now'):
             asks = ['now'] + [ask for ask in asks if ask not in ('where', 'schedule', 'staff', 'meet', 'free')]
         if (found['left'] and len(found.get('people') or []) < 2) or len([ask for ask in asks if ask not in ('where', 'meet', 'free', 'hours', 'who')]) > 2:

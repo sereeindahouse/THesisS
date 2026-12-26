@@ -1962,6 +1962,16 @@ class ChatRAG:
                         message='Таны асуултыг «' + asked + '» гэж ойлгож хариуллаа.')
         return answered
 
+    def names_stored_answer(self, database, query):
+        """Whether a message by itself names one stored answer, in its own or the visitor's wording (12/26)."""
+        if not getattr(self.faq_intents, 'enabled', False) or database is None:
+            return False
+        try:
+            faqs = self._stored_faqs(database, None)
+        except (OSError, ValueError, KeyError):
+            return False
+        return self.faq_intents.written(query, faqs) or self.faq_intents.match(query, faqs) is not None
+
     def _faq_intent_answer(self, database, query, result, allow_draft):
         """The stored FAQ a visitor's own wording names, answered through the router with all its guards, or None."""
         if (not getattr(self.faq_intents, 'enabled', False) or database is None or result.get('answer')

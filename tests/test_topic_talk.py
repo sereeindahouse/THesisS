@@ -15,7 +15,7 @@ from reception_tables import ReceptionAnswerPath
 from tests.test_chat_server import FakeQuestionLog, FakeRAG, FakeTeachers, FakeVoice, ROOT
 from tests.test_dialogue_focus import tables
 from topic_talk import (ADMISSION, CANTEEN, CLUB, DISCOUNT, DORMITORY, EXAM_QUESTION, FEE, FEE_QUESTION, Gaps, OLYMPIAD, PAPER,
-                        SCHOLARSHIP, SCHOLARSHIP_HOW, SECOND_COURSE, STUDY, texts_of, topic_of, unclear, whole_question)
+                        SCHOLARSHIP, SCHOLARSHIP_HOW, SECOND_COURSE, STUDY, stands_alone, texts_of, topic_of, unclear, whole_question)
 
 
 class SubjectTests(unittest.TestCase):
@@ -52,6 +52,25 @@ class SubjectTests(unittest.TestCase):
         asked = 'Сургалтын төлбөр хувааж төлж болох уу'
         self.assertEqual(whole_question('хэнтэй уулзах вэ', ADMISSION, asked), 'Сургалтын төлбөрийн талаар хэнд хандах вэ?')
         self.assertEqual(whole_question('хэнтэй уулзах вэ', ADMISSION, 'Элсэлтийн шалгалт хэзээ болдог вэ?'), 'Элсэлтийн талаар хэнд хандах вэ?')
+
+    def test_a_stored_question_is_not_about_the_thing_before(self):
+        # 12/26, seen on the live page: the majors asked after the fee were answered with the fee.
+        fee, library, programme = 'Сургалтын төлбөр хэд вэ?', 'Номын сан хаана байдаг вэ?', 'Механик инженерийн тэнхимийн талаар танилцуулна уу.'
+        for said, topic, before in (('Ямар ямар мэргэжлээр сургадаг вэ?', FEE, fee), ('Ямар ямар мэргэжлээр сургадаг вэ?', None, programme),
+                                    ('Сургалтын онцлог нь юу вэ', None, library), ('Танай имэйл хаяг юу вэ?', None, library),
+                                    ('Ямар бичиг баримт хэрэгтэй вэ?', FEE, fee), ('Оюутны холбоо гэж юу вэ?', FEE, fee), ('Дугуйланд яаж орох вэ?', SCHOLARSHIP, 'Тэтгэлэг')):
+            with self.subTest(said=said, before=before):
+                self.assertTrue(stands_alone(said, topic, before))
+        for said, topic, before in (('Онцлог нь юу вэ?', None, programme), ('Имэйл хаяг юу вэ?', None, library), ('тэнд юу сурах вэ', None, programme),
+                                    ('Ямар бичиг баримт хэрэгтэй вэ?', SCHOLARSHIP, 'Монбүшёо тэтгэлэг'), ('Төгсөөд хаана ажиллах вэ?', None, programme)):
+            with self.subTest(said=said, before=before):
+                self.assertFalse(stands_alone(said, topic, before))
+
+    def test_where_graduates_work_is_not_where_the_department_is(self):
+        talk = DialogueFocus(QuestionPlanner.from_config(ROOT, ReceptionAnswerPath(tables(), enabled=True, complete=True)), tables())
+        department = tables().staff[0].department
+        read = talk.resolve('төгсөөд хаана ажиллах вэ', dict(main='dept', dept=department))
+        self.assertNotIn('хаана байдаг', (read or {}).get('question', ''))
 
     def test_other_questions_are_left_as_asked(self):
         for topic, said in ((None, 'хэдэн хувь'), (None, 'шалгалт нь юу вэ'), (DORMITORY, 'төлбөр нь хэд вэ'), (STUDY, 'төлбөртэй юу'),
@@ -126,6 +145,19 @@ class ServerTests(unittest.TestCase):
         second = self.ask('хэдэн хувь', focus=first['focus'], context_query=first['context_query'])
         self.assertIn(DISCOUNT, self.rag.asked)
         self.assertEqual(second['query'], 'хэдэн хувь')
+
+    def test_a_stored_question_after_another_is_asked_as_typed(self):
+        self.rag.names_stored_answer = lambda database, query: 'мэргэжлээр' in query
+        second = self.ask('Ямар ямар мэргэжлээр сургадаг вэ?', context_query='Сургалтын төлбөр хэд вэ?')
+        self.assertEqual(self.rag.asked[-1], 'Ямар ямар мэргэжлээр сургадаг вэ?')
+        self.assertNotIn('followup', second.get('question_plan') or {})
+        # After the school's own address, the hours asked are the school's.
+        self.ask('Хэдэн цагт ажилладаг вэ?', context_query='Танай имэйл хаяг юу вэ?')
+        self.assertNotIn('имэйл', ' '.join(self.rag.asked[-1:]))
+        # One that no stored answer knows is still read with the thing before it.
+        self.rag.names_stored_answer = lambda database, query: False
+        self.ask('Ямар ямар мэргэжлээр сургадаг вэ?', context_query='Сургалтын төлбөр хэд вэ?')
+        self.assertIn('Сургалтын төлбөр', self.rag.asked[-1])
 
     def test_a_department_s_introduction_keeps_the_department(self):
         first = self.ask('химийн инженерийн анги ямар вэ')

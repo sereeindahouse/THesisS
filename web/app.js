@@ -60,8 +60,8 @@ async function api(path, body, timeout = 45000) {
 }
 
 // ---- the entrance (2026-12-26) ----------------------------------------------------------------
-// Opening the page asks who is there: a visitor walks in, staff go to the sign-in. Asked once per browser tab, so a
-// reload in the middle of a talk does not ask again; the school's name at the top leads back to the doors.
+// Opening the page asks who is there: a visitor goes to the questions, staff to the sign-in. Asked once per browser tab,
+// so a reload in the middle of a talk does not ask again; the name at the top leads back to this first screen.
 const ENTERED_KEY = "nmct-entered";
 function entered() { try { return sessionStorage.getItem(ENTERED_KEY) === "visitor"; } catch { return false; } }
 let doors = false;      // whether this copy has a staff page to choose
@@ -69,35 +69,61 @@ function showChat() { $("loading").hidden = $("entry").hidden = true; $("app").h
 function showEntry(back) {
   for (const id of ["enterVisitor", "enterStaff"]) $(id).classList.remove("going");
   $("loading").hidden = $("app").hidden = true; $("entry").hidden = false;
-  if (back) $("enterVisitor").focus({ preventScroll: true });       // on opening neither door looks chosen already
+  if (back) $("enterVisitor").focus({ preventScroll: true });       // on opening neither side looks chosen already
 }
 function walkIn(id, then) {
-  // The door swings open first; without motion it is just a click.
+  // The chosen field spreads over the screen first; without motion it is just a click.
   $(id).classList.add("going");
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) then(); else setTimeout(then, 380);
 }
-$("enterVisitor").addEventListener("click", () => walkIn("enterVisitor", () => { try { sessionStorage.setItem(ENTERED_KEY, "visitor"); } catch {} showChat(); }));
+$("enterVisitor").addEventListener("click", () => walkIn("enterVisitor", () => {
+  try { sessionStorage.setItem(ENTERED_KEY, "visitor"); } catch {}
+  history.pushState({ talk: true, pushed: true }, ""); showChat();
+}));
 $("enterStaff").addEventListener("click", () => walkIn("enterStaff", () => { location.href = "/admin"; }));
-$("toEntry").addEventListener("click", () => { if (doors) showEntry(true); });
+$("toEntry").addEventListener("click", () => {
+  if (!doors) return;
+  if (history.state?.pushed && !history.state.tree) history.back(); else { history.replaceState(null, ""); showEntry(true); }
+});
+// The phone's own «Back»: from the tree to the talk, from the talk to the first screen, never straight out of the site.
+window.addEventListener("popstate", event => {
+  const at = event.state, open = $("app").classList.contains("tree-open");
+  if (open && !at?.tree) closeTree();
+  if (open && at?.talk) $("toggleTree").focus(); else if (doors) at?.talk ? showChat() : showEntry(true);
+});
 window.addEventListener("pageshow", event => { if (event.persisted && !$("entry").hidden) showEntry(true); });      // «Back» from the staff page
 
 // ---- rendering an answer ---------------------------------------------------------------------
 // The server sends plain text. Blank lines separate blocks; a block of «• …» lines is a list, a block of
 // «Нэр: утга» lines is a small table, a short first line without a full stop is a heading.
 function renderAnswer(text) {
-  const box = el("div", undefined, "answer");
+  const box = el("div", undefined, "answer"), lists = [], sources = [];
   for (const block of text.split(/\n\s*\n/)) {
     let lines = block.split("\n").map(line => line.trim()).filter(Boolean);
+    // «(Эх сурвалж: …)» stands last, as a quiet line of its own.
+    lines = lines.filter(line => { const said = /^\((Эх сурвалж: .+)\)$/.exec(line); if (said) sources.push(said[1]); return !said; });
     if (!lines.length) continue;
     const bullet = line => /^[•\-–]\s+/.test(line);
-    const fact = line => /^[^:.!?]{2,34}:\s+\S/.test(line) && !/^https?:/.test(line);
+    const fact = line => !bullet(line) && /^[^:.!?]{2,34}:\s+\S/.test(line) && !/^https?:/.test(line);
     const heading = lines.length > 1 && lines[0].length <= 90 && !bullet(lines[0]) && !fact(lines[0]) && (/[?:]$/.test(lines[0]) || !/[.!…]$/.test(lines[0]));
     if (heading) { box.append(el("h3", lines[0].replace(/:$/, ""))); lines = lines.slice(1); }
     let list = null, facts = null, paragraph = [];
-    const flush = () => { if (paragraph.length) { box.append(el("p", paragraph.join("\n"))); paragraph = []; } };
+    const flush = () => {
+      if (!paragraph.length) return;
+      let rest = paragraph.join("\n"); paragraph = [];
+      if (!box.children.length) {
+        // What was asked for comes first in the text, so a short first sentence stands large: «Сургалтын алба: 4-р давхар,
+        // 406 тоот.», the hours after it in the text size. One that the next sentence turns around stays with it.
+        const [lead, ...more] = rest.replace(/^([^\n]{12,}?[^\s.]{2}[.!?]) (?=[А-ЯЁӨҮ])/, "$1\n").split("\n");
+        if (lead.length <= 120 && !/^(Харин|Гэхдээ|Гэвч|Эсвэл)(?![а-яёөү])/.test(more[0] || "")) { box.append(el("p", lead, "lead")); rest = more.join("\n"); }
+      }
+      if (rest) box.append(el("p", rest));
+    };
     for (const line of lines) {
-      if (bullet(line)) { flush(); facts = null; if (!list) { list = el("ul"); box.append(list); } list.append(el("li", line.replace(/^[•\-–]\s+/, ""))); continue; }
+      if (bullet(line)) { flush(); facts = null; if (!list) { list = el("ul"); lists.push(list); box.append(list); } list.append(el("li", line.replace(/^[•\-–]\s+/, ""))); continue; }
       list = null;
+      if (line.endsWith(":") && line.length <= 60) { flush(); facts = null; box.append(el("h3", line.slice(0, -1))); continue; }
+      if (line.startsWith("Лавлах газар: ")) { flush(); facts = null; box.append(el("p", line, "where")); continue; }
       if (fact(line) && lines.filter(fact).length >= 2) {
         flush(); if (!facts) { facts = el("dl", undefined, "facts"); box.append(facts); }
         const at = line.indexOf(":"); facts.append(el("dt", line.slice(0, at)), el("dd", line.slice(at + 1).trim())); continue;
@@ -106,6 +132,13 @@ function renderAnswer(text) {
     }
     flush();
   }
+  // «Нэр — ажил» lists stand in two columns.
+  for (const list of lists) {
+    const pairs = [...list.children].map(item => /^([^—]{2,60}?) — ([^—]+)$/.exec(item.textContent));
+    if (!pairs.every(Boolean)) continue;
+    list.className = "people"; pairs.forEach((pair, at) => list.children[at].replaceChildren(el("b", pair[1]), el("span", pair[2])));
+  }
+  for (const said of sources) box.append(el("p", said, "hint said-source"));
   return box;
 }
 function sourceList(citations) {
@@ -188,11 +221,13 @@ function renderTurn(turn, result) {
   }
   if (result.conversation?.applied && result.conversation.resolved_query !== turn.query) target.append(el("p", "Тодруулсан асуулт: " + result.conversation.resolved_query, "notice"));
   if (typeof result.question_plan?.followup?.rewritten === "string") target.append(el("p", "Өмнөх асуулттай холбож ойлгосон нь: " + result.question_plan.followup.rewritten, "notice"));
-  if (typeof result.latin_script?.read_as === "string") target.append(el("p", "Ингэж ойлголоо: «" + result.latin_script.read_as + "»", "notice"));
-  if (typeof result.read_as === "string") target.append(el("p", "Ингэж ойлголоо: «" + result.read_as + "»", "notice"));
+  // Said only when it differs from what was typed: the visitor's own words repeated back say nothing.
+  const letters = text => String(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ""), understoodAs = text => { if (letters(text) !== letters(turn.query)) target.append(el("p", "Ингэж ойлголоо: «" + text + "»", "notice")); };
+  if (typeof result.latin_script?.read_as === "string") understoodAs(result.latin_script.read_as);
+  if (typeof result.read_as === "string") understoodAs(result.read_as);
   // 11/26: an everyday wording or a word typed without vowels was read as another question — show which one.
   const readAs = result.question_plan?.compound ? [] : (result.question_plan?.parts || []).filter(part => (part.rewrites || []).some(rewrite => rewrite.rule === "everyday_wording" || rewrite.rule === "vowelless_typing"));
-  if (readAs.length === 1 && typeof readAs[0].query === "string" && typeof result.latin_script?.read_as !== "string") target.append(el("p", "Ингэж ойлголоо: «" + readAs[0].query + "»", "notice"));
+  if (readAs.length === 1 && typeof readAs[0].query === "string" && typeof result.latin_script?.read_as !== "string") understoodAs(readAs[0].query);
   const answer = typeof result.answer === "string" && result.answer.trim() ? result.answer : "";
   const note = [result.clarification?.question, result.message].find(v => typeof v === "string" && v.trim()) || "";
   const understood = /^Таны асуултыг/.test(note);     // «Таны асуултыг «…» гэж ойлгож хариуллаа.»
@@ -218,6 +253,7 @@ function renderTurn(turn, result) {
   if (result.citations?.length) {
     const sources = el("details", undefined, "sources"); const unique = new Set(result.citations.map(c => c.source_url_or_filename));
     sources.append(el("summary", "Эх сурвалж · " + unique.size), sourceList(result.citations)); target.append(sources);
+    for (const said of target.querySelectorAll(".said-source")) sources.append(said);     // one place for the sources, not two
   } else if (result.answer_kind === "reception_table_lookup" && answer) {
     target.append(el("p", "Эх сурвалж: сургуулиас өгсөн хүснэгт (өрөө, ажилтан, анги, хичээлийн хуваарь).", "hint"));
   }
@@ -242,7 +278,7 @@ function countBadges(counts) {
 }
 function drawTree() {
   const box = $("kTree"); box.replaceChildren();
-  box.append(el("p", "Сургуулийн мэдээллийг " + (knowledge?.tree || []).length + " хүрээ, тэдгээрийн дэд хэсгээр зохион байгуулсан. Багш, анги, хуваарь нь тэнхимийнхээ, алба нь хамаарах хүрээний, өрөө нь «Холбоо барих, байршил»-ын дотор байна. Хөх — сайтын мэдээлэл, ногоон — сургуулиас өгсөн хүснэгт.", "k-intro"));
+  box.append(el("p", (knowledge?.tree || []).length + " хүрээ. Хөх нь сайтын мэдээлэл, ногоон нь сургуулиас өгсөн хүснэгт.", "k-intro"));
   (knowledge?.tree || []).forEach((domain, index) => {
     const card = el("section", undefined, "k-domain"); card.dataset.id = domain.id;
     const head = el("div", undefined, "k-dhead"); head.append(el("span", String(index + 1), "k-num"), el("strong", domain.label));
@@ -311,7 +347,7 @@ function drawDataTable() {
       } else if (/^https?:\/\//.test(text) && !text.includes("\n")) {
         const link = el("a", text); link.href = text; link.target = "_blank"; link.rel = "noopener"; cell.append(link);
       } else cell.textContent = text;
-      line.append(cell);
+      cell.dataset.label = table.columns[index]; line.append(cell);
     });
     tbody.append(line);
   }
@@ -320,7 +356,10 @@ function drawDataTable() {
 function closeDataView() { $("dataView").hidden = true; }
 $("dvClose").addEventListener("click", closeDataView);
 $("dataView").addEventListener("click", event => { if (event.target === $("dataView")) closeDataView(); });
-document.addEventListener("keydown", event => { if (event.key === "Escape" && !$("dataView").hidden) closeDataView(); });
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
+  if (!$("dataView").hidden) closeDataView(); else if ($("app").classList.contains("tree-open")) leaveTree();
+});
 $("dvSearch").addEventListener("input", () => { if (dataShown) drawDataTable(); });
 function showTab(tab) {
   const tree = tab === "tree";
@@ -358,17 +397,22 @@ function placeLine(info) {
   const dot = el("span", undefined, "kdot " + (found ? (info.places[0].source === "table" ? "school" : "site") : "miss"));
   const words = found ? "Мэдлэгийн мод: " + info.places.map(placeText).join("; ") : "Мэдлэгийн мод: олдсонгүй" + ((info?.asked || []).length ? " — хайсан хүрээ: " + info.asked.map(item => item.domain).join(", ") : "");
   button.append(dot, el("span", words));
-  button.addEventListener("click", () => { openTree(); showPlace(info); });
+  button.addEventListener("click", () => { openTree(); showPlace(info); $("kTabTree").focus({ preventScroll: true }); });
   return button;
 }
-function openTree() { $("app").classList.remove("tree-closed"); $("app").classList.add("tree-open"); }
+// On a narrow screen the tree covers the talk, so opening it is a step that «Back» undoes.
+function openTree() {
+  $("app").classList.remove("tree-closed"); $("app").classList.add("tree-open");
+  if (!window.matchMedia("(min-width: 1101px)").matches && !history.state?.tree) history.pushState({ ...history.state, tree: true }, "");
+}
+function leaveTree() { if (history.state?.tree) history.back(); else { closeTree(); $("toggleTree").focus(); } }
 function closeTree() { $("app").classList.add("tree-closed"); $("app").classList.remove("tree-open"); }
 $("toggleTree").addEventListener("click", () => {
   const app = $("app"), wide = window.matchMedia("(min-width: 1101px)").matches;
   const visible = wide ? !app.classList.contains("tree-closed") : app.classList.contains("tree-open");
-  visible ? closeTree() : openTree();
+  if (visible) leaveTree(); else { openTree(); $("kTabTree").focus({ preventScroll: true }); }
 });
-$("kClose").addEventListener("click", closeTree);
+$("kClose").addEventListener("click", leaveTree);
 $("kTabTree").addEventListener("click", () => showTab("tree"));
 $("kTabData").addEventListener("click", () => showTab("data"));
 // Loaded once /api/status has said whether the panel is offered (2026-12-09: the public profile may hide it).
@@ -379,6 +423,8 @@ async function loadKnowledge() {
 // A long answer is read from its first line: the question goes to the top, not the end of the answer to the bottom.
 function showTurn(turn) { turn.user.scrollIntoView({ block: "start", behavior: "smooth" }); }
 function scrollDown() { const area = $("scroll"); area.scrollTo({ top: area.scrollHeight, behavior: "smooth" }); }
+// Before the first question the box stands at the top with ready questions under it; then it waits below the talk.
+function showStart(on) { $("welcome").hidden = !on; $("app").classList.toggle("start", on); sizeBox(); }
 function sizeBox() { const box = $("query"); box.style.height = "auto"; box.style.height = Math.min(box.scrollHeight, 160) + "px"; }
 
 // ---- asking ----------------------------------------------------------------------------------
@@ -478,7 +524,7 @@ function clearClarification() { const previous = pendingClarification; pendingCl
 
 function addTurn(query) {
   const turn = { query, result: null, clarification: pendingClarification, transcriptionId: transcription?.id || null };
-  pendingClarification = null; showFollowupBar(); turns.push(turn); $("welcome").hidden = true;
+  pendingClarification = null; showFollowupBar(); turns.push(turn); showStart(false);
   turn.user = el("div", query, "user");
   const row = el("article", undefined, "assistant"), mark = el("div", "✦", "assistant-mark"); mark.setAttribute("aria-hidden", "true");
   turn.body = el("div", undefined, "body"); row.append(mark, turn.body); turn.row = row;
@@ -658,7 +704,7 @@ function refresh() {
 $("newChat").addEventListener("click", () => {
   ++askGeneration; asking = false; cancelStt(); stopMic(true); stopSpeech(); clearCapture();
   const ids = [...ownedClarifications]; pendingClarification = null; showFollowupBar(); dropClarifications(ids); dropAudio([...ownedAudio]);
-  transcription = null; turns.length = 0; $("messages").replaceChildren(); $("welcome").hidden = false; $("query").value = ""; sizeBox(); hidePersonalWarning(); warnedText = null; $("status").className = "status"; $("status").textContent = ""; refresh(); $("query").focus();
+  transcription = null; turns.length = 0; $("messages").replaceChildren(); $("query").value = ""; showStart(true); hidePersonalWarning(); warnedText = null; $("status").className = "status"; $("status").textContent = ""; refresh(); $("query").focus();
 });
 // 2026-12-09 (website report 3.4-2, 3.4-7): what the public profile does not offer is not shown at all.
 function applyProfile() {
@@ -690,7 +736,8 @@ window.addEventListener("pagehide", () => {
     showUpdated(status.content_updated); showLogLine(); showFollowupBar();
     // A public page has no staff door, so it asks nothing.
     doors = status.staff_page === true;
-    if (!doors) $("toEntry").removeAttribute("title");
+    if (!doors) $("toEntry").removeAttribute("title"); else $("toEntry").classList.add("leads");
+    if (doors && entered() && !history.state) history.replaceState({ talk: true }, "");
     if (doors && !entered()) showEntry(); else showChat();
   }
   catch (error) { showChat(); $("status").textContent = "Сервертэй холбогдож чадсангүй: " + error.message; }

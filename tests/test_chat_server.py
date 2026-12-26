@@ -400,7 +400,7 @@ class PageScriptTests(unittest.TestCase):
     box, the microphone and the full data-set view."""
 
     def test_page_script_scenarios(self):
-        for scenario in ('local', 'public', 'log', 'errors', 'doors', 'returned', 'linked', 'broken'):
+        for scenario in ('local', 'public', 'log', 'errors', 'doors', 'returned', 'linked', 'broken', 'answer'):
             with self.subTest(scenario=scenario):
                 done = subprocess.run([shutil.which('node'), str(ROOT / 'tests/page_script_harness.js'),
                                        str(ROOT / chat_server.SCRIPT), scenario],
