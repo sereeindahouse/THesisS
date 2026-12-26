@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const source = fs.readFileSync(process.argv[2], 'utf8');
 const scenario = process.argv[3];
 // Hidden in web/index.html before the script runs.
-const HIDDEN = new Set(['logLine', 'piiWarn', 'updated', 'followupBar', 'micStop', 'capture', 'dataView', 'kData']);
+const HIDDEN = new Set(['logLine', 'piiWarn', 'updated', 'followupBar', 'micStop', 'capture', 'dataView', 'kData', 'entry', 'app']);
 const elements = new Map(), handlers = new Map(), requests = [];
 
 function node(id) {
@@ -36,6 +36,7 @@ const status = { voice: { tts_ready: true, gemini: { ready: true } }, content_up
                  public: { enabled: false }, question_log: { enabled: false } };
 if (scenario === 'public') status.public = { enabled: true, key_box: false, voice: false, listen: false,
                                              teacher_media: false, dataset_tab: false, knowledge_panel: true };
+if (scenario === 'doors' || scenario === 'returned') Object.assign(status, { staff_page: true, key_box: false });
 if (scenario === 'log') status.question_log = { enabled: true, review_queue: false, delete_by: '2027-03-31' };
 
 const context = vm.createContext({
@@ -45,12 +46,12 @@ const context = vm.createContext({
               addEventListener(kind, handler) { handlers.set('document:' + kind, handler); } },
   window: { addEventListener() {}, matchMedia: () => ({ matches: true }), MediaRecorder: function () {} },
   navigator: { mediaDevices: { getUserMedia() {} } },
-  location: { search: '' },
-  sessionStorage: { store: {}, getItem(key) { return this.store[key] ?? null; }, setItem(key, value) { this.store[key] = String(value); } },
+  location: { search: scenario === 'linked' ? '?q=' + encodeURIComponent('Номын сан хаана вэ?') : '', href: '' },
+  sessionStorage: { store: scenario === 'returned' ? { 'nmct-entered': 'visitor' } : {}, getItem(key) { return this.store[key] ?? null; }, setItem(key, value) { this.store[key] = String(value); } },
   CSS: { escape: value => value },
   async fetch(path, options = {}) {
     requests.push({ path, body: options.body ? JSON.parse(options.body) : null });
-    if (path === '/api/status') return reply(200, status);
+    if (path === '/api/status') return scenario === 'broken' ? reply(500, { error: 'Алдаа.' }) : reply(200, status);
     if (path === '/api/knowledge') return reply(200, { tree: [], datasets: [{ kind: 'staff', title: 'Ажилтан', lines: [] }] });
     if (path === '/api/voice/gemini/session') return reply(200, { ready: true, retry_after_seconds: 0, csrf_token: 't' });
     if (path === '/api/route') return reply(200, { query: options.body && JSON.parse(options.body).query, answer: 'Хариулт.' });
@@ -76,13 +77,33 @@ async function send(text) {
     assert.equal($('logLine').hidden, true);
     assert.equal($('piiWarn').hidden, true);
     assert.equal($('keyBox').hidden, false);
+    // A copy without the staff page has nothing to choose: straight to the chat.
+    assert.deepEqual([$('entry').hidden, $('app').hidden], [true, false]);
     assert.equal($('micStart').hidden, false);
     await send('Утас 99112233 хэнийх вэ?');
     assert.equal($('piiWarn').hidden, true);
     assert.deepEqual(routeBodies().at(-1), { query: 'Утас 99112233 хэнийх вэ?' });
     // The full data-set view is offered on the local page.
     assert.ok($('kData').children.some(card => (card.children || []).some(child => child.textContent === 'Бүгдийг харах')));
+  } else if (scenario === 'doors') {
+    // The first thing a person sees is «Зочин» or «Админ»; the page behind stays closed until one is chosen.
+    assert.deepEqual([$('entry').hidden, $('app').hidden, $('keyBox').hidden], [false, true, true]);
+    handlers.get('enterVisitor:click')();
+    assert.deepEqual([$('entry').hidden, $('app').hidden], [true, false]);
+    assert.equal(run('entered()'), true);
+    handlers.get('toEntry:click')();
+    assert.deepEqual([$('entry').hidden, $('app').hidden], [false, true]);
+    assert.equal($('loading').hidden, true);
+    handlers.get('enterStaff:click')();
+    assert.equal(run('location.href'), '/admin');
+  } else if (scenario === 'returned' || scenario === 'linked' || scenario === 'broken') {
+    // The same tab again, a link that carries a question, and a server that does not answer: never an empty page.
+    assert.deepEqual([$('entry').hidden, $('app').hidden], [true, false]);
   } else if (scenario === 'public') {
+    assert.deepEqual([$('entry').hidden, $('app').hidden], [true, false]);
+    // The school's name opens no staff door here (review 12/26).
+    handlers.get('toEntry:click')();
+    assert.deepEqual([$('entry').hidden, $('app').hidden], [true, false]);
     assert.equal($('keyBox').hidden, true);
     assert.equal($('micStart').hidden, true);
     assert.equal($('updated').textContent, 'Мэдээллийг шинэчилсэн: 2026-11-20');

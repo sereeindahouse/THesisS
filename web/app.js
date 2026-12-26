@@ -59,6 +59,28 @@ async function api(path, body, timeout = 45000) {
   } finally { clearTimeout(timer); }
 }
 
+// ---- the entrance (2026-12-26) ----------------------------------------------------------------
+// Opening the page asks who is there: a visitor walks in, staff go to the sign-in. Asked once per browser tab, so a
+// reload in the middle of a talk does not ask again; the school's name at the top leads back to the doors.
+const ENTERED_KEY = "nmct-entered";
+function entered() { try { return sessionStorage.getItem(ENTERED_KEY) === "visitor"; } catch { return false; } }
+let doors = false;      // whether this copy has a staff page to choose
+function showChat() { $("loading").hidden = $("entry").hidden = true; $("app").hidden = false; $("query").focus(); }
+function showEntry(back) {
+  for (const id of ["enterVisitor", "enterStaff"]) $(id).classList.remove("going");
+  $("loading").hidden = $("app").hidden = true; $("entry").hidden = false;
+  if (back) $("enterVisitor").focus({ preventScroll: true });       // on opening neither door looks chosen already
+}
+function walkIn(id, then) {
+  // The door swings open first; without motion it is just a click.
+  $(id).classList.add("going");
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) then(); else setTimeout(then, 380);
+}
+$("enterVisitor").addEventListener("click", () => walkIn("enterVisitor", () => { try { sessionStorage.setItem(ENTERED_KEY, "visitor"); } catch {} showChat(); }));
+$("enterStaff").addEventListener("click", () => walkIn("enterStaff", () => { location.href = "/admin"; }));
+$("toEntry").addEventListener("click", () => { if (doors) showEntry(true); });
+window.addEventListener("pageshow", event => { if (event.persisted && !$("entry").hidden) showEntry(true); });      // «Back» from the staff page
+
 // ---- rendering an answer ---------------------------------------------------------------------
 // The server sends plain text. Blank lines separate blocks; a block of «• …» lines is a list, a block of
 // «Нэр: утга» lines is a small table, a short first line without a full stop is a heading.
@@ -206,7 +228,7 @@ function renderTurn(turn, result) {
     button.addEventListener("click", () => speak(turn)); actions.append(button); target.append(actions);
   }
   if (typeof result.feedback_token === "string" && /^[0-9a-f]{32}$/.test(result.feedback_token)) target.append(rateBox(result.feedback_token));
-  refresh(); scrollDown();
+  refresh(); showTurn(turn);
 }
 // ---- the knowledge tree beside the chat (11/26) ----------------------------------------------------------
 // The server sends the tree (8 domains since 11/29, with sub-sections and what each holds) and the data sets; every reply
@@ -354,12 +376,14 @@ async function loadKnowledge() {
   try { knowledge = await api("/api/knowledge"); drawTree(); drawData(); if (offered("dataset_tab") && new URLSearchParams(location.search).get("tab") === "data") showTab("data"); }
   catch { $("kTree").replaceChildren(el("p", "Мэдлэгийн модыг ачаалж чадсангүй.", "k-intro")); }
 }
+// A long answer is read from its first line: the question goes to the top, not the end of the answer to the bottom.
+function showTurn(turn) { turn.user.scrollIntoView({ block: "start", behavior: "smooth" }); }
 function scrollDown() { const area = $("scroll"); area.scrollTo({ top: area.scrollHeight, behavior: "smooth" }); }
 function sizeBox() { const box = $("query"); box.style.height = "auto"; box.style.height = Math.min(box.scrollHeight, 160) + "px"; }
 
 // ---- asking ----------------------------------------------------------------------------------
 // Question log report 3.5 (a): with the log on, the box asks for no name, register or phone.
-const askPlaceholder = () => questionLog.enabled ? "Асуултаа бичнэ үү (нэр, регистр, утас хэрэггүй)" : "Асуултаа энд бичээрэй…";
+const askPlaceholder = () => "Асуултаа бичнэ үү";
 function showFollowupBar() { $("followupBar").hidden = !pendingClarification; $("query").placeholder = pendingClarification ? "Тодруулгын хариугаа энд бичээрэй…" : askPlaceholder(); }
 
 // ---- the question log notice (2026-12-09, question log report 3.5 (a), (в), (г); only when the log is on) -------------
@@ -371,8 +395,8 @@ function showLogLine() {
   if (!questionLog.enabled) return;
   const off = noLogChosen(), until = questionLog.delete_by ? questionLog.delete_by + " хүртэл " : "";
   $("logText").textContent = off ? "Энэ табын асуултыг тоолохгүй байна."
-    : "Асуултын текст, таныг хэн болохыг хадгалахгүй; хариулт олдсон эсэхийг " + until + "тоолно."
-      + (questionLog.review_queue ? " Хариулт олдоогүй асуултыг " + (questionLog.review_days || 14) + " хоног хүртэл хадгалж, сургуулийн ажилтан уншаад устгана." : "");
+    : (questionLog.review_queue ? "Хариулт олдоогүй асуултыг " + (questionLog.review_days || 14) + " хоног хадгална."
+      : "Асуултын үгийг хадгалахгүй, хариулт олдсон эсэхийг л " + until + "тоолно.");
   $("noLog").textContent = off ? "Буцаах" : "Хадгалуулахгүй";
   $("noLog").setAttribute("aria-pressed", String(off));
 }
@@ -441,7 +465,7 @@ function warnPersonal(query) {
   if (warnedText !== null && query === warnedText) { warnedText = null; return false; }
   const kinds = personalKinds(query); if (!kinds.length) { warnedText = null; return false; }
   warnedText = query;
-  $("piiText").textContent = "Энд " + kinds.join(" / ") + " байх шиг байна. Туслахад хувийн мэдээлэл хэрэггүй. Өөрчлөхгүй илгээх бол ↑ товчийг дахин дарна уу.";
+  $("piiText").textContent = "Энд " + kinds.join(" / ") + " байх шиг байна. Туслахад хувийн мэдээлэл хэрэггүй. Өөрчлөхгүй илгээх бол «Асуух» товчийг дахин дарна уу.";
   $("piiWarn").hidden = false; return true;
 }
 $("piiStrip").addEventListener("click", () => {
@@ -538,8 +562,8 @@ function showSttState() {
   const cloud = voice.gemini || {};
   // The public page has no key box (website report 3.4-2): it only says whether speech works now.
   if (profile) { $("sttState").textContent = cloud.ready ? "бэлэн" : cloud.retry_after_seconds > 0 ? "түр ачаалалтай; " + cloud.retry_after_seconds + " секундийн дараа дахин оролдоно уу" : "түр ажиллахгүй байна; асуултаа бичнэ үү"; return; }
-  $("sttState").textContent = cloud.ready ? "бэлэн" : cloud.configured ? (cloud.retry_after_seconds > 0 ? "үйлчилгээний хязгаарт хүрсэн; " + cloud.retry_after_seconds + " секундийн дараа дахин оролдоно" : "холболтыг шалгана уу") : "түлхүүр оруулаагүй";
-  if (!cloud.configured) $("keyBox").open = true;
+  $("sttState").textContent = cloud.ready ? "бэлэн" : cloud.configured ? (cloud.retry_after_seconds > 0 ? "үйлчилгээний хязгаарт хүрсэн; " + cloud.retry_after_seconds + " секундийн дараа дахин оролдоно" : "холболтыг шалгана уу") : $("keyBox").hidden ? "одоогоор ажиллахгүй байна; асуултаа бичнэ үү" : "түлхүүр оруулаагүй";
+  if (!cloud.configured && !$("keyBox").hidden) $("keyBox").open = true;
 }
 async function loadStt({ signal } = {}) {
   const value = await readReply(await fetch("/api/voice/gemini/session", { signal }));
@@ -570,7 +594,7 @@ async function recognise() {
     if (sttRequest !== request) { dropAudio([value.id]); return; }
     const usable = value.speech_text_available !== false && typeof value.text === "string" && value.text.trim();
     transcription = usable ? { id: value.id, text: value.text || "" } : null; $("query").value = value.text || ""; sizeBox();
-    $("status").textContent = (!usable || value.recognition_review?.needs_extra_review) ? (value.message || "Яриа тод сонсогдсонгүй. Дахин хэлнэ үү.") : "Таньсан текстээ шалгаад ↑ дарж илгээнэ үү.";
+    $("status").textContent = (!usable || value.recognition_review?.needs_extra_review) ? (value.message || "Яриа тод сонсогдсонгүй. Дахин хэлнэ үү.") : "Таньсан үгээ шалгаад «Асуух» дарна уу.";
     if (usable) $("query").focus();
   } catch (error) { if (error.code === "daily_limit_reached") dayLimit.stt = true; if (sttRequest === request) $("status").textContent = error.message; }
   finally { clearTimeout(request.timer); if (sttRequest === request) { sttRequest = null; voiceBusy = false; refresh(); } loadStt().catch(() => {}); }
@@ -661,14 +685,20 @@ window.addEventListener("pagehide", () => {
     const status = await api("/api/status"); voice = { ...(status.voice || {}), gemini: voice.gemini || status.voice?.gemini };
     profile = status.public?.enabled === true ? status.public : null; applyProfile();
     if (status.question_log?.enabled === true) questionLog = { ...status.question_log, feedback: status.feedback?.enabled === true };
+    // Once the school has its own account the speech key is changed behind the sign-in only (12/26).
+    if (status.key_box === false) { $("keyBox").hidden = true; $("keyBox").open = false; }
     showUpdated(status.content_updated); showLogLine(); showFollowupBar();
+    // A public page has no staff door, so it asks nothing.
+    doors = status.staff_page === true;
+    if (!doors) $("toEntry").removeAttribute("title");
+    if (doors && !entered()) showEntry(); else showChat();
   }
-  catch (error) { $("status").textContent = "Сервертэй холбогдож чадсангүй: " + error.message; }
+  catch (error) { showChat(); $("status").textContent = "Сервертэй холбогдож чадсангүй: " + error.message; }
   if (offered("knowledge_panel")) loadKnowledge();
   if (offered("voice")) { try { await loadStt(); } catch {} }
-  refresh(); $("query").focus();
+  refresh(); if ($("entry").hidden) $("query").focus();
   // A link may carry a first question: http://127.0.0.1:8780/?q=Номын сан хаана байдаг вэ?
   const first = new URLSearchParams(location.search).get("q");
   // 12/25: it waits in the box for the visitor to send; a link from elsewhere does not ask in their name.
-  if (first && first.trim() && !$("query").value) { $("query").value = first.trim().slice(0, 1000); sizeBox(); refresh(); $("query").focus(); }
+  if (first && first.trim() && !$("query").value) { showChat(); $("query").value = first.trim().slice(0, 1000); sizeBox(); refresh(); $("query").focus(); }
 })();

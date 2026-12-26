@@ -1490,13 +1490,17 @@ class ReceptionAnswerPath:
                               r'(?:хэзээ|хэдэнд|хэдний өдөр) (?:эхлэх|эхэлнэ|эхэлдэг|орох|цуглах)(?: (?:вэ|бэ))?'),
             ('term_calendar', r'((?:өвлийн|шинэ жилийн|хаврын|улирлын) амралт|(?:хаврын|хоёрдугаар|2-р|дараагийн|ирэх) улирал|'
                               r'улирлын шалгалт)(?: хэзээ)?(?: (?:эхлэх|эхэлнэ|эхэлдэг|болох|болно|болдог|дуусах|дуусна|эхлэх үү))?(?: (?:вэ|бэ))?'),
+            # 12/26: «2-р улирлын хуваарь гарсан уу?», the day after the term, was asked back «аль хүний …».
+            ('term_calendar', r'((?:хаврын|хоёрдугаар|2-р|дараагийн|ирэх|шинэ) улирлын (?:хичээлийн )?хуваарь)(?: (?:хэзээ|хэдийд))?'
+                              r' (?:гарсан|гарах|гарна|гардаг|гарчихсан|бэлэн|бий|байна|байгаа)(?: (?:болсон|болох))?(?: (?:уу|үү|юу|вэ|бэ))?'),
             # 12/21 (time-9): the last lesson of a weekday, from the timetable.
             ('school_day_end', r'(?:(?:сургууль|коллеж|хичээл) )?(даваа|мягмар|лхагва|пүрэв|баасан|өнөөдөр|маргааш|нөгөөдөр)(?: гар[аи]гт| гараг|д)? '
                                r'(?:(?:сургууль|коллеж|хичээл) )?(?:хэдэн цагт|хэдэн цагаас|хэдэн цаг хүртэл) '
                                r'(?:тардаг|тарна|тарах|дуусдаг|дуусна|дуусах|хичээллэдэг)(?: (?:вэ|бэ))?'),
             # 12/21 (time-10): «Одоо сургууль нээлттэй юу?» — the working hours and the day, never a live status.
             ('school_open', r'(?:(?:сургууль|коллеж) )?(одоо|өнөөдөр|маргааш)(?: (?:сургууль|коллеж))? '
-                            r'(?:нээлттэй(?: байна| байдаг)?|ажиллаж байна|ажиллана|ажиллах|ажилладаг|онгорхой байна) (?:уу|юу|үү)'),
+                            r'(?:(?:нээлттэй|онгорхой|хаалттай)(?: байна| байгаа| байдаг)?|ажиллаж (?:байна|байгаа)|ажиллана|ажиллах|ажилладаг) '
+                            r'(?:уу|юу|үү)'),
             # 12/21 (followup-8): when the lessons of a day begin.
             ('day_start', r'(өнөөдөр|маргааш|нөгөөдөр|(?:даваа|мягмар|лхагва|пүрэв|баасан) гар[аи]гт) хичээл '
                           r'(?:хэдэн цагт|хэдээс) (?:эхлэх|эхэлнэ|эхэлдэг)(?: (?:вэ|бэ))?'),
@@ -1615,7 +1619,7 @@ class ReceptionAnswerPath:
             ('class_week', r'(.{1,120}?) анги(?:йн)? (?:энэ )?(?:хичээлийн |цагийн |(?:долоо|7) хоногийн )*хуваарь(?: (?:юу|ямар) (?:вэ|бэ)| (?:харуулна уу|харуулаач|'
                            r'хэлнэ үү|хэлээч))?'),
             # Round 12: «Маргааш амралтын өдөр үү?», «Өнөөдөр хичээлтэй юу?» — the school calendar.
-            ('calendar_day', r'(өнөөдөр|маргааш|нөгөөдөр|(?:ирэх|дараа(?:гийн)?) долоо хоногт?) (?:амралтын өдөр|амралт|амрах|амарна|амардаг|хичээлтэй|хичээл орох|хичээл орно|хичээл байх)(?: (?:үү|уу|юу))?'),
+            ('calendar_day', r'(өнөөдөр|маргааш|нөгөөдөр|(?:ирэх|дараа(?:гийн)?) (?:долоо|7) хоногт?) (?:(?:сургууль|коллеж) )?(?:амралтын өдөр|амралт|амрах|амарна|амардаг|амарч байна|амарч байгаа|хичээлтэй|хичээл орох|хичээл орно|хичээл байх|хичээл байгаа|хичээл байна)(?: (?:үү|уу|юу))?'),
             # Round 22: «Ням гарагт хичээл ордог уу?» showed the office hours and a contest report; the timetable's
             # lessons on that weekday.
             ('weekday_lessons', r'(даваа|мягмар|лхагва|пүрэв|баасан|бямба|ням)(?: гар[аи]гт|д) (?:хичээл (?:ордог|байдаг|орох|орно|'
@@ -2307,7 +2311,7 @@ class ReceptionAnswerPath:
         """«өнөөдөр»/«маргааш» -> (that date or None, the calendar reason or None)."""
         if not isinstance(now, datetime):
             return None, 'reception_date_required'
-        if 'долоо хоног' in _key(word):
+        if 'хоног' in _key(word):          # «7 хоног» too (12/26)
             # 12/21 (rag-crumbs): «Ирэх долоо хоногт хичээл орох уу?» is the next week's Monday.
             day = now.date() + timedelta(days=7 - now.date().weekday())
             return day, self._calendar_reason(now, day)
@@ -2426,9 +2430,13 @@ class ReceptionAnswerPath:
             if not (tables.calendar_bound and tables.term_start and tables.term_end):
                 return missing('reception_calendar_unknown')
             topic = _key(value)
+            over = isinstance(now, datetime) and now.date() > tables.term_end
+            if 'хуваарь' in topic:
+                return reply('Дараагийн улирлын хуваарь надад хараахан ирээгүй; энэ улирлын хичээл ' + tables.term_end.isoformat() + '-нд '
+                             + ('дууссан' if over else 'дуусна') + '. Гарсан эсэхийг лавлах газар: ' + office + '.', 'timetable',
+                             'reception_term_break')
             what = ('улирлын шалгалтын хугацаа' if 'шалгалт' in topic else 'дараагийн улирлын огноо' if 'улирал' in topic
                     else 'амралтын хугацаа')
-            over = isinstance(now, datetime) and now.date() > tables.term_end
             if 'дараа' in topic and 'амралт' in topic:
                 what = 'амралтын дараа хичээл эхлэх өдөр'
             return reply('Ресепшний хуанлид ' + what + ' бүртгэгдээгүй; энэ улирлын хичээл ' + tables.term_end.isoformat()
@@ -4126,7 +4134,7 @@ class ReceptionAnswerPath:
             if target is None or reason in ('reception_date_required', 'reception_calendar_unknown'):
                 return missing(reason or 'reception_calendar_unknown')
             when = _key(value).capitalize() + ' (' + _MN_DAYS[target.weekday()] + ' гараг, ' + target.strftime('%m/%d') + ')'
-            holiday = re.search(r'амралт|(?<!\w)(?:амрах|амарна|амардаг)', query.casefold()) is not None
+            holiday = re.search(r'амралт|(?<!\w)(?:амрах|амарна|амардаг|амарч)', query.casefold()) is not None
             if reason == 'reception_holiday':
                 return reply(('Тийм. ' if holiday else 'Үгүй. ') + when + ' нь бүртгэсэн амралтын өдөр.', 'timetable',
                              'reception_holiday')

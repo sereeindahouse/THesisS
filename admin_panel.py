@@ -324,9 +324,12 @@ class AdminStore:
             if state['old_edits']:
                 self._publish(dict(state, old_edits=[]), email, 'Өмнөх файлын засварыг шалгасан')
 
-    def put_back(self, name, email):
-        """An earlier version, or '' for the school's own import, answers visitors again."""
+    def put_back(self, name, email, *, instead_of=None):
+        """An earlier version, or '' for the school's own import, answers visitors again. «Буцаах» right after a save names
+        the version it undoes (``instead_of``): what someone else saved meanwhile is never taken back with it."""
         with self.lock:
+            if instead_of is not None and (self.active_name() or '') != instead_of:
+                raise AdminError('Үүний дараа өөр засвар орсон тул шууд буцаахгүй. «Өмнөх засвар» хэсгээс сонгоно уу.', 409)
             if name:
                 saved = self._version(name)
                 if not self._fits(saved):
@@ -340,10 +343,21 @@ class AdminStore:
             self._history(email, 'put_back', name or None, note)
 
     # ---- tables --------------------------------------------------------------------------------------------------
-    def view(self, table):
+    def everything(self):
+        """All a person may look up and change, read once: the search on the page goes over every table together."""
+        with self.lock:
+            state = self.current()
+            base = self.base.tables if self.base is not None else None
+            term = [str(base.term_start), str(base.term_end)] if base is not None and base.term_start and base.term_end else None
+            return dict(version=state['name'] or '', tables={table: self.view(table, state) for table in TABLES},
+                        general=state['general'], answers=state['answers'], term=term, today=_now().date().isoformat(),
+                        newer_import=self.newer_import, damaged=self.damaged,
+                        usable=not state['name'] or self._fits(self._version(state['name'])))
+
+    def view(self, table, state=None):
         if table not in TABLES:
             raise AdminError('Ийм хүснэгт алга.', 404)
-        state = self.current()
+        state = state or self.current()
         if state['tables'] is None:
             raise AdminError('Сургуулийн хүснэгт бэлэн биш байна.', 503)
         if table == 'offices':
@@ -386,8 +400,56 @@ class AdminStore:
                 if row.get(field) == old:
                     row[field] = new
 
-    def change(self, table, action, email, *, index=None, row=None, version=''):
-        """Add, edit or delete one row; the whole set is checked again before anything is saved."""
+    @staticmethod
+    def _needed(tables, table, name):
+        """What still names the row about to go, and where to change it; '' when nothing does."""
+        some = lambda found: ', '.join(found[:3]) + (' г.м. ' + str(len(found)) if len(found) > 3 else '')
+        lessons = sorted({one['subject'] or 'нэргүй хичээл' for one in tables['timetable']
+                          if one[{'staff': 'teacher', 'rooms': 'room', 'classes': 'group'}[table]] == name})
+        classes = [one['group'] for one in tables['classes'] if table != 'classes' and one['teacher' if table == 'staff' else 'room'] == name]
+        people = [one['name'] for one in tables['staff'] if table == 'rooms' and one['room'] == name]
+        steps = []
+        if people:
+            steps.append('энд ' + some(people) + ' суудаг тул эхлээд тэдний өрөөг солино уу')
+        if classes:
+            steps.append((some(classes) + ' ангийн багш тул эхлээд ангийн багшийг нь солино уу') if table == 'staff'
+                         else ('энд ' + some(classes) + ' анги байрладаг тул эхлээд ангийн өрөөг солино уу'))
+        if lessons:
+            steps.append('хуваарьт хичээлтэй (' + some(lessons) + ') тул эхлээд «Хичээлийн хуваарь» дээр '
+                         + {'staff': 'багшийг нь солино уу', 'rooms': 'өрөөг нь солино уу', 'classes': 'хичээлүүдийг нь хасна уу'}[table])
+        return '«' + name + '»-г одоо хасах боломжгүй. ' + ' '.join(one[0].upper() + one[1:] + '.' for one in steps) if steps else ''
+
+    @staticmethod
+    def _clash(lessons, row, skip):
+        """Which lesson stands in the way, by name: «давхцаж байна» alone does not tell a person what to change."""
+        start, end = _range_minutes(row['time']) or (0, 0)
+        for at, one in enumerate(lessons):
+            other = _range_minutes(one['time'])
+            if (at in skip or not other or DAYS.get(one['day'], one['day']) != DAYS.get(row['day'].casefold(), row['day'].casefold())
+                    or not (start < other[1] and other[0] < end)
+                    or (one['time'], one['subject'].casefold()) == (row['time'], row['subject'].casefold())):
+                continue
+            who = [name for name in ('teacher', 'group', 'room') if one[name].casefold() == row[name].casefold()]
+            if who:
+                what = {'teacher': row['teacher'] + ' багш', 'group': row['group'] + ' анги', 'room': row['room'] + ' тоот өрөө'}[who[0]]
+                return (f"{what} энэ цагт завгүй байна: {DAYS.get(one['day'], one['day'])} {one['time']}, «{one['subject']}» "
+                        f"({one['group']}, {one['teacher']}, {one['room']} тоот). Өөр цаг, багш эсвэл өрөө сонгоно уу.")
+        return None
+
+    @staticmethod
+    def _said(table, action, before, clean):
+        """One line for the history: who or what, and each changed value as «өмнө → одоо»."""
+        shown = clean or before
+        name = ' '.join(shown[one] for one, _ in COLUMNS[table][:3 if table == 'timetable' else 1])
+        if action != 'edit':
+            return TABLE_NAMES[table] + ': ' + name + ' — ' + {'add': 'нэмсэн', 'delete': 'хассан'}[action]
+        return TABLE_NAMES[table] + ': ' + name + ' — ' + '; '.join(
+            f"{title}: {before[one] or 'хоосон'} → {clean[one] or 'хоосон'}" for one, title in COLUMNS[table] if before[one] != clean[one])
+
+    def change(self, table, action, email, *, index=None, row=None, version='', together=False):
+        """Add, edit or delete one row; the whole set is checked again before anything is saved. ``together``: a lesson
+        several classes attend at once changes for all of them (moving one class alone would leave its teacher in two
+        rooms, and the save would be refused)."""
         with self.lock:
             if table not in TABLES or action not in ('add', 'edit', 'delete'):
                 raise AdminError('Ийм үйлдэл алга.', 404)
@@ -400,6 +462,12 @@ class AdminStore:
             if action != 'add' and (not isinstance(index, int) or isinstance(index, bool) or not 0 <= index < len(before)):
                 raise AdminError('Ийм мөр алга.', 404)
             clean = self._clean(table, row) if action != 'delete' else None
+            if action == 'edit' and clean == {name: before[index][name] for name in clean}:
+                raise AdminError('Өөрчлөгдсөн зүйл алга.')
+            shared = [index]
+            if together and table == 'timetable' and action != 'add':
+                same = lambda one: [one[name] for name in ('day', 'time', 'subject', 'teacher', 'room')]
+                shared = [at for at, one in enumerate(before) if same(one) == same(before[index])]
             tables = json.loads(json.dumps(state['tables'], ensure_ascii=False))
             if table == 'offices':
                 rows = [dict(one) for one in before]
@@ -411,9 +479,14 @@ class AdminStore:
                     room['services'] = json.dumps([dict(name=one['name'], office_hours=one['office_hours'], contact=one['contact'])
                                                    for one in rows if one['room'] == room['name']], ensure_ascii=False)
             elif action == 'delete':
-                gone = tables[table].pop(index)
+                gone = tables[table][index]
                 if table == 'rooms' and json.loads(gone.get('services') or '[]'):
                     raise AdminError('Энэ өрөөнд алба бүртгэлтэй байна. Эхлээд албаны өрөөг солино уу.')
+                needed = self._needed(tables, table, gone[COLUMNS[table][0][0]]) if table != 'timetable' else ''
+                if needed:
+                    raise AdminError(needed)
+                for at in reversed(shared):
+                    tables[table].pop(at)
             elif action == 'add':
                 tables[table].append(dict(clean, **({'services': '[]'} if table == 'rooms' else {})))
             else:
@@ -422,15 +495,19 @@ class AdminStore:
                 if table != 'timetable' and old[key] != clean[key]:
                     self._renamed(tables, table, old[key], clean[key])
                 old.update(clean)
+                for at in shared:
+                    if at != index:         # the other classes of the same lesson keep their own name
+                        tables[table][at].update({name: value for name, value in clean.items() if name != 'group'})
             try:
                 self._tables(tables, state['general'])
             except ReceptionDataError as error:
                 said = str(error).casefold()
-                raise AdminError(next((text for part, text in PROBLEMS if part in said),
+                clash = 'overlapping' in said and clean and self._clash(tables['timetable'], clean, shared if action == 'edit' else [len(tables['timetable']) - 1])
+                raise AdminError(clash or next((text for part, text in PROBLEMS if part in said),
                                       'Мөрийг шалгаад дахин оруулна уу.')) from error
-            shown = clean or before[index]
-            what = {'add': 'нэмсэн', 'edit': 'зассан', 'delete': 'устгасан'}[action]
-            note = TABLE_NAMES[table] + ': ' + ' '.join(shown[name] for name, _ in COLUMNS[table][:3 if table == 'timetable' else 1]) + ' — ' + what
+            note = self._said(table, action, before[index] if index is not None and action != 'add' else None, clean)
+            if len(shared) > 1:
+                note += ' (хамт ордог ' + str(len(shared)) + ' анги)'
             return self._publish(dict(state, tables=tables), email, note, edit=True)
 
     def set_hours(self, email, school_hours, lunch_break, version=''):
@@ -442,7 +519,12 @@ class AdminStore:
                            lunch_break=str(lunch_break or '').strip().replace('-', '–'))
             if any(value and (not _HOURS_RANGE.fullmatch(value) or _range_minutes(value) is None) for value in general.values()):
                 raise AdminError('Цагийг 08:00–17:00 хэлбэрээр бичнэ үү.')
-            return self._publish(dict(state, general=general), email, 'Ерөнхий цаг — зассан', edit=True)
+            if general == {name: state['general'].get(name) or '' for name in general}:
+                raise AdminError('Өөрчлөгдсөн зүйл алга.')
+            note = 'Сургуулийн цаг — ' + '; '.join(
+                f"{title}: {state['general'].get(name) or 'хоосон'} → {general[name] or 'хоосон'}"
+                for name, title in (('school_hours', 'Ажлын цаг'), ('lunch_break', 'Цайны цаг')) if general[name] != (state['general'].get(name) or ''))
+            return self._publish(dict(state, general=general), email, note, edit=True)
 
     # ---- answers staff write themselves ---------------------------------------------------------------------------
     def save_answer(self, email, question, answer, source, *, until='', number=None, version=''):

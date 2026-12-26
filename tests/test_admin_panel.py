@@ -106,7 +106,13 @@ class StoreTests(Case):
             with self.subTest(change=change):
                 self.assertIn(word, self.refused(400, self.store.change, 'staff', 'edit', EMAIL, index=0,
                                                  row=dict(row, **change), version=view['version']))
-        self.assertIn('хуваари', self.refused(400, self.store.change, 'staff', 'delete', EMAIL, index=0, version=''))
+        # What still needs the person or the room is named, with the place to change it.
+        for table, name, words in (('staff', 'А.Сарнай', ('хасах боломжгүй', 'Алгоритм', 'багшийг нь солино уу')),
+                                   ('staff', 'Б.Цэцгэн', ('КУ-2', 'ангийн багшийг нь солино уу')),
+                                   ('rooms', '604', ('суудаг', 'өрөөг солино уу')), ('rooms', '406', ('алба',))):
+            said = self.refused(400, self.store.change, table, 'delete', EMAIL, index=self.index(table, name), version='')
+            for word in words:
+                self.assertIn(word, said, name)
         self.assertIsNone(self.store.active_name())                                              # nothing was published
 
     def test_two_windows_do_not_overwrite_each_other(self):
@@ -133,6 +139,58 @@ class StoreTests(Case):
         self.store.over(newer)
         self.assertFalse(self.store.newer_import)
         self.assertEqual(1, len(self.store.answers()))
+
+    def test_undo_takes_back_only_its_own_change(self):
+        before = self.store.active_name() or ''
+        self.edit('staff', 'А.Сарнай', room='406')
+        mine = self.store.active_name()
+        self.edit('staff', 'В.Болорхон', role='Ахлах багш')
+        self.refused(409, self.store.put_back, before, EMAIL, instead_of=mine)          # someone saved after it
+        self.store.put_back(mine, EMAIL, instead_of=self.store.active_name())
+        self.store.put_back(before, EMAIL, instead_of=mine)
+        self.assertIn('604', self.store.over(self.base).answer('А.Сарнай багшийн өрөө хаана вэ?')['answer'])
+
+    def test_the_history_says_what_changed(self):
+        self.edit('staff', 'А.Сарнай', room='406')
+        self.assertEqual('Ажилтан: А.Сарнай — Өрөө: 604 → 406', self.store.versions()[0]['note'])
+        view = self.store.view('staff')
+        self.assertIn('Өөрчлөгдсөн зүйл алга', self.refused(400, self.store.change, 'staff', 'edit', EMAIL, index=0,
+                                                              row=view['rows'][0], version=view['version']))
+
+    def test_the_whole_set_is_read_at_once(self):
+        self.edit('staff', 'А.Сарнай', room='406')
+        whole = self.store.everything()
+        self.assertEqual(self.store.active_name(), whole['version'])
+        for table in admin_panel.TABLES:
+            self.assertEqual(self.store.view(table)['rows'], whole['tables'][table]['rows'])
+        self.assertEqual((False, False, True), (whole['newer_import'], whole['damaged'], whole['usable']))
+
+    def joint(self):
+        """«Алгоритм» of КУ-2 given to a second class at the same time, as the school's own timetable does."""
+        view = self.store.view('timetable')
+        at = self.index('timetable', 'Алгоритм')
+        other = next(row['group'] for row in self.store.view('classes')['rows'] if row['group'] != view['rows'][at]['group'])
+        self.store.change('timetable', 'add', EMAIL, row=dict(view['rows'][at], group=other), version=view['version'])
+        return at, other
+
+    def test_a_lesson_classes_share_changes_for_all_of_them(self):
+        at, other = self.joint()
+        view = self.store.view('timetable')
+        self.store.change('timetable', 'edit', EMAIL, index=at, row=dict(view['rows'][at], room='406'),
+                          version=view['version'], together=True)
+        rows = [row for row in self.store.view('timetable')['rows'] if row['subject'] == 'Алгоритм']
+        self.assertEqual(['406', '406'], [row['room'] for row in rows])
+        self.assertEqual({view['rows'][at]['group'], other}, {row['group'] for row in rows})
+        self.assertIn('хамт ордог 2 анги', self.store.versions()[0]['note'])
+        self.store.change('timetable', 'delete', EMAIL, index=at, version=self.store.active_name(), together=True)
+        self.assertFalse([row for row in self.store.view('timetable')['rows'] if row['subject'] == 'Алгоритм'])
+
+    def test_a_clash_names_the_lesson_in_the_way(self):
+        view = self.store.view('timetable')
+        row = view['rows'][self.index('timetable', 'Алгоритм')]
+        said = self.refused(400, self.store.change, 'timetable', 'add', EMAIL, row=dict(row, subject='Өөр хичээл'), version=view['version'])
+        for word in ('завгүй', 'Алгоритм', row['time']):
+            self.assertIn(word, said)
 
     def test_hours(self):
         self.refused(400, self.store.set_hours, EMAIL, 'өглөө', '12:40–13:20')
@@ -212,9 +270,24 @@ class PageTests(unittest.TestCase):
 
     def test_nothing_is_shown_or_changed_before_signing_in(self):
         self.assertEqual(self.ask('GET', '/api/admin/state')[1]['signed_in'], False)
-        for where in ('overview', 'table/staff', 'answers', 'hours', 'versions'):
+        for where in ('overview', 'all', 'speech', 'table/staff', 'answers', 'hours', 'versions'):
             self.assertEqual(self.ask('GET', '/api/admin/' + where)[0], 401)
-        self.assertEqual(self.ask('POST', '/api/admin/hours', dict(school_hours='1', lunch_break='1', version=''))[0], 401)
+        for where, body in (('hours', dict(school_hours='1', lunch_break='1', version='')), ('speech/clear', {}),
+                            ('table', dict(table='staff', action='delete', index=0, version='')),
+                            ('versions/back', dict(version='')), ('answer', dict(action='delete', number=0, version=''))):
+            self.assertEqual(self.ask('POST', '/api/admin/' + where, body)[0], 401, where)
+
+    def test_the_door_for_staff_and_the_speech_key(self):
+        self.sign_in()                                                                 # the school has its account
+        status = self.ask('GET', '/api/status')[1]
+        self.assertEqual((status['staff_page'], status['key_box']), (True, False))
+        self.assertEqual(self.ask('GET', '/logo.png')[1][1:4], b'PNG')
+        session = self.ask('GET', '/api/voice/gemini/session')[1]
+        for where, body in (('configure', dict(api_key='x' * 24)), ('clear', {})):
+            made = self.ask('POST', '/api/voice/gemini/' + where, body, **{'X-Gemini-Token': session['csrf_token']})
+            self.assertEqual(made[0], 403, where)                                          # not from a visitor's page
+            self.assertIn('Админ', made[1]['error'])
+        self.assertEqual(self.ask('GET', '/api/admin/speech')[1], dict(offered=True, configured=False, ready=False))
 
     def test_a_change_needs_the_pages_own_token(self):
         body = dict(school_hours='08:30–17:30', lunch_break='12:40–13:20', version=self.sign_in())

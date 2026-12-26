@@ -18,13 +18,14 @@ KINDS = {'answered': 'Хариулсан', 'referral': 'Хаана хандах�
 
 
 class AdminSite:
-    """``reload`` puts the published version in front of visitors; ``log`` and ``feedback`` are the chat's own counts."""
+    """``reload`` puts the published version in front of visitors; ``log`` and ``feedback`` are the chat's own counts;
+    ``speech`` is the speech-recognition service whose key only staff may change."""
 
-    def __init__(self, root, *, log=None, feedback=None, reload=None, account=None, store=None):
+    def __init__(self, root, *, log=None, feedback=None, reload=None, account=None, store=None, speech=None):
         self.root = Path(root)
         self.account = account or AdminAccount(self.root / FOLDER)
         self.store = store or AdminStore(self.root)
-        self.log, self.feedback, self.reload = log, feedback, reload or (lambda: None)
+        self.log, self.feedback, self.reload, self.speech = log, feedback, reload or (lambda: None), speech
         self.answers = StaffAnswers([])
         self.refresh_answers()
 
@@ -34,6 +35,9 @@ class AdminSite:
             self.answers = StaffAnswers(self.store.answers())
         except (AdminError, OSError, ValueError, KeyError, TypeError):
             self.answers = StaffAnswers([])
+
+    def present(self):
+        return (self.root / PAGE).is_file()
 
     def owns(self, path):
         return path in ('/admin', '/admin.js') or path.startswith('/api/admin/')
@@ -74,6 +78,10 @@ class AdminSite:
         table = re.fullmatch(r'/api/admin/table/([a-z]{1,20})', path)
         if table:
             return self.store.view(table.group(1))
+        if path == '/api/admin/all':
+            return self.store.everything()
+        if path == '/api/admin/speech':
+            return self.speech_state()
         if path == '/api/admin/answers':
             state = self.store.current()
             return dict(answers=state['answers'], version=state['name'] or '')
@@ -83,6 +91,10 @@ class AdminSite:
         if path == '/api/admin/versions':
             return dict(versions=self.store.versions(), newer_import=self.store.newer_import)
         raise AdminError('Ийм хуудас алга.', 404)
+
+    def speech_state(self):
+        state = self.speech.status() if self.speech is not None else {}
+        return dict(offered=self.speech is not None, configured=bool(state.get('configured')), ready=bool(state.get('ready')))
 
     def overview(self):
         """What visitors asked and did not get, and the counts; no question text beyond the masked waiting list."""
@@ -144,9 +156,22 @@ class AdminSite:
                 raise AdminError('Хүсэлт буруу байна.')
             self.log.forget_review(wordings)
             return self.overview(), None
+        if path == '/api/admin/speech':
+            key, free, terms = fields('api_key', 'free_tier_confirmed', 'data_terms_confirmed')
+            if self.speech is None:
+                raise AdminError('Дуу таних үйлчилгээ алга.', 404)
+            self.speech.configure(dict(api_key=key, free_tier_confirmed=free, data_terms_confirmed=terms, max_attempts=0,
+                                       remember=True, continuous_use=True))
+            return self.speech_state(), None
+        if path == '/api/admin/speech/clear':
+            fields()
+            if self.speech is None:
+                raise AdminError('Дуу таних үйлчилгээ алга.', 404)
+            self.speech.clear()
+            return self.speech_state(), None
         if path == '/api/admin/table':
-            table, action, version, index, row = fields('table', 'action', 'version', optional=('index', 'row'))
-            self.store.change(table, action, email, index=index, row=row, version=version)
+            table, action, version, index, row, together = fields('table', 'action', 'version', optional=('index', 'row', 'together'))
+            self.store.change(table, action, email, index=index, row=row, version=version, together=together is True)
             done = lambda: self.store.view(table)
         elif path == '/api/admin/answer':
             action, version, number, question, answer, source, until = fields(
@@ -167,8 +192,8 @@ class AdminSite:
             self.store.old_edits_checked(email)
             done = self.overview
         elif path == '/api/admin/versions/back':
-            version, = fields('version')
-            self.store.put_back(version, email)
+            version, instead_of = fields('version', optional=('instead_of',))
+            self.store.put_back(version, email, instead_of=instead_of)
             done = lambda: dict(versions=self.store.versions(), newer_import=self.store.newer_import)
         else:
             raise AdminError('Ийм үйлдэл алга.', 404)

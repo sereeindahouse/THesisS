@@ -90,6 +90,7 @@ MAX_BODY = 8192
 PAGE = 'web/index.html'
 # 2026-12-09 (website report 3.4-8): the page script lives in its own file so the CSP can drop 'unsafe-inline'.
 SCRIPT = 'web/app.js'
+LOGO = 'web/logo.png'        # the school's own mark (12/26), on the entrance and both pages' headers
 POST_PATHS = frozenset({'/api/route', '/api/conversation/reset', '/api/voice/transcribe', '/api/voice/speak',
                         '/api/voice/reset', '/api/voice/gemini/configure', '/api/voice/gemini/clear',
                         '/api/feedback'})
@@ -142,7 +143,7 @@ def public_allows(method, path, public):
     """The public route policy (shared contract, 2026-12-09): key setup, data sets and teacher pictures never;
     the microphone, «Сонсох» and the knowledge panel only when the profile switches them on."""
     if method == 'GET':
-        if path in {'/', '/app.js', '/api/status'}:
+        if path in {'/', '/app.js', '/logo.png', '/api/status'}:
             return True
         if path == '/api/knowledge':
             return public['knowledge_panel']
@@ -243,7 +244,7 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
     # 2026-12-24 (board A1217-7): the staff page. Its published tables stand in for the imported ones, and its answers
     # come first. The public profile gives the same answers but has no staff page (public_allows).
     imported = getattr(rag, 'reception', None)
-    admin = AdminSite(root, log=question_log, feedback=feedback)
+    admin = AdminSite(root, log=question_log, feedback=feedback, speech=getattr(voice, 'gemini', None))
 
     def keep_reader(name, reader, source):
         """Keep what was read from the tables for the next question, unless newer ones were published meanwhile."""
@@ -537,6 +538,11 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                 if not file.is_relative_to(root) or not file.is_file():
                     return self.error(404, 'Хуудасны скрипт олдсонгүй.')
                 return self.send_data(200, file.read_bytes(), 'application/javascript; charset=utf-8')
+            if path == '/logo.png':
+                file = (root / LOGO).resolve()
+                if not file.is_relative_to(root) or not file.is_file():
+                    return self.error(404, 'Зураг олдсонгүй.')
+                return self.send_data(200, file.read_bytes(), 'image/png')
             if page:            # «/admin» was answered above
                 file = (root / PAGE).resolve()
                 if not file.is_relative_to(root) or not file.is_file():
@@ -569,6 +575,9 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                     'retrieval': retrieval, 'generated': False, 'llm_calls': 0,
                     # 2026-12-09 (website report 3.4-12): «Мэдээллийг шинэчилсэн: <огноо>» — when the website copy was taken.
                     'content_updated': _date_only(retrieval.get('retrieved_at') if isinstance(retrieval, dict) else None),
+                    # 12/26: the entrance offers the staff door only where the staff page is; once the school has its
+                    # own account, a visitor's page has no key box (the server refuses it too).
+                    **({} if public['enabled'] else {'staff_page': admin.present(), 'key_box': not admin.account.exists()}),
                     'public': public_state(), 'question_log': question_log_state(), 'feedback': feedback.state()})
             if path == '/api/knowledge':
                 return self.send_json(200, knowledge_payload)
@@ -1080,6 +1089,8 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                     return self.admin_reply(path, body)
                 if path.startswith('/api/voice/gemini/'):
                     self.gemini_authorized()
+                    if admin.account.exists():      # 12/26: visitors change nothing; the key moved behind the sign-in
+                        raise PermissionError('Дуу таних түлхүүрийг зөвхөн сургуулийн ажилтан «Админ» хэсгээс солино.')
                     if path.endswith('/clear'):
                         if body != {}:
                             raise ValueError('Түлхүүр арилгах хүсэлт хоосон object байна.')

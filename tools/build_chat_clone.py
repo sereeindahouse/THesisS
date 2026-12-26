@@ -52,7 +52,7 @@ MANIFEST = '.build-files.json'
 # the daily voice limits. New files, so a source without them still builds; copied when present.
 # tools/question_log_report.py (2026-12-09, question log report 3.6, 3.7): the counts and the daily --purge job
 # must run where the log lives.
-NEW_FILES = ('web/app.js', 'tools/question_log_report.py')
+NEW_FILES = ('web/app.js', 'web/logo.png', 'tools/question_log_report.py')
 NEW_CONFIG = ('public-site.json', 'voice-limits.json')
 # 2026-12-24 (board A1217-7): the staff page, in the local copy only. What staff publish (runtime/admin) belongs to the
 # copy where it was written: no build carries or removes it.

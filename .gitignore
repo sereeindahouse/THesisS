@@ -683,6 +683,7 @@ __pycache__/
 !/web/
 /web/*
 !/web/index.html
+!/web/logo.png
 !/tools/build_chat_clone.py
 !/tools/run_user_style_chats.py
 !/tools/run_office_questions.py
@@ -764,6 +765,7 @@ __pycache__/
 !/papers/84-seminar-user-chat-fixes-20261215.mn.md
 !/papers/87-long-conversations-staff-page-20261224.mn.md
 !/papers/88-similar-systems-mistakes-20261225.mn.md
+!/papers/89-entrance-and-easy-editing-20261226.mn.md
 
 # 2026-12-17: crisis help lines; archived PDF copies and compiled files stay local
 !/safety_support.py

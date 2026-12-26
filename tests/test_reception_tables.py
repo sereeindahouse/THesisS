@@ -902,6 +902,26 @@ class SchoolTimeTests(unittest.TestCase):
         sunday = self.ask('Маргааш сургууль нээлттэй юу?', now=datetime(2026, 12, 19, 10, 0))['answer']
         self.assertIn('мэдээлэл алга', sunday)
 
+    def test_the_day_after_the_term_is_answered_not_asked_back(self):
+        # 12/26: the first Saturday after the autumn term; three of the desk's own questions.
+        after = datetime(2026, 12, 26, 10, 0)
+        for query in ('2-р улирлын хуваарь гарсан уу?', 'Хаврын улирлын хичээлийн хуваарь хэзээ гарах вэ?'):
+            text = self.ask(query, now=after)['answer']
+            self.assertIn('хараахан ирээгүй', text, query)
+            self.assertIn('2026-12-25-нд дууссан', text, query)
+        for query in ('Дараагийн 7 хоногт хичээл байгаа юу?', 'Ирэх долоо хоногт хичээлтэй юу?'):
+            text = self.ask(query, now=after)['answer']
+            self.assertIn('12/28', text, query)
+            self.assertIn('хуваарьт хичээл алга', text, query)
+        for query in ('Өнөөдөр сургууль ажиллаж байгаа юу?', 'Сургууль өнөөдөр ажиллаж байгаа юу?', 'Өнөөдөр сургууль хаалттай юу?'):
+            text = self.ask(query, now=after)['answer']
+            self.assertIn('бямба', text.casefold(), query)
+            self.assertIn('08:00–17:00', text, query)
+
+        # Resting is asked of the calendar, with a yes or a no (review 12/26).
+        for query in ('Маргааш амарна уу?', 'Маргааш сургууль амрах уу?'):
+            self.assertTrue(self.ask(query, now=datetime(2026, 12, 10, 10, 0))['answer'].startswith('Үгүй'), query)
+
     def test_weekend_question_about_the_school_names_the_hours(self):
         for query in ('Бямба гарагт сургууль ажилладаг уу?', 'Ням гарагт сургууль ажилладаг уу?'):
             text = self.ask(query)['answer']
