@@ -29,6 +29,6 @@
       "statusBar.foreground": "#FFFFFF",
       "activityBar.activeBorder": "#88D4BB"
     },
-    "window.title": "[THesisS · I] I · Ижил төстэй системүүдийн алдааг судалж, өөрийн кодыг эхнээс нь хянаж зассан (улирал… ${separator} ${dirty}${activeEditorShort}"
+    "window.title": "[THesisS · I] I · Чат өөрийн хариултаа санадаг, мэдээллийг өөрийг нь өгдөг болсон (12/26–12/27); шинэ… ${separator} ${dirty}${activeEditorShort}"
   }
 }
