@@ -63,6 +63,10 @@ RUNTIME_ARTIFACT_SHA256 = {
                  'reception_tables.py', 'stt_text_normalization.py', 'answer_presentation.py', 'referral.py')
 }
 
+# The grades after which the school enrols: an answer about enrolment is about them whether it says so or not.
+ENROLS_AFTER = (9, 10)
+
+
 def named_office_field_scope(query, sources):
     """Bind a floor/phone request to its literal office's labelled record.
 
@@ -2013,6 +2017,40 @@ class ChatRAG:
         answered.update(query=query, read_as=shown, near_answer=faq_id,
                         related_sources=[], suggestions=[], message='')
         return self._remember(answered, allow_draft)
+
+    def stored_answer(self, database, faq_id, asked, *, allow_draft=False):
+        """One stored answer by its id, for a question that was read as it (question_reader.py), or None. It comes through the
+        same policy as any other stored answer; the line that speaks of what was asked stands first. ``unsaid``: the words of the
+        question it never speaks of, so the answer is only near to what was asked."""
+        if database is None:
+            return None
+        try:
+            faq = self._stored_faqs(database, None).get(faq_id)
+            answered = self.policy.route(database, faq['question'], allow_draft=allow_draft) if faq else {}
+            if faq and not answered.get('answer'):
+                answered = self._single_year_answer(database, answered, allow_draft) or answered
+        except (OSError, ValueError, KeyError):
+            return None
+        if not answered.get('answer') or answered.get('answer_faq_id') != faq_id:
+            return None
+        from answer_presentation import direct_first
+        answered.update(query=asked, answer=direct_first(asked, answered['answer']), related_sources=[], suggestions=[], message='',
+                        unsaid=self.unsaid(database, faq_id, asked, picked=True))
+        return self._remember(answered, allow_draft)
+
+    def unsaid(self, database, faq_id, asked, picked=False):
+        """What a stored answer leaves unsaid of a question: words, or its year or another number; [] when it answers it."""
+        faq = self._stored_faqs(database, None).get(faq_id)
+        if not faq:
+            return []
+        intents = [text for intent in getattr(self.faq_intents, 'intents', ()) if intent['faq_id'] == faq_id for text in intent.get('examples', ())]
+        faq = dict(faq, question_aliases=[*(faq.get('question_aliases') or ()), *intents])
+        told = ' '.join([faq['question'], *faq['question_aliases'], faq['answer']])
+        # «2026–2027 оны элсэлт» is the enrolment of 2026, and a place won («2-р байр») is no number the answer must hold.
+        numbers = re.sub(r'(20\d\d)\s?[-–—]\s?20\d\d', r'\1', re.sub(r'\d+\s?-?\s?(?:р|дугаар|дүгээр)?\s+(?:байр|шагнал)', 'байр', asked))
+        if not self.faq_intents._aspects_fit(asked, told) or not self.faq_intents._numbers_fit(numbers, told, ENROLS_AFTER, faq_id):
+            return ['?']
+        return near_answer.unsaid(asked, faq, picked)
 
     def names_stored_answer(self, database, query):
         """Whether a message by itself names one stored answer, in its own or the visitor's wording (12/26)."""

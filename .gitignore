@@ -779,6 +779,7 @@ thesis/archive-*/
 # 2026-12-21 (board U1214-2, U1214-3): «Тус болсон уу?» weekly counts without text, its switch and tests.
 !/answer_feedback.py
 !/config/answer-feedback.json
+!/config/question-reader.json
 !/tests/test_answer_feedback.py
 !/tools/capture_news_snapshot.py
 !/tests/test_news_g6.py
@@ -808,9 +809,12 @@ thesis/archive-*/
 !/near_answer.py
 !/tests/test_near_answer.py
 !/papers/90-talk-remembers-its-answers-20261226.mn.md
+!/papers/91-question-reading-model-20261227.mn.md
 # 2026-12-27: a message read as a story and its questions, Mongolian in Latin letters, repeated work remembered.
 !/latin_words.py
+!/question_reader.py
 !/message_parts.py
 !/quicker.py
 !/tests/test_message_parts.py
 !/tests/test_quicker.py
+!/tests/test_question_reader.py

@@ -737,6 +737,7 @@ window.addEventListener("pagehide", () => {
     if (status.question_log?.enabled === true) questionLog = { ...status.question_log, feedback: status.feedback?.enabled === true };
     // Once the school has its own account the speech key is changed behind the sign-in only (12/26).
     if (status.key_box === false) { $("keyBox").hidden = true; $("keyBox").open = false; }
+    $("readerNotice").hidden = status.reader?.enabled !== true;
     showUpdated(status.content_updated); showLogLine(); showFollowupBar();
     // A public page has no staff door, so it asks nothing.
     doors = status.staff_page === true;

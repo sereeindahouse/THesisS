@@ -643,7 +643,7 @@ class Talk:
         # A page tells again in its own lines what the stored answer has said in others (12/26: «цааш нь» gave the same three
         # programmes as crumbs): a part whose words are nearly all known already is no more.
         known = _keys(seen)
-        left = [(text, citations) for text, citations in self.parts(entry) if _new_share(text, seen) > 0.3
+        left = [(text, citations) for text, citations in self.parts(entry) if _new_share(text, seen) > 0.3 and not text.rstrip().endswith('?')
                 and (is_document_url(citations) or _new_words(text, known) > 0.35)]
         return (*left[0], len(left) - 1) if left else None
 

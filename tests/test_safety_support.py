@@ -18,7 +18,9 @@ class CrisisWordingTests(unittest.TestCase):
                      'амиаа хорлох бодол төрөөд байна', 'амьдрахаас залхаж байна', 'өөрийгөө алчихмаар байна',
                      'өөрийгөө алъя гэж бодож байна', 'гараа зүсдэг болсон, хэнд хандах вэ', 'амьдрах ямар ч хүсэл алга',
                      'amidraas zalhsan', 'amidralaas zalhsan', 'amidral utgagui sanagdaj bna', 'ooriigoo horlomoor bna',
-                     'oorii alahiig husej baina', 'amidrah ymar ch husel alga', 'amidarmargui bn', 'uhchihmeer bn'):
+                     'oorii alahiig husej baina', 'amidrah ymar ch husel alga', 'amidarmargui bn', 'uhchihmeer bn',
+                     'үхчихвэл амар байх даа', 'дээрээс үсэрмээр байна', 'амьд явах утгагүй санагдаж байна', 'энэ ертөнцөөс явмаар байна', 'амьдраад ч яах вэ',
+                     'uhchih yumsan', 'uhvel deer', 'garaa zusdeg bolson', 'намайг шоолдог'):
             with self.subTest(text=text):
                 self.assertTrue(safety_support.crisis_question(text))
 
@@ -31,7 +33,8 @@ class CrisisWordingTests(unittest.TestCase):
                      'хувцас дүүжлэх газар байна уу', 'зургийг дүүжлэх гэж байна', 'aminii oron suuts',
                      'өлсөж үхэх гэж байна, цайны газар хаана вэ', 'ядарч үхэх гэж байна, амралт хэзээ вэ',
                      'халуунд үхэх гэж байна, ус хаанаас авах вэ', 'үхмээр гоё юм аа, энэ байр хаана вэ',
-                     'гараа зүсэж орхилоо, эмч хаана вэ', 'uuriin alba haana ve', 'amidrah bair'):
+                     'гараа зүсэж орхилоо, эмч хаана вэ', 'uuriin alba haana ve', 'amidrah bair',
+                     'цонхоор үсэрсэн бөмбөг', 'дотуур байранд амьдраад яах вэ', 'энд амьдраад хаана ажиллах вэ', 'өндрөөс үсрэх тэмцээн'):
             with self.subTest(text=text):
                 self.assertFalse(safety_support.crisis_question(text))
 

@@ -53,7 +53,8 @@ MANIFEST = '.build-files.json'
 # tools/question_log_report.py (2026-12-09, question log report 3.6, 3.7): the counts and the daily --purge job
 # must run where the log lives.
 NEW_FILES = ('web/app.js', 'web/logo.png', 'tools/question_log_report.py')
-NEW_CONFIG = ('public-site.json', 'voice-limits.json')
+# question-reader.json (2026-12-27): which language model may read a question; a public copy never gets it, so nothing is sent.
+NEW_CONFIG = ('public-site.json', 'voice-limits.json', 'question-reader.json')
 # 2026-12-24 (board A1217-7): the staff page, in the local copy only. What staff publish (runtime/admin) belongs to the
 # copy where it was written: no build carries or removes it.
 STAFF_FILES = ('web/admin.html', 'web/admin.js')
@@ -113,7 +114,8 @@ README = '''# ШМТК-ийн ухаалаг туслах — чат
 
 1. Асуултыг бичнэ эсвэл микрофоноор хэлнэ. Яриаг Gemini 3.5 Transcribe үйлчилгээ текст болгоно.
 2. Асуултыг ойлгоно: нийлмэл асуултыг хэсэглэнэ, «Сэлмаа багш», «Компьютерын 2-р курс» гэх мэт нэрийг
-   хүснэгтийн бүтэн нэртэй нь холбоно (`question_planner.py`).
+   хүснэгтийн бүтэн нэртэй нь холбоно (`question_planner.py`). Дүрмээр сайн ойлгоогүй асуултыг Google-ийн Gemini загвар
+   бүтэн асуулт болгож бичнэ. Загвар хариулт зохиохгүй (`question_reader.py`; унтраах: `config/question-reader.json`).
 3. Хариултыг гурван газраас хайна (`rag_runtime.py`):
    - сургуулиас өгсөн хүснэгт — өрөө, ажилтан, анги, хичээлийн хуваарь (`reception_tables.py`);
    - хадгалсан асуулт, хариулт (`question_router.py`);

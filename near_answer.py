@@ -189,6 +189,53 @@ def best(question, faqs, close, talk=''):
     return max(found)[-2:]
 
 
+# Who asks («9-р анги төгссөн сурагч …»; the grade itself is checked with the numbers) and «гитар тоглох дугуйлан».
+_WHO_ASKS = frozenset(map(_key, 'анги төгссөн төгсөөд төгсөх төгсвөл төгсөж сурагч хүүхэд тоглох одоо ирэх танай манай'.split()))
+# Words that name nothing a stored answer could speak of: «төгсөхийн тулд», «таван удаа», «… инженерийн тэнхим» beside the field itself.
+_NAMES_NOTHING = re.compile(r'(?:тулд|цааш|цаашид|ёстой|буй|буюу|хамаатай|инженер\w*|тэнхим\w*|нэг|хоёр|гурван?|дөрөв|дөрвөн|таван?|зургаан?|долоон?|найман?|есөн|арав|арван)')
+
+
+# These make it another case with another rule: «шилжин орох сурагч», «дахин өгөх».
+_ANOTHER_CASE = re.compile(r'(?:шилж|дахи)\w*')
+
+
+def unsaid(question, faq, picked=False):
+    """The words a question names or asks about that a stored answer never speaks of: «дахин судлахад хэдэн төгрөг вэ» and the yearly
+    fee. The question comes from the model that reads messages (question_reader.py), so its words are the visitor's meaning. ``picked``:
+    the model itself took this answer for the question; then another word for the act («чөлөөлөгдөх», «шалгалтгүй элсэх») is enough."""
+    wordings = ' '.join(text for text in [faq.get('question', ''), *(faq.get('question_aliases') or ())] if text)
+    told = wordings + ' ' + (faq.get('answer') or '')
+    keys, (nouns, verbs) = _keys(told), words_of(question)
+    verbs += [word for word in nouns if re.fullmatch(r'\w{3,}[аэоө]х', word)]
+    nouns = [word for word in nouns if word not in verbs]
+    missing = [word for word in nouns if not (_held(word, keys) or _held(word, _GENERAL) or _held(word, _WHO_ASKS) or _KIND_OF_VALUE.fullmatch(word)
+                                                or _NAMES_NOTHING.fullmatch(word))]
+    acts = [word for word in verbs if not (_does(word, told) or _held(word, _GENERAL) or _held(word, _WHO_ASKS) or _BEGINS.fullmatch(word))]
+    # Chosen by the model: another word for one thing or act will do («медаль авсан» for «амжилт үзүүлсэн»), never for the thing asked («хэдэн давхарт»).
+    if picked and len(missing) <= 1 and sum(_held(word, keys) for word in nouns) > 1 \
+            and not (missing and _ANOTHER_CASE.fullmatch(missing[0])) \
+            and not (missing and re.search(r'(?:хэд|хэдэн|ямар|аль|хэддүгээр|\d+)\s+' + re.escape(missing[0]), question.casefold())):
+        missing = acts = []
+    missing = missing + acts
+    return missing or ([] if _same_kind(question, wordings.casefold(), faq.get('answer') or '') else ['?'])
+
+
+def asks_whom_or_where(question):
+    return bool(_asks(question) & {'who', 'where'})
+
+
+def names_something(missing, question):
+    """Whether what a stored answer leaves unsaid is a thing, a condition («шилжин орох сурагч») or the kind of answer, not only
+    another word for the act the question ends with («юу асуудаг вэ»)."""
+    verbs = words_of(question)[1]
+    return bool(set(missing) - set(verbs[-1:]))
+
+
+def is_near(question, missing):
+    """Whether a stored answer that leaves ``missing`` of a question unsaid (``unsaid``) is still about its subject: at least half of it."""
+    return missing == ['?'] or len(missing) * 2 <= sum(map(len, words_of(question)))
+
+
 def thin(question, answer):
     """Whether sentences found on the site say too little of what was asked: «хаана очиж төлөх вэ» got the director's journey, «гар
     утсыг нь өгөөч» an application for phones. All of one or two named things, most of a longer message."""
