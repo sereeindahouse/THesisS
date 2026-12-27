@@ -303,6 +303,11 @@ def whole_question(text, topic=None, previous=None, talk=''):
                 return question
     if previous and 'япон' in previous.casefold():
         if re.fullmatch(_THEN + r'(?:яаж|хэрхэн)(?:\s+(?:явах|явдаг|орох))?' + END, plain):
+            # How one goes depends on what was talked of: work practice, further study, or going at all (12/27).
+            if 'дадлаг' in previous.casefold():
+                return 'Японд дадлагад яаж хамрагдах вэ?'
+            if not re.search(r'дэвш|сурах|сурч|суралц|их\s+сургуул|шилж', previous.casefold()):
+                return 'Япон руу яаж явдаг вэ?'
             return 'Японд дэвшин суралцахад ямар шаардлага тавьдаг вэ?'
         if re.fullmatch(_THEN + r'(?:(?:9\s*-?\s*(?:р\s+)?анги(?:а|ийг)?\s+төгс\w+\s+(?:хүн\s+|хүүхэд\s+)?)?шууд\s+(?:яв|оч)\w+(?:\s+(?:болох|болдог))?|(?:хэддүгээр|аль|хэдэн)\s+курс\w*(?:\s+яв\w+)?)' + END, plain):
             return 'Япон руу хэддүгээр курсээс явдаг вэ?'
@@ -442,7 +447,8 @@ def unclear(text, talk=False):
     if re.fullmatch(r'(?:үгүй\s+)?(?:тэр|энэ)\s+биш(?:\s+(?:ээ|шүү|шүү\s+дээ|дээ))?|\d{1,2}', plain):
         return True         # «4» was the fourth-years' greeting, «тэр биш» any page (12/25 review)
     return not talk and (plain in UNCLEAR or re.fullmatch(r'[1-5]\s*-?\s*(?:р|дугаар|дүгээр)\s+курс'
-                                                          r'|(?:би\s+)?(?:хэдэн|хэддүгээр)\s+давхарт(?:\s+(?:гарах|очих|байдаг|байна|вэ|бэ|юм))*', plain) is not None)
+                                                          r'|(?:би\s+)?(?:хэдэн|хэддүгээр)\s+давхарт(?:\s+(?:гарах|очих|байдаг|байна|вэ|бэ|юм))*'
+                                                          r'|(?:хэдэн|хэддүгээр)\s+курсээс\s+(?:үздэг|ордог|эхэлдэг)(?:\s+(?:вэ|бэ|юм))*', plain) is not None)
 
 
 def texts_of(database):

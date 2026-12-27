@@ -387,7 +387,15 @@ class SecondVisitors1227(unittest.TestCase):
     def test_the_talk_is_wider_than_the_question_before(self):
         self.assertEqual(whole_question('хэдэн хоног', None, 'цалин өгдөг уу', talk='япон руу дадлагаар явж болох уу'), 'Дадлага хэдэн хоног үргэлжилдэг вэ?')
 
+    def test_how_one_goes_to_japan_follows_the_talk(self):
+        # After «Япон руу бүх хүүхдээ явуулдаг уу» the office answers short programmes; the reply was the terms of further study.
+        for before, asked in (('Япон руу бүх хүүхдэдээ явуулдаг уу', 'Япон руу яаж явдаг вэ?'),
+                              ('Япон руу дадлагаар явдаг уу', 'Японд дадлагад яаж хамрагдах вэ?'),
+                              ('Японд дэвшин суралцаж болох уу', 'Японд дэвшин суралцахад ямар шаардлага тавьдаг вэ?')):
+            self.assertEqual(whole_question('яаж явах вэ', None, before), asked, before)
+
     def test_a_floor_of_nothing_is_asked_back(self):
+        self.assertTrue(unclear('Хэддүгээр курсээс үздэг вэ'))
         # «би ажлын ярилцлагад ирсэн. Хэдэн давхарт гарах вэ?» got the floor of the Hub Center.
         self.assertTrue(unclear('Хэдэн давхарт гарах вэ?'))
         self.assertFalse(unclear('хэдэн давхарт вэ', talk=True))
