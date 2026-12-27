@@ -38,6 +38,12 @@ class ReadTests(unittest.TestCase):
         self.assertEqual(self.read('өө тийм үү захирлын нэр хэн билээ')[0], ['Захирлын нэр хэн билээ'])
         self.assertEqual(message_parts.opening('за ойлголоо. элсэлтэнд ямар материал бүрдүүлэх вэ'), 'элсэлтэнд ямар материал бүрдүүлэх вэ')
 
+    def test_danger_told_between_two_questions_is_seen(self):
+        from safety_support import crisis_question
+        text = 'Төлбөр хэд вэ? Би дүүжлэх гэж байна хэнд хандах вэ?'
+        self.assertTrue(crisis_question(text))
+        self.assertTrue(any(crisis_question(clause) for clause in sum(self.read(text), [])))
+
     def test_how_to_write_the_answer_is_no_question(self):
         self.assertEqual(self.read('богино хэлнэ үү нийт хэд төлөх вэ')[0], ['Нийт хэд төлөх вэ'])
         self.assertEqual(message_parts.opening('за яахав, элссэн бол Япон руу заавал явах уу'), 'элссэн бол Япон руу заавал явах уу')

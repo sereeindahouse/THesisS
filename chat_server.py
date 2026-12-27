@@ -570,9 +570,6 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                 alone = self.read_apart(question, said, apart)
                 if alone is not None:
                     return alone
-                brief = said._short(None, again) if result.get('answer_faq_id') else None
-                if brief is not None:           # a sure answer the visitor has seen: what it says once more, not that there is no more (12/27)
-                    return self.talk_reply(question, dict(brief, note='Үүнээс өөр мэдээлэл олдсонгүй.'), said)
                 return self.talk_reply(question, dict(message='Дээрх хариултад байгаагаас өөр мэдээлэл олдсонгүй.', of=again,
                                                       refer=question if talk_memory._nouns(question)[0] else again.read or again.asked), said)
             if answer and weak and said.strange(question, answer):
@@ -996,6 +993,11 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             message = message_parts.read(text)
             if message is None:
                 return whole
+            danger = next((clause for clause in [*message.story, *message.questions] if crisis_question(clause)), None)
+            if danger:                          # «Төлбөр хэд вэ? Би … гэж байна»: the help lines, whatever else was asked (review 12/27)
+                reply, _ = self.one_message(dict(query=danger, no_log=True))
+                reply['query'] = text
+                return rag._remember(reply, False)
             answered = bool(whole.get('answer'))
             sure = answered and (reason in SURE_ANSWERS or reason.startswith('reception_')) and reason != 'grading_rule'
             many = len(message.questions) > 1

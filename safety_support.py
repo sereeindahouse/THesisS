@@ -62,7 +62,8 @@ REASON = 'safety_support'
 
 
 def _self_harm(text):
-    return CRISIS.search(_SLANG.sub(' ', _LIVING_AT.sub(' ', ' '.join(text.split())))) is not None
+    # Each sentence as well: some patterns stand at the start of one («Төлбөр хэд вэ? Би … гэж байна», review 12/27).
+    return any(CRISIS.search(_SLANG.sub(' ', _LIVING_AT.sub(' ', ' '.join(part.split())))) for part in (text, *re.split(r'[.!?;\n]+', text)))
 
 
 def abuse_question(text):

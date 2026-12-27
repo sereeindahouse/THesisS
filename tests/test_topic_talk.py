@@ -329,6 +329,19 @@ class RealTalks1227(unittest.TestCase):
             with self.subTest(said=said, before=before):
                 self.assertEqual(whole_question(said, topic, before), meant)
 
+    def test_after_the_answer_was_read(self):
+        for said, topic, before, meant in (
+                ('ууу үнтэймаа', FEE, None, 'Сургалтын төлбөрийн хөнгөлөлт байдаг уу?'),
+                ('аан бусад мэргэжилтэй адилхан уу', FEE, None, 'Бүх мэргэжлийн сургалтын төлбөр адилхан уу?'),
+                ('хэдэн хүн тэнцсэн юм бэ', SCHOLARSHIP, None, 'Монбүшёо тэтгэлэгт хэдэн оюутан хамрагдсан бэ?'),
+                ('цагаа биш спорт', CLUB, None, 'Спортын ямар клуб байдаг вэ?'),
+                ('элссэн бол япон руу заавал явах уу', None, None, 'Япон руу бүх хүүхдээ явуулдаг уу?'),
+                ('тэгээд одоо хэдэн настай гэсэн үг вэ', None, 'сургууль хэзээ байгуулагдсан бэ', 'Сургууль хэдэн жилийн түүхтэй вэ?')):
+            with self.subTest(said=said):
+                self.assertEqual(whole_question(said, topic, before), meant)
+        self.assertIsNone(whole_question('хэдэн настай вэ', None, 'захирал хэн бэ'))
+        self.assertIsNone(whole_question('япон хэл хэдэн жил үздэг вэ', None, None))
+
     def test_the_same_words_without_that_talk(self):
         for said, topic, before in (('хэзээнээс', None, None), ('хэд хүртэл', None, 'номын сан хаана вэ'), ('КУ 1-р курс юм', None, 'төлбөр хэд вэ'),
                                     ('мөнгө нь хэд вэ явахад', None, 'номын сан хаана вэ'), ('ямар хичээлээр', None, None)):

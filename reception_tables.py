@@ -2580,7 +2580,7 @@ class ReceptionAnswerPath:
                 for lesson in tables.timetable:
                     if _key(lesson.group) == _key(group.group) and lesson.day == name_of_day:
                         slots.setdefault(lesson.interval, []).append(lesson)
-                if len(slots) >= int(period):
+                if len(slots) >= int(period) >= 1:
                     interval = sorted(slots)[int(period) - 1]
                     rows.append('• ' + _MN_DAYS[weekday].capitalize() + ' ' + _clock(interval[0]) + ' — ' + '; '.join(dict.fromkeys(
                         lesson.subject + ' (' + ', '.join(one for one in (lesson.room + ' тоот' if lesson.room else '', lesson.teacher) if one) + ')'

@@ -862,6 +862,9 @@ class SchoolTimeTests(unittest.TestCase):
         self.assertIn('09:35-11:05 Физик', found['answer'])
         self.assertIn('2026-12-25-нд дууссан', found['answer'])
 
+    def test_there_is_no_lesson_number_nought(self):
+        self.path.answer('ЗХ-1 анги өнөөдөр 0-р цагт хичээлтэй юу?', now=datetime(2026, 12, 28, 10, 0))      # raised (review 12/27)
+
     def test_the_classes_at_an_hour_of_a_day(self):
         text = self.ask('Маргааш 13:20-д ямар анги хичээлтэй вэ?')['answer']
         self.assertIn('хичээлтэй 1 анги: ЗХ-2 (514 тоот)', text)

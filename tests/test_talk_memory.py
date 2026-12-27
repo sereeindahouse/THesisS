@@ -46,6 +46,14 @@ class ReadingTests(unittest.TestCase):
                 self.assertEqual(getattr(act_of(said), 'kind', None), 'short')
         self.assertEqual(act_of('үнэхээр 100 хувь уу худлаа юм биш биз').kind, 'claim')
 
+    def test_a_question_that_only_opens_like_a_complaint(self):
+        # Review 12/27: the condition was cut off and another question was answered.
+        for said in ('буруу дүн гарвал яах вэ', 'буруу хариулбал оноо хасах уу', 'худлаа өвчтэй гэж чөлөө авбал яах вэ',
+                     'дотуур байр руу буцах автобус байдаг уу', 'сургууль руу эргэж орох боломжтой юу'):
+            with self.subTest(said=said):
+                self.assertIsNone(act_of(said))
+        self.assertEqual(act_of('дүгнэх журам руу буцъя').kind, 'back')
+
     def test_a_question_of_its_own(self):
         for said in ('оюутныг ямар журмаар үнэлдэг вэ', 'номын сан хаана вэ', 'элсэлтийн журам харуулаач', 'төлбөр хэд вэ', 'өөр багш', ''):
             with self.subTest(said=said):
@@ -104,6 +112,12 @@ class ActTests(unittest.TestCase):
         made = Talk([first, Entry(asked='2 дахь нь юу вэ', read='', text=told['answer'], act='nth', of=first.turn_id, item='Эссэ', turn_id='a' * 32)])
         self.assertEqual(made.do(act_of('дэлгэрүүлээч'))['ask'], 'Эссэ гэж юу вэ?')
         self.assertIn('3 зүйл', made.do(act_of('7 дахь нь юу вэ'))['message'])
+
+    def test_a_doubt_about_something_said_two_replies_ago(self):
+        made = talk(entry('Сарнай тэтгэлэг гэж юу вэ', 'Сарнай тэтгэлэг зардлыг 100% хариуцна.', PAGE['url']), entry('хэдэн хүн авсан бэ', '2 оюутан авсан.'))
+        told = made.do(act_of('үнэхээр 100 хувь уу худлаа юм биш биз'))
+        self.assertTrue(told['answer'].startswith('Тийм'), told)
+        self.assertIn('100%', told['answer'])
 
     def test_back_to_the_first_and_what_else(self):
         made = talk(entry('Сарнай тэтгэлэг гэж юу вэ', SECTIONS[0].text, PAGE['url']), entry('хаана вэ', 'Энд.'), entry('утас', '70000000'))
