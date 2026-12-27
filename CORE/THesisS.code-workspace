@@ -29,6 +29,6 @@
       "statusBar.foreground": "#FFFFFF",
       "activityBar.activeBorder": "#88D4BB"
     },
-    "window.title": "[THesisS · I] I · Чат өөрийн хариултаа санадаг, мэдээллийг өөрийг нь өгдөг болсон (12/26–12/27); шинэ… ${separator} ${dirty}${activeEditorShort}"
+    "window.title": "[THesisS · I] I · Хэлний загвар (Gemini) зочны асуултыг ойлгодог болсон, хариулт бичихгүй (12/27); ши… ${separator} ${dirty}${activeEditorShort}"
   }
 }
