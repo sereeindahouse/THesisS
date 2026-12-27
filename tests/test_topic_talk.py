@@ -368,5 +368,38 @@ class RealTalks1227(unittest.TestCase):
                 self.assertIsNone(gaps.find(said))
 
 
+class SecondVisitors1227(unittest.TestCase):
+    """12/27: what five further testers typed; the question each follow-up means, and what stays a question of its own."""
+
+    def test_the_follow_up_means(self):
+        japan = 'Японд дадлагад явдаг уу?'
+        for said, topic, before, meant in (
+                ('ямар шалгалт', ADMISSION, None, EXAM_QUESTION), ('сагс тоглодог уу', None, None, 'Сургууль дээр ямар клуб байдаг вэ?'),
+                ('тэр клубт 1 курс орж болох уу', CLUB, None, 'Клубт яаж элсэх вэ?'), ('аан хэзээ', CLUB, None, 'Клубт яаж элсэх вэ?'),
+                ('тэгвэл барилгынхтай харьцуулаад хэл дээ', FEE, None, 'Бүх мэргэжлийн сургалтын төлбөр адилхан уу?'),
+                ('N3 шаардах уу', None, japan, 'Япон явахад япон хэлний ямар түвшин хэрэгтэй вэ?'),
+                ('цалин нь хэд орчим', None, japan, 'Японд дадлага хийвэл цалин өгдөг үү?'),
+                ('хэдэн оюутантай вэ', None, None, None), ('N3 шаардах уу', None, 'Төлбөр хэд вэ?', None),
+                ('цалин нь хэд орчим', None, 'Төлбөр хэд вэ?', None), ('хэзээ', None, None, None)):
+            with self.subTest(said=said, before=before):
+                self.assertEqual(whole_question(said, topic, before), meant)
+
+    def test_the_talk_is_wider_than_the_question_before(self):
+        self.assertEqual(whole_question('хэдэн хоног', None, 'цалин өгдөг уу', talk='япон руу дадлагаар явж болох уу'), 'Дадлага хэдэн хоног үргэлжилдэг вэ?')
+
+    def test_a_floor_of_nothing_is_asked_back(self):
+        # «би ажлын ярилцлагад ирсэн. Хэдэн давхарт гарах вэ?» got the floor of the Hub Center.
+        self.assertTrue(unclear('Хэдэн давхарт гарах вэ?'))
+        self.assertFalse(unclear('хэдэн давхарт вэ', talk=True))
+        self.assertFalse(unclear('номын сан хэдэн давхарт вэ'))
+
+    def test_what_the_school_has_not_published(self):
+        gaps = Gaps((), None)
+        self.assertIsNone(gaps.find('Өөр сургуулиас шилжиж ирж болох уу?'))        # coming here, which the rules speak of
+        for asked, hint in (('ном авч болох уу', 'номын сан'), ('энэ улирлын дүн хэзээ гарах вэ', 'дүн'), ('оюутны үнэмлэхээ хаячихсан дахин яаж авах вэ', 'оюутны үнэмлэх')):
+            with self.subTest(asked=asked):
+                self.assertEqual((gaps.find(asked) or {}).get('hint'), hint)
+
+
 if __name__ == '__main__':
     unittest.main()

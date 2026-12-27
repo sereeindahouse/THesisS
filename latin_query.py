@@ -46,6 +46,11 @@ SHORT.update({
     # 12/23 (blind reading): «tuuntei yaj uulzah ve» was read «туунтэй», so the person just named was lost.
     'tuuntei': 'түүнтэй', 'tvvntei': 'түүнтэй', 'hediid': 'хэдийд', 'cagiin': 'цагийн', 'huwaari': 'хуваарь',
     'zurgiin': 'зургийн', 'tsee': 'цээж', 'tseej': 'цээж',
+    # 12/27, the second five visitors (round4.json).
+    'japond': 'японд', 'japand': 'японд', 'ongorhoi': 'онгорхой', 'onghorhoi': 'онгорхой', 'ongoid': 'онгойдог', 'ongoidog': 'онгойдог', 'dugliin': 'дугуйлангийн',
+    'hunguluit': 'хөнгөлөлт', 'hongololt': 'хөнгөлөлт', 'heduul': 'хэд', 'tnd': 'тэнд', 'bymbad': 'бямбад', 'bymba': 'бямба', 'sangiin': 'сангийн', 'inj': 'инженер',
+    'tenhimiinh': 'тэнхимийнх', 'praktik': 'дадлага', 'uneteimaa': 'үнэтэй юмаа', 'thx': 'баярлалаа', 'mandag': 'даваа гарагт', 'gert': 'гэрт', 'yavuuldag': 'явуулдаг',
+    'cantin': 'гуанз', 'kantin': 'гуанз', 'hasagddag': 'хасагддаг', 'aas': 'аас', 'erhleg': 'эрхлэгч',
 })
 # 12/21 (board names-9): «emiin uruu» (the doctor's room) — «эмийн» (of a medicine) is no room.
 # 12/24: follow-ups too short to be recognised as a Latin question («utas n», «tvvnii email»).
@@ -137,6 +142,8 @@ def _spellings(options):
 # «KU-3», «ku3», «tsi 4», «KU-2 iin»: the code of a class, and «H.Ganchimeg»: the first letter of a name.
 _CODE = re.compile(r'(?<![A-Za-z])(ku|qu|mi|ci|tsi|bi|xi|hi)(?:-?|\s(?=\d\s+ang))([1-5])(?![0-9A-Za-z]*[0-9])(?=[A-Za-z]{0,4}(?![A-Za-z]))', re.I)
 _CODES = {'ku': 'КУ', 'qu': 'КУ', 'mi': 'МИ', 'ci': 'ЦИ', 'tsi': 'ЦИ', 'bi': 'БИ', 'xi': 'ХИ', 'hi': 'ХИ'}
+# «1r kursiin bi angi»: the class БИ-1, not «би» (I).
+_YEAR_CODE = re.compile(r'(?<![0-9A-Za-z])([1-5])\s*-?\s*r?\s+kurs(?:iin)?\s+(ku|qu|mi|ci|tsi|bi|xi|hi)\s+(?=ang)', re.I)
 _INITIAL = re.compile(r'(?<![A-Za-z.])(kh|ts|ch|sh|yu|ya|[a-z])\.\s?(?=[A-Za-z]{3})', re.I)
 _FIRST = {'kh': 'Х', 'ts': 'Ц', 'ch': 'Ч', 'sh': 'Ш', 'yu': 'Ю', 'ya': 'Я', 'a': 'А', 'b': 'Б', 'c': 'Ц', 'd': 'Д', 'e': 'Э', 'f': 'Ф', 'g': 'Г', 'h': 'Х', 'i': 'И',
           'j': 'Ж', 'k': 'К', 'l': 'Л', 'm': 'М', 'n': 'Н', 'o': 'О', 'p': 'П', 'q': 'Ө', 'r': 'Р', 's': 'С', 't': 'Т', 'u': 'У', 'v': 'В', 'w': 'В', 'x': 'Х', 'y': 'Е', 'z': 'З'}
@@ -144,6 +151,7 @@ _FIRST = {'kh': 'Х', 'ts': 'Ц', 'ch': 'Ч', 'sh': 'Ш', 'yu': 'Ю', 'ya': 'Я'
 
 def codes_and_initials(text):
     """The class codes and the initials of a Latin message in Cyrillic: «KU-3 angiin» → «КУ-3 angiin»."""
+    text = _YEAR_CODE.sub(lambda code: _CODES[code.group(2).casefold()] + '-' + code.group(1) + ' ', text)
     text = _CODE.sub(lambda code: _CODES[code.group(1).casefold()] + '-' + code.group(2) + ' ', text)
     return re.sub(r'\s{2,}', ' ', _INITIAL.sub(lambda name: _FIRST[name.group(1).casefold()] + '.', text)).strip()
 
@@ -196,6 +204,11 @@ def words_of(counts):
 
 def to_cyrillic(text, vocabulary=None, in_talk=False):
     """The Cyrillic reading of a Latin-letter question, or None when it is not one (see latin_question)."""
+    if isinstance(text, str) and not re.search(r'[А-Яа-яӨөҮүЁё]', text):
+        # «ödör», «yaponruu», «bolhuu», «orhuu»: other marks, and small words written together with the one before (12/27).
+        text = text.translate(str.maketrans('öüÖÜ', 'ouOU'))
+        text = re.sub(r'(?<![A-Za-z])([a-z]{4,}?)((?:r|l)(?:uu|vv))(?![A-Za-z])', r'\1 \2', text, flags=re.I)
+        text = re.sub(r'(?<![A-Za-z])(?!sanh)([a-z]{2,}h)(uu|vv)(?![A-Za-z])', r'\1 \2', text, flags=re.I)
     follow_up = FOLLOW_UP.fullmatch((text or '').strip()) is not None
     counts = vocabulary or Counter()
     if not isinstance(text, str) or not follow_up and not latin_question(text) and not (vocabulary and reads_as_mongolian(text, words_of(counts), in_talk)):
@@ -207,6 +220,8 @@ def to_cyrillic(text, vocabulary=None, in_talk=False):
         lower = latin.casefold()
         if lower == 'email':
             return 'имэйл'      # 12/21 (board names-7, names-8): «anujin bagshiin email»
+        if lower == 'n' and re.match(r'[1-5](?!\d)', match.string[match.end():]):
+            return 'N'          # «n3 shaardah uu»: the level of Japanese
         if lower in FOLLOW_WORDS:
             return FOLLOW_WORDS[lower]
         if lower in KEEP:

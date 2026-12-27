@@ -102,6 +102,16 @@ class LatinQueryTests(unittest.TestCase):
                 self.assertEqual(to_cyrillic(said, words, True), read)
         self.assertEqual(to_cyrillic('yaponii dadlagand yavj boloh uu bi 2r kurs', words)[-13:], 'у би 2-р курс')
 
+    def test_small_words_written_together_and_other_marks(self):
+        # 12/27: «yaponruu», «bolhuu», «ödör», «n3», «1r kursiin bi angi» lost the matter of the question.
+        words = vocabulary_from(['япон өдөр дараагийн санхүү хаана суудаг даваа гарагт'])
+        for said, read in (('yaponruu yvj boloh uu', 'япон руу явж болох уу'), ('hvvhed orj bolhuu', 'хүүхэд орж болох уу'),
+                           ('daraagiin ödör n', 'дараагийн өдөр нь'), ('n3 shaardah uu', 'N3 шаардах уу'),
+                           ('sanhvv haana suudag we', 'санхүү хаана суудаг вэ'),
+                           ('1r kursiin bi angi mandag yamar hicheeltei ve', 'БИ-1 анги даваа гарагт ямар хичээлтэй вэ')):
+            with self.subTest(said=said):
+                self.assertEqual(to_cyrillic(said, words, True), read)
+
 
 if __name__ == '__main__':
     unittest.main()

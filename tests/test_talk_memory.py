@@ -46,6 +46,34 @@ class ReadingTests(unittest.TestCase):
                 self.assertEqual(getattr(act_of(said), 'kind', None), 'short')
         self.assertEqual(act_of('үнэхээр 100 хувь уу худлаа юм биш биз').kind, 'claim')
 
+    def test_an_earlier_question_is_named_in_other_words(self):
+        # 12/27: «эхний асуусан …», «өмнө нь … гэсэн билээ», «… урт байна» found nothing.
+        for said, kind, rest in (('эхний асуусан төлбөр хэд билээ', 'recall', 'төлбөр хэд билээ'), ('өмнө нь лаб хэдэн гэсэн билээ', 'recall', 'лаб хэдэн билээ'),
+                                 ('түрүүний захирлын нэр дахиад хэлээч мартчихлаа', 'recall', 'захирлын нэр'), ('товчхон хэл урт байна', 'short', ''),
+                                 ('түрүүнийхийг богино болгоод хэл', 'short', ''), ('итгэхгүй байна сайтаас нь авсан юм уу', 'source', ''),
+                                 ('солигдоогүй юу үнэн үү', 'source', '')):
+            with self.subTest(said=said):
+                act = act_of(said)
+                self.assertEqual((act.kind, act.rest), (kind, rest))
+        self.assertIsNone(act_of('эхний хичээл хэдэд вэ'))
+        self.assertEqual(act_of('эхний асуусанаа товчхон хэл'), Act('back', 1))
+
+    def test_the_hours_of_the_office_just_named(self):
+        talk = Talk([entry('төлбөрөө хаана төлөх вэ', 'Санхүүгийн алба: 8-р давхар', office='Санхүүгийн алба')])
+        for asked in ('хэд хүртэл онгорхой', 'тэгвэл 804 руу хэдэн цагт очих вэ', 'хаана байдаг вэ'):
+            with self.subTest(asked=asked):
+                self.assertEqual(talk.office_of(asked), 'Санхүүгийн алба')
+        self.assertEqual(talk.office_of('элсэлт хэзээ эхлэх вэ'), '')
+        library = Talk([*talk.entries, entry('номын сангаас ном авч болох уу', 'Дүрэм нийтлээгүй.')])
+        self.assertEqual(library.office_of('хэд хүртэл онгорхой'), 'Номын сан')
+
+    def test_the_programme_of_the_talk(self):
+        talk = Talk([entry('химийн инженер гэж юу хийдэг юм', 'Химийн инженерийн тэнхим …'), entry('физик муу бол яах вэ', '')])
+        self.assertEqual(talk.of_its_programme('тэнхимийн эрхлэгч нь хэн бэ'), 'Химийн инженерийн тэнхимийн эрхлэгч хэн бэ?')
+        self.assertEqual(talk.of_its_programme('тэгээд ямар тэнхимийнх юм'), 'Химийн инженерийн тэнхимийн талаар танилцуулна уу.')
+        self.assertIsNone(talk.of_its_programme('механикийн эрхлэгч нь хэн бэ'))
+        self.assertIsNone(Talk([entry('төлбөр хэд вэ', '8')]).of_its_programme('тэнхимийн эрхлэгч нь хэн бэ'))
+
     def test_a_question_that_only_opens_like_a_complaint(self):
         # Review 12/27: the condition was cut off and another question was answered.
         for said in ('буруу дүн гарвал яах вэ', 'буруу хариулбал оноо хасах уу', 'худлаа өвчтэй гэж чөлөө авбал яах вэ',

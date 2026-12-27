@@ -530,7 +530,9 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             reason, answer = str(result.get('reason_code') or ''), result.get('answer')
             office = said.office_of(question)
             if office and apart is not None:
-                place = apart(f'{office} хаана байдаг вэ?')
+                weekend = re.search(r'(?<!\w)(?:бямба|ням)', question.casefold())      # the hours of an office are of weekdays
+                place = apart('Сургууль бямба гарагт ажилладаг уу?' if weekend and talk_memory.when_open(question)
+                              else f'{office} хэдэн цагт ажилладаг вэ?' if talk_memory.when_open(question) else f'{office} хаана байдаг вэ?')
                 if place is not None and place.get('answer'):
                     place['query'] = question
                     return place
@@ -1204,7 +1206,9 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             before_topic = (dialogue.checked(focus).get('topic') if dialogue else None) or topic_talk.topic_of(context_query)
             if read is None and readable and not off_day:
                 # «бүртгэл хэзээ эхлэх вэ», «шалгалт нь юу вэ», «хэдэн хувь»: the full question in this talk (topic_talk.py).
-                whole = topic_talk.whole_question(conversation['resolved_query'], before_topic, context_query)
+                whole = topic_talk.whole_question(conversation['resolved_query'], before_topic, context_query,
+                                                  talk=said.spoken(3) if said is not None else '') \
+                    or (said.of_its_programme(conversation['resolved_query']) if said is not None else None)
                 if whole:
                     read = dict(question=whole, focus=dialogue.checked(focus) if dialogue else {}, alone=True, topic=True)
             own = planner.plan(conversation['resolved_query']) if (read and read['alone'] or read is None and readable
@@ -1389,7 +1393,10 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                     one['query'] = text
                     return one if reason in SURE_ANSWERS or reason.startswith('reception_') else None
 
-                result = self.within_talk(result, asked, said, apart)
+                if not (read and read.get('topic') and result.get('answer')):
+                    # A message a rule has read whole is answered: «хэдэн давхарт» after the canteen went on to be read by
+                    # itself and got the floor of another room (12/27).
+                    result = self.within_talk(result, asked, said, apart)
             if not done and fresh and dated is None and (plan is None or not plan['compound']):
                 result = self.last_look(result, asked, said)
                 result = self.talk_office(result, said, topic_talk.topic_of(asked, before_topic))

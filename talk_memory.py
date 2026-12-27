@@ -36,7 +36,7 @@ NOTHING_MORE = 'Энэ талаар байгаа мэдээлэл энэ хүр�
 
 
 def plain(text):
-    """Lower case, without punctuation; «9-р», «Б.Болормаа» keep their marks between letters."""
+    """Lower case, without punctuation; «9-р», «Ё.Түвшин» keep their marks between letters."""
     text = re.sub(r'(?<!\w)[^\w\s]+|[^\w\s]+(?!\w)', ' ', str(text or '').casefold())
     return ' '.join(text.split())
 
@@ -85,13 +85,16 @@ _SURE = re.compile(r'(?:за\s+)?(?:тийм\s+(?:үү|юу|биз|байх\s+н
                    r'(?:та\s+|чи\s+)?итгэлтэй\s+байна\s+уу|баттай\s+юу)')
 _SOURCE = re.compile(r'(?:(?:би\s+)?(?:итгэхгүй|итгэж\s+чадахгүй)\s+(?:байна|бна|л\s+байна)\s+|(?:худлаа|үнэн\s+үү|тийм\s+үү|үнэхээр\s+үү)\s+)?'
                      r'(?:(?:(?:энэ|тэр|үүнийг|энийг|тэрийг|энэ\s+мэдээллийг|мэдээллээ)(?:\s+чинь)?\s+)?(?:та\s+|чи\s+)?(?:хаанаас|юунаас)\s+'
-                     r'(?:ав|ол|мэд|гар|унш|хар)\w*(?:\s+(?:юм|вэ|бэ|мэдээлэл|хариулт|энэ|тэр|энийг|үүнийг|чинь))*|(?:энэний\s+|үүний\s+)?эх\s+сурвалж(?:\s+(?:нь|чинь))?'
-                     r'(?:\s+(?:юу|хаана|хаанаас))?(?:\s+(?:вэ|бэ))?|(?:энэ\s+|тэр\s+)?(?:(?:сургуулийн\s+)?албан(?:ы|\s+ёсны|\s+ёсоор)\s+)(?:мэдээлэл|эх\s+сурвалж)(?:\s+(?:мөн|байгаа|юм))?(?:\s+(?:үү|уу|юу))?)')
+                     r'(?:ав|ол|мэд|гар|унш|хар)\w*(?:\s+(?:юм|вэ|бэ|мэдээлэл|хариулт|тоо|үнэ|энэ|тэр|энийг|үүнийг|чинь))*|(?:энэний\s+|үүний\s+)?эх\s+сурвалж(?:\s+(?:нь|чинь))?'
+                     r'(?:\s+(?:юу|хаана|хаанаас))?(?:\s+(?:вэ|бэ))?|(?:энэ\s+|тэр\s+)?(?:(?:сургуулийн\s+)?албан(?:ы|\s+ёсны|\s+ёсоор)\s+)(?:мэдээлэл|эх\s+сурвалж)(?:\s+(?:мөн|байгаа|юм))?(?:\s+(?:үү|уу|юу))?|'
+                     # «сайтаас нь авсан юм уу», «солигдоогүй юу, үнэн үү»: where it is from and how old
+                     r'(?:танай\s+|сургуулийн\s+)?(?:сайт|хуудас)\w*с(?:\s+нь)?\s+(?:авсан|уншсан)(?:\s+(?:юм|мэдээлэл))*\s+(?:уу|юу)|'
+                     r'(?:(?:тэр|энэ|одоо|бас)\s+)*(?:солигд|өөрчлөгд|хуучир)\w+(?:\s+(?:юу|уу|үү|юм))+(?:\s+(?:үнэн|тийм)\s+үү)?)')
 # «үнэхээр 100 хувь уу, худлаа юм биш биз»: whether one thing the answer says is so.
 _CLAIM = re.compile(r'(?:үнэхээр|нээрээ|үнэндээ)\s+(.{2,40}?)\s+(?:уу|үү|юу)(?:\s+(?:худлаа|үнэн|буруу)\s+.*)?')
 # «дээр хэлсэн ангийн багшийн өрөөг дахиад хэлээч», «түрүүний мэргэжлүүдээ», «сая захирал гэсэн хүний имэйл»: an earlier reply of the talk.
-_EARLIER = re.compile(r'(?<!\w)(?:(?:түрүүн|түрүүнд|дээр|дээрээ|сая|саяхан|өмнө|өмнө\s+нь|эхэнд|эхлээд|анх)\s+(?:чиний\s+|таны\s+|миний\s+|бидний\s+)?'
-                      r'(?:хэлсэн|хэлж\s+байсан|асуусан|ярьсан|бичсэн|дурдсан|гарсан|өгсөн|харуулсан|жагсаасан)\w*|түрүүний|түрүүнийх|түрүүчийн|сая(?=\s+\S+\s+(?:гэсэн|гэдэг)\s))(?!\w)')
+_EARLIER = re.compile(r'(?<!\w)(?:(?:(?:хамгийн\s+)?(?:эхний|эхэнд)|түрүүн|түрүүнд|дээр|дээрээ|сая|саяхан|өмнө|өмнө\s+нь|эхэнд|эхлээд|анх)\s+(?:чиний\s+|таны\s+|миний\s+|бидний\s+)?'
+                      r'(?:хэлсэн|хэлж\s+байсан|асуусан|ярьсан|бичсэн|дурдсан|гарсан|өгсөн|харуулсан|жагсаасан)\w*|түрүүний|түрүүнийх\w*|түрүүчийн|өмнө\s+нь(?=\s.*(?:гэсэн\s+билээ|гэлээ|гэсэн\s+бэ|байлаа)\s*$)|эхний\s+яриад\s+байсан|сая(?=\s+\S+\s+(?:гэсэн|гэдэг)\s))(?!\w)')
 _FIELDS = (('өрөө', 'өрөө нь хаана байдаг вэ'), ('имэйл', 'имэйл нь юу вэ'), ('мэйл', 'имэйл нь юу вэ'), ('утас', 'утас нь хэд вэ'), ('утс', 'утас нь хэд вэ'),
            ('хаяг', 'хаана байдаг вэ'), ('цаг', 'хэдэн цагт ажилладаг вэ'), ('нэр', 'хэн бэ'))
 _LINK = re.compile(r'(?:(?P<from>.*?)\s+)?(?:линк|холбоос|url|вэб\s*хаяг)\w*(?:\s+(?:нь|өг\w+|байна|байгаа|бий|явуул\w*|хаана|юу|уу|вэ))*')
@@ -103,6 +106,11 @@ _HEARD = re.compile(r'(.{3,60}?)\s+(?:гэж|гэдэг|гээд)\s+(?:сонс|
 _WHERE = re.compile(r'(?:(?:за|яахав|үүнийг|энийг|тэгвэл|тэгээд|тэр|тэрний|тэрийг|нь|чинь|энэ|талаар|яг|одоо)\s+)*(?:(?:хаана|хаанаас|хаашаа|хэнээс|хэнд|хэнтэй)(?:\s+(?:нь|очиж|очоод|вэ))*'
                     r'(?:\s+(?:асуу|ас|ав|ханд|төл|оч|уулз|яв|лавл|хэл|өг|холбогд)\w*)?|(?:тэр\s+)?(?:өрөө|алба|байршил)(?:ны|н)?(?:\s+(?:нь|чинь))?(?:\s+(?:хаана|хэд|аль|хэдэн\s+тоот))?)'
                     r'(?:\s+(?:нь|вэ|бэ|юм|байдаг|байна|болох|гэсэн|энэ|талаар|тэр|бн|бдг|билээ|ёстой))*')
+# «хэд хүртэл онгорхой», «8 цагаас онгойдог уу», «804 руу хэдэн цагт очих вэ», «бямбад ажиллах уу»: the hours of the office just named.
+_OPEN = re.compile(r'(?:(?:за|тэгвэл|тэгээд|тэр|нь|чинь|тэнд|маань|би|тийш\w*|\d{3,4}\s+(?:руу|рүү|тоот\w*))\s+)*(?:(?:өглөө\s+)?(?:хэд|хэдэн\s+цаг|\d{1,2}\s+цаг|хэдэн\s+цагаас\s+хэдэн\s+цаг|хэдээс\s+хэдэн\s+цаг)(?:аас|ээс)?(?:\s+хүртэл)?'
+                   r'\s+(?:онгорхой|нээлттэй|ажилла\w*|ажилд\w*|онгойд\w*|нээ\w*|хаа\w*)|(?:хэдэн\s+цагт|хэдэд|хэдээс|хэзээ)\s+(?:очи\w*|оч\w*|ир\w*|онгой\w*|нээ\w*|хаа\w*|таар\w*|ажилла\w*)'
+                   r'|цаг(?:ийн\s+хуваарь)?(?:\s+нь)?\s+(?:хэд|хэдээс|хэдэн\s+цаг)(?:\s+хүртэл)?|(?:бямба|ням)\w*(?:\s+гара?г\w*)?\s+(?:ажилла\w*|онгорхой|нээлттэй|очиж\s+болох)|хэд\s+хүртэл)'
+                   r'(?:\s+(?:вэ|бэ|юм|уу|үү|юу|байдаг|байна|болох|нь|хэрэгтэй|ёстой|дээр|зүгээр))*')
 _WHO_DOES = re.compile(r'(?:(?:за|тэгвэл|тэр|энэ)\s+)*(?:үүнийг|энийг|тэрийг|түүнийг|(?:энэ|тэр)\s+(?:асуудлыг|ажлыг)|үүнд)\s+хариуц\w+(?:\s+(?:хүн|багш|ажилтан))?(?:\s+нь)?\s+(?:хэн|аль)(?:\s+(?:вэ|бэ|юм))*')
 _WHY = re.compile(r'(?:(?:за|харин|тэр|энэ|тэгээд|тэгвэл|нь)\s+)*яагаад(?:\s+(?:вэ|бэ|ийм|тийм|гэж|юм|нь|тэгдэг|ингэдэг|байдаг|байхгүй|уу))*')
 _MEANING = re.compile(r'(?:би\s+)?(?:сайн\s+|юу\s+ч\s+|нээх\s+)?ойлго(?:сонгүй|хгүй|дохгүй|ж\s+чадсангүй|ж\s+өгсөнгүй)\w*(?:\s+(?:байна|бна|юм|шүү|дээ|ээ|л))*(?:\s+(?:тайлбарла\w*|хэлээч))?(?:\s+өгөөч)?|'
@@ -172,11 +180,14 @@ def act_of(text):
             name = _family(word)
             if name:
                 kinds.append(name)
-            elif word not in ('гэсэн', 'гэдэг', 'хүн', 'хүний', 'хүнийг', 'нь', 'за', 'баярлалаа', 'өг', 'өгөөч', 'надад', 'нөгөө', 'тэр', 'өгөөрэй'):
+            elif word not in ('гэсэн', 'гэдэг', 'хүн', 'хүний', 'хүнийг', 'нь', 'за', 'баярлалаа', 'өг', 'өгөөч', 'надад', 'нөгөө', 'тэр', 'өгөөрэй', 'чинь', 'маань',
+                              'болгоод', 'болгож', 'мартчихлаа', 'мартчихаж', 'мартлаа', 'нэг', 'л', 'тэгээд', 'гэлээ', 'байлаа'):
                 matter.append(word)
-        if matter and matter[-1] == 'хэл' and 'again' in kinds:
+        if matter and matter[-1] == 'хэл' and {'again', 'short'} & set(kinds):
             matter.pop()                        # «… дахиад хэл»: the verb, not a language
         if all(word in ('юу', 'юуг', 'вэ', 'бэ', 'юм', 'билээ', 'байсан') for word in matter) and (kinds or matter):
+            if re.match(r'(?:хамгийн\s+)?(?:эхний|эхэнд|анх)', earlier.group()):
+                return Act('back', 1)           # «эхний асуусанаа товчхон хэл»: the first, not the last
             return Act('short' if 'short' in kinds else 'again')
         if matter:
             return Act('recall', rest=' '.join(matter), then='short' if 'short' in kinds else 'again' if kinds else '')
@@ -216,7 +227,7 @@ def act_of(text):
         return Act('then')
     if _HOW.fullmatch(said):
         return Act('how')
-    if re.search(r'(?<!\w)(?:товч|богино|энгийн|хураангуй)\w*$', said) and re.search(r'ойлго\w*гүй|(?<!\w)(?:урт|хэцүү|дэндүү|их\s+юм)(?!\w)', said):
+    if re.search(r'(?<!\w)(?:товч|богино|энгийн|хураангуй)\w*', said) and len(said.split()) <= 8 and re.search(r'ойлго\w*гүй|(?<!\w)(?:урт|хэцүү|дэндүү|их\s+юм)(?!\w)', said):
         return Act('short')                     # «ингэж урт бичвэл ойлгохгүй, товчхон»
     kinds, outside = [], []
     for word in said.split():
@@ -346,6 +357,11 @@ def _bare_line(line):
 def where_to(question):
     """«хаанаас», «хэнд хандах юм», «үүнийг хариуцдаг хүн хэн бэ»: where to go with the matter of the talk."""
     return bool(_WHERE.fullmatch(plain(question)) or _WHO_DOES.fullmatch(plain(question)))
+
+
+def when_open(question):
+    """«хэд хүртэл онгорхой», «хэдэн цагт очих вэ»: the hours of the office the talk just named."""
+    return bool(_OPEN.fullmatch(plain(question)))
 
 
 def names(item, text):
@@ -531,14 +547,43 @@ class Talk:
 
     def office_of(self, question):
         """«хаанаас», «хаана очиж төлөх вэ», «өрөө нь»: the office the talk's last replies sent the visitor to, or ''."""
-        if self.last is None or not where_to(question):
+        if self.last is None or not (where_to(question) or when_open(question)):
             return ''
         for entry in reversed(self.entries[-3:]):
-            if entry.office:
-                return entry.office
+            if when_open(question) and 'номын сан' in plain(entry.asked + ' ' + entry.read):
+                return 'Номын сан'              # it has hours of its own
+            if entry.office or entry.place:
+                return entry.office or entry.place
             if entry.table and any(entry.focus.get(kind) for kind in ('person', 'group', 'room')):
                 return ''                       # a person or a class is what the room is asked of
         return ''
+
+    def programme(self):
+        """The programme the talk speaks of, said in one of its last questions: «химийн инженер …» → 'Химийн инженерийн', or ''."""
+        for entry in reversed(self.entries[-8:]):
+            for text in (entry.asked, entry.read):
+                found = re.findall(r'(?<!\w)(компь?ютер|механик|барилг|цахилгаан|хими)(?!\w*\s+(?:лаб|анги\s+хэд))', plain(text))
+                if len(set(found)) == 1:
+                    return {'ком': 'Компьютерын ухааны', 'мех': 'Механик инженерийн', 'бар': 'Барилгын инженерийн', 'цах': 'Цахилгааны инженерийн',
+                            'хим': 'Химийн инженерийн'}[found[0][:3]]
+        return ''
+
+    def of_its_programme(self, question):
+        """«тэр мэргэжлийн хичээлүүд юу вэ», «тэнхимийн эрхлэгч нь хэн бэ», «ямар тэнхимийнх юм» (12/27): the question with the programme
+        the talk is about, or None."""
+        said = plain(question)
+        if len(said.split()) > 9 or re.search(r'(?<!\w)(?:компь?ютер|механик|барилг|цахилгаан|хими|япон|англи|ерөнхий\s+эрдм|бүх|өөр|аль\s+ч)', said):
+            return None
+        rest = next((asks for pattern, asks in (
+            (r'(?:(?:тэр|тэгээд|тэгвэл|харин|энэ|за)\s+)*(?:тэнхимийн\s+|мэргэжлийн\s+)?эрхлэгч(?:\s+(?:нь|багш))?\s+хэн(?:\s+(?:вэ|бэ|юм))*', 'тэнхимийн эрхлэгч хэн бэ?'),
+            (r'(?:(?:тэгээд|тэгвэл|харин|за)\s+)*(?:ямар|аль)\s+тэнхимийн?х?(?:\s+(?:вэ|бэ|юм|нь))*', 'тэнхимийн талаар танилцуулна уу.'),
+            (r'(?:(?:тэгээд|тэгвэл|харин|за)\s+)*(?:тэр|энэ|уг)\s+(?:тэнхим|мэргэж)\w+\s+багш\w*(?:\s+нар\w*)?\s+(?:.*(?:хэн|уулз).*)', 'тэнхимийн эрхлэгч хэн бэ?'),
+            (r'(?:(?:тэгээд|тэгвэл|харин|за)\s+)*(?:(?:тэр|энэ|уг)\s+(?:анги|мэргэж|хөтөлбөр|тэнхим)\w*\s+(?:.*(?:хичээл|үз|сур|заа)\w*.*)|(?:тэнд\s+)?(?:ямар|юу\s+юу|юун)\s+хичээл\w*\s+(?:үз|ор|заа|сур)\w*)(?:\s+(?:вэ|бэ|юм))*',
+             'хөтөлбөр юу заадаг вэ?')) if re.fullmatch(pattern, said)), None)
+        if rest is None or re.search(r'(?<!\w)(?:хэдэн|хэзээ|хаана|элсэх|орж\s+болох)(?!\w)', said):
+            return None
+        name = self.programme()
+        return f'{name} {rest}' if name else None
 
     # -- the texts an answer was taken from
     def sources(self, entry):
@@ -685,9 +730,11 @@ class Talk:
 
     def _source(self, act, entry):
         if entry.table:
-            return self._reply(entry, 'Сургуулиас өгсөн өрөө, ажилтан, анги, хичээлийн хуваарийн хүснэгтээс.')
+            return self._reply(entry, 'Сургуулиас өгсөн өрөө, ажилтан, анги, хичээлийн хуваарийн хүснэгтээс. Түүнээс хойш өөрчлөгдсөн байж болно.')
         if not entry.citations:             # a message without a source: the answer before it
-            entry = next((one for one in reversed(self.answered) if one.citations), entry)
+            entry = next((one for one in reversed(self.answered) if one.citations or one.table), entry)
+            if entry.table:
+                return self._source(act, entry)
         names = list(dict.fromkeys(str(citation.get('title') or '').strip() for citation in entry.citations if citation.get('title')))
         if not names:
             return dict(message='Дээрх хариуд эх сурвалж хавсаргаагүй байна.', of=entry)
@@ -736,6 +783,11 @@ class Talk:
             asked, text = _keys(one.asked + ' ' + one.read), _keys(one.whole or one.text)
             held = [2 if _held(word, asked) else 1 if _held(word, text) else 0 for word in nouns]
             return sum(held) if held and all(held) else 0
+        every = _nouns(act.rest)[0]
+        same = next((one for one in self.entries if one.answered and every and all(_held(word, _keys(one.asked + ' ' + one.read)) for word in every)), None)
+        if same is not None and (asking or act.then) and len(words) <= 7 and not (act.then == 'short' and len(same.items()) > 1):
+            # «өмнө нь лаб хэдэн гэсэн билээ», «анх асуусан … юу байсан»: that very question, so that very answer (12/27).
+            return self._short(act, same) if act.then == 'short' else self._reply(same, same.text)
         teacher = re.search(r'(?<!\w)(ангийн\s+)?багш', act.rest)
         if field and teacher and not nouns:     # «дээр хэлсэн ангийн багшийн өрөө»: not of the last person named, of that teacher
             reason = 'reception_class_teacher' if teacher.group(1) else ('reception_teacher', 'reception_class_teacher')
