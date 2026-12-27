@@ -56,7 +56,8 @@ const context = vm.createContext({
     if (path === '/api/status') return scenario === 'broken' ? reply(500, { error: 'Алдаа.' }) : reply(200, status);
     if (path === '/api/knowledge') return reply(200, { tree: [], datasets: [{ kind: 'staff', title: 'Ажилтан', lines: [] }] });
     if (path === '/api/voice/gemini/session') return reply(200, { ready: true, retry_after_seconds: 0, csrf_token: 't' });
-    if (path === '/api/route') return reply(200, { query: options.body && JSON.parse(options.body).query, answer: 'Хариулт.' });
+    if (path === '/api/route') return reply(200, { query: options.body && JSON.parse(options.body).query, answer: 'Хариулт.',
+      ...(scenario === 'talk' ? { turn_id: String(requests.filter(request => request.path === '/api/route').length).repeat(32), more: 'Бүтнээр нь' } : {}) });
     return reply(404, { error: 'Ийм хуудас алга.' });
   },
 });
@@ -117,6 +118,17 @@ async function send(text) {
                      [['lead', 'Тийм, болно.'], ['facts', 'Утас / 7000 / Байр / 4-р давхар'], ['where', 'Лавлах газар: Сургалтын алба.'], ['hint said-source', 'Эх сурвалж: сургуулийн сайт.']]);
     // A sentence that the next one turns around is not set large alone.
     assert.deepEqual(drawn('Сайн инженер номноос мэдлэг авдаг. Харин шилдэг нь туршиж сурдаг.'), [['text', 'Сайн инженер номноос мэдлэг авдаг. Харин шилдэг нь туршиж сурдаг.']]);
+  } else if (scenario === 'talk') {
+    // 12/26: the numbers of the replies on the page go with the next message, never their text; the rest of a long answer is
+    // one press away.
+    await send('Элсэлтийн журам харуулаач');
+    assert.equal(routeBodies()[0].talk, undefined);
+    await send('цааш нь');
+    assert.deepEqual([...routeBodies()[1].talk], ['1'.repeat(32)]);
+    assert.ok(!JSON.stringify(routeBodies()[1]).includes('Хариулт.'));
+    const pressed = [], look = one => { if (one.textContent === 'Бүтнээр нь') pressed.push(one); (one.children || []).forEach(look); };
+    [...elements.values()].forEach(look); run('turns').forEach(turn => look(turn.body));
+    assert.ok(pressed.length);
   } else if (scenario === 'public') {
     assert.deepEqual([$('entry').hidden, $('app').hidden], [true, false]);
     // The school's name opens no staff door here (review 12/26).

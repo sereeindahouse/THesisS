@@ -855,6 +855,13 @@ class SchoolTimeTests(unittest.TestCase):
         self.assertIn('хуваарьт хичээлгүй', self.ask('ЗХ-1 анги мягмар гарагт 12:00 цагт хичээлтэй юу?')['answer'])
         self.assertIn('9-р цагт хуваарьт хичээлгүй', self.ask('ЗХ-1 анги мягмар гарагт 9-р цагт хичээлтэй юу?')['answer'])
 
+    def test_a_lesson_after_the_term_is_told_from_the_ended_timetable(self):
+        # 12/27: «даваа гарагийн 2 дахь цаг» in the holidays only said «outside the term».
+        found = self.ask('ЗХ-1 анги мягмар гарагт 2-р цагт хичээлтэй юу?', now=datetime(2026, 12, 27, 10, 0))
+        self.assertEqual(found['reason_code'], 'reception_class_at')
+        self.assertIn('09:35-11:05 Физик', found['answer'])
+        self.assertIn('2026-12-25-нд дууссан', found['answer'])
+
     def test_the_classes_at_an_hour_of_a_day(self):
         text = self.ask('Маргааш 13:20-д ямар анги хичээлтэй вэ?')['answer']
         self.assertIn('хичээлтэй 1 анги: ЗХ-2 (514 тоот)', text)

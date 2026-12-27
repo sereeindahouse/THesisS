@@ -799,3 +799,18 @@ thesis/archive-*/
 # 2026-12-25: everyday desk questions (date, class lists, periods of time) and the tests of the 12/25 review.
 !/desk_questions.py
 !/tests/test_review_1225.py
+# 2026-12-26: what the chat remembers of its own answers, rules shown whole, and the stored answers added with them.
+!/talk_memory.py
+!/school_rules.py
+!/config/school-rules.json
+!/tests/test_talk_memory.py
+!/tests/test_school_rules.py
+!/near_answer.py
+!/tests/test_near_answer.py
+!/papers/90-talk-remembers-its-answers-20261226.mn.md
+# 2026-12-27: a message read as a story and its questions, Mongolian in Latin letters, repeated work remembered.
+!/latin_words.py
+!/message_parts.py
+!/quicker.py
+!/tests/test_message_parts.py
+!/tests/test_quicker.py

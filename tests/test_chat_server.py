@@ -159,6 +159,22 @@ class ChatServerTests(ServerCase):
         self.assertEqual(result['input_lineage']['kind'], 'typed')
         self.assertIn('Зохиомол асуулт юу вэ?', self.rag.asked)
 
+    def test_a_message_about_the_answer_is_not_searched(self):
+        # 12/26: «гүйээ надад харуул» after an answer was searched as a new question and found nothing.
+        first = json.loads(self.request('POST', '/api/route', {'query': 'Зохиомол асуулт юу вэ?'})[1])
+        self.assertRegex(first['turn_id'], r'^[0-9a-f]{32}$')
+        asked = len(self.rag.asked)
+        follow = json.loads(self.request('POST', '/api/route', {'query': 'тийм үү', 'context_query': 'Зохиомол асуулт юу вэ?',
+                                                                'talk': [first['turn_id']]})[1])
+        self.assertEqual(follow['reason_code'], 'talk_answer')
+        self.assertIn('Зохиомол хариулт.', follow['answer'])
+        self.assertEqual(len(self.rag.asked), asked)
+        # A number this server never gave, or anything else in its place, is no talk.
+        for talk in (['0' * 32], 'x', [7]):
+            with self.subTest(talk=talk):
+                self.assertNotEqual(json.loads(self.request('POST', '/api/route', {'query': 'Зохиомол асуулт юу вэ?', 'talk': talk})[1])
+                                    .get('reason_code'), 'talk_answer')
+
     def test_bad_requests_are_refused(self):
         self.assertEqual(self.request('POST', '/api/route', {'query': ''})[0], 400)
         self.assertEqual(self.request('POST', '/api/route', {'query': 'x', 'allow_draft': True})[0], 400)
@@ -400,7 +416,7 @@ class PageScriptTests(unittest.TestCase):
     box, the microphone and the full data-set view."""
 
     def test_page_script_scenarios(self):
-        for scenario in ('local', 'public', 'log', 'errors', 'doors', 'returned', 'linked', 'broken', 'answer'):
+        for scenario in ('local', 'public', 'log', 'errors', 'doors', 'returned', 'linked', 'broken', 'answer', 'talk'):
             with self.subTest(scenario=scenario):
                 done = subprocess.run([shutil.which('node'), str(ROOT / 'tests/page_script_harness.js'),
                                        str(ROOT / chat_server.SCRIPT), scenario],

@@ -2569,6 +2569,25 @@ class ReceptionAnswerPath:
             return reply(group.group + ' — ' + _key(day_word) + ' нь бүртгэсэн амралтын өдөр; хуваарьт хичээл байхгүй.',
                          'timetable', 'reception_holiday')
         after_term = self._weekday_after_term(day_word, reason, now)
+        if reason == 'reception_outside_term' and not after_term and now.date() > tables.term_end and _key(day_word) not in _RELATIVE_DAYS:
+            after_term = self._term_note(day_word, now)     # «даваа гарагийн 2 дахь цаг»: the ended term's lesson, said to be so (12/27)
+        if reason == 'reception_outside_term' and not after_term and period and now.date() > tables.term_end and _key(day_word) == 'өнөөдөр':
+            # «КУ-2 ангийн хуваарь» · «эхний цаг нь ямар багш» in the holidays: no lesson today, so that lesson of every day of
+            # the timetable just shown (12/27).
+            rows = []
+            for weekday, name_of_day in enumerate(_DAYS):
+                slots = {}
+                for lesson in tables.timetable:
+                    if _key(lesson.group) == _key(group.group) and lesson.day == name_of_day:
+                        slots.setdefault(lesson.interval, []).append(lesson)
+                if len(slots) >= int(period):
+                    interval = sorted(slots)[int(period) - 1]
+                    rows.append('• ' + _MN_DAYS[weekday].capitalize() + ' ' + _clock(interval[0]) + ' — ' + '; '.join(dict.fromkeys(
+                        lesson.subject + ' (' + ', '.join(one for one in (lesson.room + ' тоот' if lesson.room else '', lesson.teacher) if one) + ')'
+                        for lesson in slots[interval])))
+            if rows:
+                return reply(group.group + ' ангийн өдрийн ' + str(int(period)) + '-р хичээл:\n' + '\n'.join(rows) + '\n'
+                             + self._term_note('даваа', now).strip(), 'timetable', 'reception_class_at')
         if reason == 'reception_outside_term' and not after_term:
             return reply(group.group + ' — ' + _key(day_word) + ' хичээлийн улирлаас (' + tables.term_start.isoformat() + ' – '
                          + tables.term_end.isoformat() + ') гадуур.', 'timetable', 'reception_outside_term')
@@ -2584,6 +2603,10 @@ class ReceptionAnswerPath:
             subjects = ', '.join(dict.fromkeys(item.subject for item in items if item.subject))
             rooms = ', '.join(dict.fromkeys(item.room for item in items if item.room))
             return items[0].time + (' ' + subjects if subjects else '') + (' (' + rooms + ' тоот)' if rooms else '')
+
+        def asked_slot(items):                          # «эхний цаг нь ямар багш»: the lesson asked about, with who teaches it (12/27)
+            who = ', '.join(dict.fromkeys(item.teacher for item in items if item.teacher))
+            return slot_text(items) + (', багш: ' + who if who else '')
         when = (_key(day_word) + ' (' + _MN_DAYS[day.weekday()] + ' гараг)') if _key(day_word) in _RELATIVE_DAYS \
             else _MN_DAYS[day.weekday()] + ' гарагт'
         whole = '; '.join(slot_text(items) for items in by_time.values())
@@ -2596,7 +2619,7 @@ class ReceptionAnswerPath:
                              + (' (тэр өдөр ' + str(len(slots)) + ' хичээлтэй: ' + whole + ').' if slots else '.') + tail,
                              'timetable', 'reception_class_at')
             return reply(group.group + ' анги ' + when + ' ' + str(number) + '-р цагт (тэр өдрийн ' + str(number)
-                         + '-р хичээл): ' + slot_text(slots[number - 1]) + '. Тэр өдөр: ' + whole + '.' + tail,
+                         + '-р хичээл): ' + asked_slot(slots[number - 1]) + '. Тэр өдөр: ' + whole + '.' + tail,
                          'timetable', 'reception_class_at')
         hour, minute_text = clock.split(':')
         minute = int(hour) * 60 + int(minute_text)

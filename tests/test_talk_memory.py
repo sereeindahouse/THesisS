@@ -1,0 +1,150 @@
+"""What the chat remembers of its own answers (2026-12-26): «харуул», «2 дахь нь», «тийм үү» and short follow-ups."""
+import unittest
+
+from talk_memory import _held, _keys, Act, Entry, Talk, TalkMemory, act_of, same_text
+from website_sections import Section, SectionIndex
+
+LIST = ('Элсэлтэд бүрдүүлэх зүйл:\n• Цээж зураг — сүүлийн 6 сарын дотор авхуулсан.\n• Эссэ — бичгийн шалгалтын өдөр биечлэн авчирна.\n'
+        '• Бүртгэлийн хураамж: 30,000 төгрөг.')
+PAGE = dict(url='https://example.test/scholarship', title='Тэтгэлэг', label='', version=1, retrieved_at='2026-12-01')
+RULE = 'https://example.test/rule.png'
+SECTIONS = [
+    Section(**PAGE, heading='Сарнай тэтгэлэг', text='Сарнай тэтгэлэг нь 2 оюутанд олгоно.\nГолч дүн 3.2-оос дээш байх шаардлагатай.\n'
+         'Материалыг 2026 оны 9-р сарын 8-ныг дуустал хүлээн авна.'),
+    Section(**PAGE, heading='Цацаг тэтгэлэг', text='Цацаг компани жил бүр нэг оюутанд тэтгэлэг олгож, дадлагад урьдаг уламжлалтай.')]
+CHAPTERS = [Section(url=RULE, title='Жишээ журам', label='', version=1, retrieved_at='2026-12-01', heading=heading, text=text)
+            for heading, text in (('Нэг. Ерөнхий зүйл', 'Энэ журмын зорилго нь үйл ажиллагааг зохицуулахад оршино.'),
+                                  ('Хоёр. Эссэ', 'Эссэ 500 үгтэй байна. Эссэг цаасан дээр хэвлэж ирүүлнэ.'),
+                                  ('Гурав. Ярилцлага', 'Ярилцлага 15 минут үргэлжилнэ.'))]
+
+
+def talk(*entries, faqs=None, documents=()):
+    index = SectionIndex(SECTIONS + list(documents))
+    memory = TalkMemory()
+    ids = [memory.keep(entry) for entry in entries]
+    return Talk(memory.talk(ids), list(index.sections) + list(index.documents), faqs)
+
+
+def entry(asked, text='', url=None, **more):
+    return Entry(asked=asked, read=asked, text=text, citations=[dict(source_url_or_filename=url, title='Жишээ')] if url else [], **more)
+
+
+class ReadingTests(unittest.TestCase):
+    def test_a_message_about_the_answer(self):
+        for said, kind in (('гүйээ надад харуул', 'more'), ('бүтнээр нь', 'more'), ('цааш нь', 'more'), ('гүйцээгээд харуулаач', 'more'),
+                           ('дахиад хэлээч', 'again'), ('богиноор хэлээч', 'short'), ('тийм үү', 'sure'), ('хаанаас авсан юм', 'source'),
+                           ('яагаад', 'why'), ('юу гэсэн үг вэ', 'meaning'), ('өөр юу байна', 'other'), ('дараа нь яах вэ', 'then'),
+                           ('эхнийх рүү нь буцъя', 'back')):
+            with self.subTest(said=said):
+                self.assertEqual(getattr(act_of(said), 'kind', None), kind)
+        self.assertEqual(act_of('2 дахь нь юу вэ'), Act('nth', 2))
+        self.assertEqual(act_of('буруу байна журам харуул').rest, 'журам харуул')
+
+    def test_short_when_a_reason_is_said_first(self):
+        for said in ('ингэж урт бичвэл ойлгохгүй байна товчхон', 'дэндүү урт байна богиноор'):
+            with self.subTest(said=said):
+                self.assertEqual(getattr(act_of(said), 'kind', None), 'short')
+        self.assertEqual(act_of('үнэхээр 100 хувь уу худлаа юм биш биз').kind, 'claim')
+
+    def test_a_question_of_its_own(self):
+        for said in ('оюутныг ямар журмаар үнэлдэг вэ', 'номын сан хаана вэ', 'элсэлтийн журам харуулаач', 'төлбөр хэд вэ', 'өөр багш', ''):
+            with self.subTest(said=said):
+                self.assertIsNone(act_of(said))
+
+    def test_two_consonants_do_not_make_one_word(self):
+        self.assertFalse(_held('өрөө', _keys('Гадаад оронд ерөнхий боловсрол')))
+        for word, text in (('өрөө', 'өрөөний хаалга'), ('ном', 'номын сан'), ('японд', 'Японы их сургууль'), ('роботын', 'Робокон клуб'),
+                           ('сакура', 'Сакүра Сайэнс')):
+            with self.subTest(word=word):
+                self.assertTrue(_held(word, _keys(text)))
+
+
+class MemoryTests(unittest.TestCase):
+    def test_two_forms_neither_of_which_opens_the_other(self):
+        self.assertTrue(_held('курсээс', _keys('2–5-р курст ордог')))
+        self.assertTrue(_held('олимпиадаар', _keys('Олимпиадад байр эзэлсэн')))
+        self.assertFalse(_held('сараар', _keys('сайт')))
+
+    def test_a_wrong_thing_is_not_a_wrong_answer(self):
+        self.assertIsNone(act_of('буруу байвал яах вэ'))        # one's mark, not the chat's reply
+        self.assertIsNotNone(act_of('буруу байна'))
+
+    def test_only_this_servers_numbers_for_an_hour(self):
+        now = [0.0]
+        memory = TalkMemory(lifetime=10, limit=2, clock=lambda: now[0])
+        first, second = memory.keep(entry('а', 'б')), memory.keep(entry('в', 'г'))
+        self.assertEqual([one.asked for one in memory.talk([first, 'f' * 32, 5, second])], ['а', 'в'])
+        self.assertEqual(memory.talk('no list'), [])
+        third = memory.keep(entry('д', 'е'))
+        self.assertEqual([one.asked for one in memory.talk([first, second, third])], ['в', 'д'])      # the oldest left
+        now[0] = 11.0
+        self.assertEqual(memory.talk([second, third]), [])
+
+
+class ActTests(unittest.TestCase):
+    def test_show_goes_on_with_the_answers_own_source(self):
+        made = talk(entry('Сарнай тэтгэлэг гэж юу вэ', 'Сарнай тэтгэлэг нь 2 оюутанд олгоно.', PAGE['url']))
+        self.assertIn('Голч дүн 3.2', made.do(act_of('гүйцээ харуул'))['answer'])
+
+    def test_a_rules_nearest_chapter_not_its_first(self):
+        made = talk(entry('эссэ гэж юу бичих юм', 'Эссэ 500 үгтэй.', RULE), documents=CHAPTERS)
+        self.assertTrue(made.do(act_of('харуулаач'))['answer'].startswith('Хоёр. Эссэ'))
+
+    def test_nothing_found_is_not_shown_as_something(self):
+        told = talk(entry('дотуур байр байгаа юу')).do(act_of('надад харуул'))
+        self.assertNotIn('answer', told)
+        self.assertIn('дотуур байр байгаа юу', told['message'])
+
+    def test_the_second_thing_and_more_of_it(self):
+        made = talk(entry('юу бүрдүүлэх вэ', LIST))
+        told = made.do(act_of('2 дахь нь юу вэ'))
+        self.assertTrue(told['answer'].startswith('Эссэ'))
+        self.assertEqual(told['item'], 'Эссэ')
+        first = made.entries[0]
+        made = Talk([first, Entry(asked='2 дахь нь юу вэ', read='', text=told['answer'], act='nth', of=first.turn_id, item='Эссэ', turn_id='a' * 32)])
+        self.assertEqual(made.do(act_of('дэлгэрүүлээч'))['ask'], 'Эссэ гэж юу вэ?')
+        self.assertIn('3 зүйл', made.do(act_of('7 дахь нь юу вэ'))['message'])
+
+    def test_back_to_the_first_and_what_else(self):
+        made = talk(entry('Сарнай тэтгэлэг гэж юу вэ', SECTIONS[0].text, PAGE['url']), entry('хаана вэ', 'Энд.'), entry('утас', '70000000'))
+        self.assertEqual(made.do(act_of('эхнийх рүү нь буцъя'))['answer'], SECTIONS[0].text)
+        made = talk(entry('ямар тэтгэлэг байдаг вэ', SECTIONS[0].text, PAGE['url']))
+        self.assertIn('Цацаг тэтгэлэг', made.do(act_of('өөр тэтгэлэг бий юу'))['answer'])
+
+
+class PointTests(unittest.TestCase):
+    def ask(self, question, *entries, **more):
+        found = talk(*(entries or [entry('юу бүрдүүлэх вэ', LIST)]), **more).point(question)
+        return found and found['lines']
+
+    def test_the_line_that_says_it(self):
+        self.assertEqual(self.ask('хураамж нь хэд вэ'), ['Бүртгэлийн хураамж: 30,000 төгрөг.'])
+        self.assertEqual(self.ask('хэзээ авчрах вэ'), ['Эссэ — бичгийн шалгалтын өдөр биечлэн авчирна.'])
+        scholarship = entry('Сарнай тэтгэлэг гэж юу вэ', 'Сарнай тэтгэлэг нь 2 оюутанд олгоно.', PAGE['url'])
+        self.assertEqual(self.ask('хэдэн голч шаарддаг вэ', scholarship), ['Голч дүн 3.2-оос дээш байх шаардлагатай.'])
+
+    def test_a_thing_the_talk_never_named(self):
+        for question in ('дотуур байр бий юу', 'өрөө нь хаана вэ', 'автобус явдаг уу'):
+            with self.subTest(question=question):
+                self.assertIsNone(self.ask(question))
+
+    def test_one_credit_is_not_all_the_credits(self):
+        self.assertIsNone(self.ask('нэг кредит хэдэн цаг вэ', entry('хэдэн кредит', 'Нийт 167 кредит (багц цаг).')))
+
+    def test_how_is_not_answered_with_what(self):
+        found = talk(entry('тэтгэлэг бий юу', 'Сарнай тэтгэлэг нь төлбөрийг бүтэн хариуцна.')).point('сарнай яаж авах вэ')
+        self.assertIn('бичээгүй', found['note'])
+
+    def test_another_matters_amount_is_strange(self):
+        made = talk(entry('сарнай тэтгэлэг яаж авах вэ', 'Сарнай тэтгэлэг нь 2 оюутанд олгоно.'))
+        self.assertTrue(made.strange('тэр нь хэдэн төгрөг өгдөг вэ', 'Сургалтын төлбөр 1,000 төгрөг.'))
+        self.assertFalse(made.strange('тэр нь хэдэн төгрөг өгдөг вэ', 'Сарнай тэтгэлэг 1,000 төгрөг.'))
+        self.assertFalse(made.strange('номын сан хэдэн цагт хаадаг вэ', 'Номын сан 18:00.'))
+
+    def test_the_same_text(self):
+        self.assertTrue(same_text(LIST, LIST + '\n'))
+        self.assertFalse(same_text(LIST, SECTIONS[0].text))
+
+
+if __name__ == '__main__':
+    unittest.main()

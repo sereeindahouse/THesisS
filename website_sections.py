@@ -70,6 +70,11 @@ class Section:
     parent: str = ''     # the heading this one stands under
 
 
+def is_document(section):
+    """A rule of the school kept chapter by chapter, not a page."""
+    return re.search(r'\.(?:png|jpe?g|pdf)$', section.url) is not None
+
+
 def _words(text):
     return re.findall(r'[^\W\d_]{2,}', unicodedata.normalize('NFC', text or '').casefold())
 
@@ -129,7 +134,10 @@ def asks_what(query):
 
 class SectionIndex:
     def __init__(self, sections=(), corpus_id=None):
-        self.sections, self.corpus_id = list(sections), corpus_id
+        # A rule's chapters are shown by school_rules.py and used in a talk about them; the search for a page's section
+        # by its heading leaves them out.
+        self.documents = [section for section in sections if is_document(section)]
+        self.sections, self.corpus_id = [section for section in sections if not is_document(section)], corpus_id
         self._heading = [frozenset(content_stems(section.heading)) for section in self.sections]
         self._label = [frozenset(content_stems(section.label)) for section in self.sections]
         self._names = [heading | label | frozenset(content_stems(section.title + ' ' + section.parent))

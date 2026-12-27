@@ -29,6 +29,7 @@ WHO_TO_ASK_END = re.compile(r'(?:хэнтэй\s+уулз\w*|хэнд\s+ханд\
 WHERE_TO_DO_END = re.compile(r'(?:хаана\s+(?:төлөх|төлдөг|төлнө|бүртгүүлэх|өгөх|авах|бөглөх)|хаанаас\s+(?:авах|авдаг))'
                              r'\s+(?:вэ|бэ)\s*[?？.!]*\s*$', re.I)
 from faq_intent import FaqIntents
+import near_answer
 from question_planner import SCHOOL_OVERVIEW_QUESTION
 from privacy_filter import hide_mobiles
 from answer_presentation import present, withhold_fragment
@@ -1538,6 +1539,9 @@ class ChatRAG:
     NEXT_YEAR = re.compile(r'(?<!\w)(?:ирэх|дараа|дараагийн|хойтон|хойтын)\s+(?:хичээлийн\s+)?жил', re.I)
     # 12/21: «Ирэх жил ямар мэргэжлээр сурагч авдаг вэ?» asks the next round too (a scholarship news item answered it).
     ADMISSION = re.compile(r'(?<!\w)(?:элс|бүртг|шалгалт|хураамж|төлбөр|сургалтын\s+төлбөр|(?:сурагч|оюутан)\s+ав|элсүүл)', re.I)
+    # The latest round the saved pages speak of. «2026–2027 оны …» is that round, «2027 оны …» the next one.
+    ADMISSION_ROUND, NEXT_ROUND_FAQ = 2026, 'faq.admission.next_round'
+    NAMED_ROUND = re.compile(r'(?<![\d–—-])(20\d\d)(?=\s*(?:[–—-]\s*20\d\d\s*)?-?\s*он)')
     # «… юу хийдэг вэ?», «… ямар үүрэгтэй вэ?», «… юу хариуцдаг вэ?» — what an office does (see _office_card).
     OFFICE_ABOUT = re.compile(r'^\s*(?P<name>\S.{2,80}?)\s+(?:юу\s+хийдэг|ямар\s+(?:үүрэгтэй|ажил\s+хийдэг|'
                               r'үйлчилгээ\s+үзүүлдэг)|юуг?\s+хариуцдаг)(?:\s+(?:вэ|бэ))?\s*[?.!]*\s*$', re.I)
@@ -1622,7 +1626,11 @@ class ChatRAG:
          'Баяртай! Асуух зүйл гарвал дахин бичээрэй.'),          # 12/24: a news item with «баяр» was shown
         (re.compile(r'сайн\s+(?:байна\s+|байцгаана\s+)?уу|hello|hi'),
          'Сайн байна уу! Сургуулийн мэргэжил, элсэлт, холбоо барих мэдээллээс асуугаарай.'),
-        (re.compile(r'(?:та|чи)\s+(?:хэн|юу)\s+(?:бэ|вэ)|(?:(?:та|чи)\s+)?юу(?:г)?\s+(?:хийж\s+чадах|хийдэг|мэдэх|мэддэг)'
+        # 12/27: «сайн байна уу би 2-р курсийн оюутан» only introduces the visitor; it was searched like a question.
+        (re.compile(r'(?:сайн\s+(?:байна\s+|байцгаана\s+)?уу\s+)(?:би|бид|манай|миний)\s+(?!(?:\S+\s+)*(?:юу|хэн|хэд|хэдэн|хэзээ|хаана|ямар|яаж|яах|аль|уу|үү|вэ|бэ|хэрэгтэй|\w+(?:маар|мээр|моор|мөөр))(?!\w))'
+                    r'\S+(?:\s+\S+){0,6}'),
+         'Сайн байна уу! Танд ямар мэдээлэл хэрэгтэй вэ? Жишээ нь «КУ-2 ангийн хуваарь», «Номын сан хэдэн цагт ажилладаг вэ?» гэж асуугаарай.'),
+        (re.compile(r'(?:та|чи)\s+(?:хэн|юу)\s+(?:бэ|вэ)|(?:сайн\s+(?:байна\s+)?уу\s+)?(?:энэ|чи|та)\s+(?:чинь\s+)?(?:юу|юуг)\s+(?:яадаг|ядаг|хийдэг)(?:\s+(?:юм|сайт|программ|чат))?(?:\s+(?:вэ|бэ))?|(?:(?:та|чи)\s+)?юу(?:г)?\s+(?:хийж\s+чадах|хийдэг|мэдэх|мэддэг)'
                     r'(?:\s+(?:вэ|бэ))?|(?:би\s+)?юу\s+асууж\s+болох(?:\s+(?:вэ|бэ))?|'
                     # 11/28 sweep: «Тусламж хэрэгтэй байна» showed a news sentence about first aid.
                     r'(?:надад\s+)?(?:тусламж\s+(?:хэрэгтэй|авах|авъя)(?:\s+(?:байна|байгаа|юм|бна))?|тусална\s+уу|туслаач|туслаарай|'
@@ -1653,6 +1661,7 @@ class ChatRAG:
         # A visitor's own wording -> one stored FAQ (11/23); E5 only when the retriever has its encoder.
         encoder = getattr(retriever, '_encoder', None) if getattr(retriever, 'use_dense', False) else None
         self.faq_intents = FaqIntents.from_config(self.root, encoder=encoder, lock=getattr(retriever, '_lock', None))
+        self._near_faqs = (None, {})        # the stored answers with the visitors' wordings beside their own
         self._faq_texts = {}
         self._offerable = {}
         self._sections = None       # (corpus ID, file time, page sections), read at the first need
@@ -1756,6 +1765,10 @@ class ChatRAG:
                             offerable[faq_id] = faq
             self._offerable = {key: offerable}      # replaced whole: another thread keeps the dict it read
         return offerable
+
+    def _next_round(self, query):
+        """Whether a question is about an admission round after the latest saved one."""
+        return bool(self.NEXT_YEAR.search(query)) or any(int(year) > self.ADMISSION_ROUND for year in self.NAMED_ROUND.findall(query))
 
     def _stored_faqs(self, database, package_id):
         """The pinned package's FAQs (question, aliases, answer), one package cached; expired ones left out."""
@@ -1961,6 +1974,45 @@ class ChatRAG:
         answered.update(query=result.get('query', asked), related_sources=[], suggestions=[], understood_as=asked,
                         message='Таны асуултыг «' + asked + '» гэж ойлгож хариуллаа.')
         return answered
+
+    # Replies that found nothing, after which a stored answer may still be what was meant (near_answer.py).
+    NEAR_REASONS = frozenset({'selection_not_relevant', 'website_no_evidence', 'website_fragment_withheld', 'constrained_wording_not_exact',
+                              'constraints_not_supported_together', 'requested_value_not_found', 'requested_attribute_not_supported',
+                              'unmatched_named_entity', 'missing_entity', 'clarify_topic', 'reception_timetable_where'})
+
+    def nearest_stored(self, database, query, talk='', *, allow_draft=False):
+        """The stored answer a message means that nothing else answered, with the wording it was read as, or None (12/26). Every
+        word of the message and of that wording must be accounted for (near_answer.best); closeness alone decides nothing."""
+        if not getattr(self.faq_intents, 'enabled', False) or self.faq_intents.encoder is None or database is None:
+            return None
+        try:
+            package_id = self.policy.route(database, 'асуулт', allow_draft=allow_draft).get('package_id')
+            stored = self._offerable_faqs(database, package_id, allow_draft)
+            if self._near_faqs[0] is not stored:
+                wordings = {}
+                for intent in self.faq_intents.intents:
+                    wordings.setdefault(intent['faq_id'], []).extend(intent.get('examples', ()))
+                self._near_faqs = (stored, {faq_id: dict(faq, question_aliases=list(faq['question_aliases']) + wordings.get(faq_id, []))
+                                            for faq_id, faq in stored.items()})
+            faqs = self._near_faqs[1]
+            found = near_answer.best(query, faqs, self.faq_intents.closest(query, faqs), talk)
+        except (OSError, ValueError, KeyError, RuntimeError):
+            return None
+        if found is None:
+            return None
+        faq_id, wording = found
+        told = ' '.join([faqs[faq_id]['question'], *faqs[faq_id]['question_aliases'], faqs[faq_id]['answer']])
+        if not self.faq_intents._aspects_fit(query, told) or not self.faq_intents._numbers_fit(query, told, faq_id=faq_id):
+            return None
+        answered = self.policy.route(database, faqs[faq_id]['question'], allow_draft=allow_draft)
+        if not answered.get('answer') or answered.get('answer_faq_id') != faq_id:
+            return None
+        # «хэдэн хоног» read as «Дадлага хаана хийдэг вэ?» looks like a misreading, though the answer holds the days.
+        kinds = near_answer._asks(query)
+        shown = None if kinds and not kinds & near_answer._asks(wording) else wording if wording.endswith('?') else wording.rstrip(' .!') + '?'
+        answered.update(query=query, read_as=shown, near_answer=faq_id,
+                        related_sources=[], suggestions=[], message='')
+        return self._remember(answered, allow_draft)
 
     def names_stored_answer(self, database, query):
         """Whether a message by itself names one stored answer, in its own or the visitor's wording (12/26)."""
@@ -2263,6 +2315,12 @@ class ChatRAG:
             return self._remember(result,allow_draft)
         if result.get("answer"):
             return result       # kept for recall at the end of _route_question (12/09 code review #8)
+        if self.policy.enabled and self.ADMISSION.search(query) and not re.search(r'төлбөр|хураамж|олимпиад', query, re.I) \
+                and self._next_round(query) and re.search(r'хэзээ|хэддүгээр\s+сар|эхл|огноо|авах\s+уу|болох|нээгд', query, re.I):
+            # 12/26: «2027 оны элсэлт хэзээ эхлэх вэ» got the 2026 registration day. What is known of the next round is said.
+            told = self._stored_faqs(database, result['package_id']).get(self.NEXT_ROUND_FAQ) if database is not None else None
+            if told is not None:
+                return self._route_question(database, told['question'], allow_draft=allow_draft) | dict(query=query)
         if self.policy.enabled and self.NEXT_YEAR.search(query) and self.ADMISSION.search(query):
             result.update(route='E', answer=None, citations=[], candidates=[], clarification=None, related_sources=[],
                           suggestions=[], exact_matches=[], reason_code='future_admission_round_not_published',

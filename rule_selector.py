@@ -639,6 +639,37 @@ def _asks_where_without_place(query, text):
     return _PLACE_CUE.search(text) is None
 
 
+# A sentence that only sends the reader to a page, a file or a button («… журмын бүрэн эхийг доорх хуудсуудаас үзнэ үү»).
+_POINTER = re.compile(r'(?:(?<!\w)(?:доорх|дараах|энэхүү|дээрх|энд|эндээс|дэлгэрэнгүй\w*|холбоос\w*|линк\w*|хуудс\w*|файл\w*|хавсралт\w*|товч\w*|'
+                      r'сайт(?:аас|ад)|татаж)(?!\w).{0,60}?(?<!\w)(?:үз(?:нэ|ээрэй|эж|эх)|хар(?:на|аарай|ж|ах)|танилц(?:ана|аарай|ах|аж)|унш(?:ина|аарай)|'
+                      r'тат(?:на|аж|аарай))(?!\w)|дэлгэрэнгүй\s+(?:үзэх|мэдээлэл))', re.I)
+# 12/26: what «how / by which rule … does one … ?» asks, in the forms the school's texts use. The acts whose texts were shown
+# beside the point; an act not listed here is left to the other checks.
+_ACTS = tuple((re.compile(r'(?<!\w)(?:' + asked + r')\w*'), re.compile(r'(?<!\w)(?:' + told + r')', re.I)) for asked, told in (
+    (r'үнэл(?!эмл|эм)|дүгн', r'үнэл(?!эмл|эм)|дүгн|оноо|дүн(?!д)'), (r'бүрдүүл', r'бүрдүүл|бичиг\s+баримт|материал'),
+    (r'хасах|хасд|хөөх|хөөд|хасагд', r'хас(?:а|на|ч|д|ах)|хөөх|цуцл|түдгэлз|түтгэлз|огцруул|чөлөөл'), (r'харьц', r'харьц|харилц'),
+    (r'шийтг|торг', r'шийтг|торг|сануул|арга\s+хэмжээ'), (r'зээл(?!д)', r'зээл')))
+_HOW_ASKED = re.compile(r'(?<!\w)(?:яаж|хэрхэн|юугаар|ямар|хэн|хэдэн|юу)(?!\w)')
+
+
+_PER_ONE = re.compile(r'(?<!\w)(?:нэг|1)\s+([^\W\d_]{3,})\s+(?:нь\s+)?(?:хэд|хэдэн|хичнээн|ямар\s+үнэ)')
+
+
+def _only_points(text):
+    """Whether a text's only sentences send the reader elsewhere: the visitor came for the information itself."""
+    lines = [line for line in re.split(r'(?<=[.!?…])\s+|\n+', str(text or '')) if re.search(r'[.!?…]\s*$', line) and len(line) > 20]
+    return bool(lines) and all(_POINTER.search(line) for line in lines)
+
+
+def _says_the_act(query, text):
+    """False when «how … does one grade a student» is shown a text that never speaks of grading."""
+    asked = query.casefold()
+    if not _HOW_ASKED.search(asked):
+        return True
+    verb = re.findall(r'(\w{3,})(?=\s*(?:вэ|бэ|ве|бе|юм|бол)?(?:\s+(?:вэ|бэ|юм))?\s*[?？.!]*\s*$)', asked)
+    return not any(act.fullmatch(verb[0]) and not told.search(text) for act, told in _ACTS) if verb else True
+
+
 def _says_asked_thing(query, text, contexts=None):
     """False when a yes/no question's text does not say the asked thing (12/21 wrong-value plan R2, R5)."""
     from answer_types import normalise_units
@@ -652,6 +683,13 @@ def _says_asked_thing(query, text, contexts=None):
     day = re.search(r'(?<!\w)(багш|эх|эмэгтэйчүүд|хүүхд|оюутн|цэрг|сургуул|коллеж|гэр\s+бүл)(?:ийн|ын|ны|ы)\s+өдөр(?!\w)', query.casefold())
     if day and not re.search(r'(?<!\w)' + day.group(1) + r'(?:ийн|ын|ны|ы|ийнхаа|ууд\w*|чуудын)?\s+(?:баярын\s+)?өд[өр]', text.casefold()):
         # 12/25: «Багшийн өдөр хэзээ тэмдэглэдэг вэ?» shown a news item «Багшийн нэг өдөр».
+        return False
+    per = _PER_ONE.search(query.casefold())
+    if per and not re.search(r'(?<!\w)(?:(?:нэг|1)\s+' + re.escape(per.group(1)[:5]) + (r'|жил(?:д|ийн|дээ)|жил\s+бүр' if per.group(1).startswith('жил') else
+                              '|' + re.escape(per.group(1)) + r'\s+(?:нь\s+)?\d+\s*(?:минут|цаг)') + ')', text.casefold()):
+        return False                        # «нэг кредит хэд вэ» got a table of 42 and 35.4 credits
+    if _only_points(text) or not _says_the_act(query, text):
+        # 12/26: «оюутныг ямар журмаар үнэлдэг вэ» shown «… элсүүлэх журмын бүрэн эхийг доорх хуудсуудаас үзнэ үү».
         return False
     root = _asked_verb_root(query)
     if root and not re.search(r'(?<!\w)' + _root_pattern(root) + '[аэоөиу]?' + _VERB_FORM, text.casefold()):

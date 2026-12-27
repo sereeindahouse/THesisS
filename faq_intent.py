@@ -229,6 +229,28 @@ class FaqIntents:
                 break
         return result
 
+    def closest(self, query, faqs, *, floor=0.8, limit=12):
+        """[(faq_id, similarity)] of the stored answers nearest to a question, the nearest first, among those that share a topic
+        word with it. For near_answer.best, which asks for evidence in words before one of them is shown (12/26)."""
+        asked = _topic_stems(query) if self.encoder is not None and isinstance(query, str) else set()
+        variants = {}
+        for faq_id, faq in faqs.items() if asked else ():
+            wordings = tuple(text for text in [faq.get('question', '')] + list(faq.get('question_aliases') or []) if text)
+            if wordings and wordings not in self._stems:
+                self._stems[wordings] = set().union(*map(_topic_stems, wordings))
+            if wordings and asked & (self._stems[wordings] | _topic_stems(faq.get('answer', ''))):
+                variants[faq_id] = wordings
+        if not variants:
+            return []
+        missing = [one for one in dict.fromkeys(variants.values()) if one not in self._vectors]
+        vectors = self._embed([query] + [text for one in missing for text in one])
+        start = 1
+        for one in missing:
+            self._vectors[one] = vectors[start:start + len(one)]
+            start += len(one)
+        scored = [(faq_id, float((self._vectors[one] @ vectors[0]).max())) for faq_id, one in variants.items()]
+        return sorted((row for row in scored if row[1] >= floor), key=lambda row: -row[1])[:limit]
+
     def written(self, query, faqs):
         """Whether the question is word for word one of a stored answer's own wordings."""
         flat = _flat(query)

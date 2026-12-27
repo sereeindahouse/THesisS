@@ -651,6 +651,12 @@ class BigBankWordingTests(unittest.TestCase):
     def ask(self, text):
         return [part['query'] for part in self.plan().plan(text)['parts']]
 
+    def test_a_course_of_a_programme_is_its_class(self):
+        planner = QuestionPlanner(enabled=True, class_groups=True, class_names=['КУ-1', 'КУ-2', 'ХИ-2'])
+        for said, read in (('КУ 1-р курс', 'КУ-1 анги'), ('КУ-гийн 2-р курсийн багш хэн бэ', 'КУ-2 ангийн багш хэн бэ'), ('ХИ 2-р курст хэн ордог вэ', 'ХИ-2 ангид хэн ордог вэ')):
+            with self.subTest(said=said):
+                self.assertEqual(planner._class_code(said)[0], read)
+
     def test_greeting_without_comma_and_typed_email(self):
         self.assertEqual(len(self.ask('сайн байна уу Зоригт багш хаана байдаг вэ')), 1)
         self.assertNotIn('юу мэдэх', self.ask('ганбаяр багшийн имейл')[0])

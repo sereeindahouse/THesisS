@@ -88,6 +88,21 @@ class DialogueFocusTests(unittest.TestCase):
                   ('тэнхимийн багш нар нь', 'Г.Зулхан'), ('харин компьютерийнх', 'А.Сарнай'),
                   ('эрхлэгч нь', 'А.Сарнай'), ('туслах багш нь', ''))
 
+    def test_a_thing_picked_from_a_list(self):
+        # «2 дахь нь юу вэ» → «эрхлэгч нь хэн бэ» → «өрөө нь»: the talk is about the picked one (12/26).
+        talk = Talk()
+        question, talk.focus = talk.memory.item('Химийн инженер')
+        self.assertIn(CHEMISTRY, question)
+        self.assertIn('В.Болорхон', talk.say('тэнхимийн эрхлэгч нь хэн бэ')[1])
+        self.assertIn('306', talk.say('өрөө нь хаана байна')[1])
+        self.assertEqual(talk.memory.item('А.Сарнай')[1]['person'], 'А.Сарнай')
+        self.assertIsNone(talk.memory.item('Шатрын клуб'))
+
+    def test_the_class_of_a_department(self):
+        talk = Talk()
+        talk.focus = dict(dept=CHEMISTRY, main='dept', ask='subjects')
+        self.assertEqual(talk.say('1р курст нь')[0], 'ХИ-1 ангийн хуваарь ямар вэ?')
+
     def test_the_assistant_is_the_asked_unit_s(self):
         self.assertIn('Г.Зулхан', self.talk(('В.Болорхон багш гэж хэн бэ?', 'В.Болорхон')).say('туслах багш нь хэн бэ')[1])
         self.assertIn('Ж.Уянгат', self.talk(('Е.Номхон гэж хэн бэ?', 'Захирал')).say('туслах нь')[1])
@@ -183,6 +198,48 @@ class DialogueFocusTests(unittest.TestCase):
                 ({'main': 'group', 'group': 'КУ-2', 'ask': 'nth', 'nth': 2, 'subject': 'Програмчлал'}, 'ангийн багш нь хэн бэ', 'КУ-2 ангийн багш хэн бэ?')):
             with self.subTest(said=said):
                 self.assertEqual((memory.resolve(said, focus) or {}).get('question'), question)
+
+    def test_that_person_after_an_office_is_nobody_named_before_it(self):
+        # 12/27: «тэр хүний имэйл» after the training office gave a teacher the talk had named earlier.
+        talk = Talk()
+        for said in ('А.Сарнай багш хаана суудаг вэ', 'сургалтын албаны хүнтэй хэзээ уулзах вэ'):
+            talk.say(said)
+        self.assertNotEqual(talk.focus.get('person'), 'А.Сарнай')
+        self.assertNotIn('sarnai@', talk.say('тэр хүний имэйл')[1])
+        self.talk(('А.Сарнай багш хаана суудаг вэ', '604'), ('номын сан хэдэн цагт ажилладаг вэ', '08:00–18:00'), ('хэн байдаг вэ', 'Л.Номинх'))
+
+    def test_the_teacher_of_the_lesson_just_asked(self):
+        # 12/27: «эхний цаг нь ямар багш» → «тэр багш хаана суудаг вэ» named another teacher.
+        self.talk(('КУ-2 ангийн даваа гарагийн хуваарь', 'Математик'), ('эхний цаг нь ямар багш', 'З.Даваа'),
+                  ('тэр багш хаана суудаг вэ', 'З.Даваа — ажлын өрөө: 604'), ('имэйл нь', 'davaa.z@nmct.edu.mn'),
+                  ('ангийн удирдсан багш хэн бэ', 'Б.Цэцгэн'), ('тэр багшийн имэйл', 'tsetsgen.b@nmct.edu.mn'))
+
+    def test_many_named_and_one_meant_is_asked_back(self):
+        memory = Talk().memory
+        focus = {'people': ['А.Сарнай', 'Б.Цэцгэн', 'Д.Цэцгэн', 'Г.Зулхан'], 'recent': ['Е.Номхон']}
+        self.assertIsNone(memory.resolve('тэр багш хаана суудаг вэ', focus))
+        self.assertEqual(memory.which_one('тэр багш хаана суудаг вэ', focus), (focus['people'], 'where'))
+        self.assertEqual(memory.resolve('Зулхан', dict(focus, ask='where'))['question'], 'Г.Зулхан багшийн өрөө хаана вэ?')
+        self.assertIsNone(memory.which_one('тэр багш хаана суудаг вэ', dict(focus, people=focus['people'][:2])))
+        self.assertIsNone(memory.which_one('номын сан хаана вэ', focus))
+
+    def test_a_name_that_is_also_a_word(self):
+        from dataclasses import replace
+        made = tables()
+        path = ReceptionAnswerPath(replace(made, staff=made.staff + (Staff('Ё.Түвшин', COMPUTING, '604', role='Компьютерын ухааны тэнхимийн багш'),)), enabled=True, complete=True)
+        memory = DialogueFocus(Talk().planner, path.tables)
+        for said in ('япон хэлний ямар түвшин хэрэгтэй вэ', 'N3 түвшин хэрэгтэй юу'):
+            with self.subTest(said=said):
+                self.assertNotIn('people', memory._read(said))
+        for said in ('Түвшин багш хаана суудаг вэ', 'Түвшин хаана суудаг вэ'):
+            with self.subTest(said=said):
+                self.assertEqual(memory._read(said)['people'], [['Ё.Түвшин']])
+
+    def test_two_heads_named_one_after_the_other(self):
+        talk = self.talk(('химийн тэнхимийн эрхлэгч хэн бэ', 'В.Болорхон'), ('компьютерийн эрхлэгч нь хэн', 'А.Сарнай'))
+        rooms = talk.say('аан тэгвэл хоёулангийнх нь өрөөг хэлээч')[1]
+        self.assertIn('306', rooms)
+        self.assertIn('604', rooms)
 
     def test_several_teachers_of_one_lesson_are_not_the_class_teacher(self):
         memory = Talk().memory

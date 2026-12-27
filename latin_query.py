@@ -16,6 +16,8 @@ which the reception path reads as it is). The visitor is shown how it was read (
 import re
 from collections import Counter
 
+from latin_words import Words
+
 SHORT = {
     'bdag': 'байдаг', 'bgaa': 'байгаа', 'bga': 'байгаа', 'bn': 'байна', 'bnu': 'байна уу', 'bnuu': 'байна уу',
     'bhgui': 'байхгүй', 'bhq': 'байх', 've': 'вэ', 'be': 'бэ', 'yu': 'юу', 'yuu': 'юу', 'uu': 'уу', 'vv': 'үү',
@@ -27,10 +29,19 @@ SHORT = {
 }
 # 12/20 (papers: runtime/eval/latin-r1220-plan.md R2): clippings seen in a 120-question Latin bank, one reading each.
 SHORT.update({
+    # 12/27: five visitors' talks (runtime/eval/talk-memory-20261226/round3.json).
+    'esh': 'ЭЕШ', 'eesh': 'ЭЕШ', 'eyesh': 'ЭЕШ', 'we': 'вэ', 'bee': 'бэ', 'bdgu': 'байдаг уу', 'bdg': 'байдаг', 'bdag': 'байдаг', 'bna': 'байна', 'bsan': 'байсан', 'bsn': 'байсан',
+    'bh': 'байх', 'baih': 'байх', 'ym': 'юм', 'um': 'юм', 'yumu': 'юм уу', 'umu': 'юм уу', 'gdg': 'гэдэг', 'gsn': 'гэсэн', 'gj': 'гэж', 'gwl': 'гэвэл', 'gvl': 'гэвэл', 'gd': 'гээд',
+    'tgd': 'тэгээд', 'tged': 'тэгээд', 'tgeed': 'тэгээд', 'tgvl': 'тэгвэл', 'tgwl': 'тэгвэл', 'tegvel': 'тэгвэл', 'hd': 'хэд', 'hdn': 'хэдэн', 'hden': 'хэдэн', 'hnd': 'хэнд', 'hn': 'хэн',
+    'hzee': 'хэзээ', 'hzeenees': 'хэзээнээс', 'ymr': 'ямар', 'yr': 'ер', 'ylgaa': 'ялгаа', 'sn': 'сайн', 'sain': 'сайн', 'sb': 'сайн байна', 'snu': 'сайн уу', 'sbnu': 'сайн байна уу', 'bnau': 'байна уу',
+    'yv': 'юу', 'yw': 'юу', 'v': 'вэ', 'w': 'вэ', 'n': 'нь', 'ny': 'нь', 'iin': 'ийн', 'mni': 'минь', 'chini': 'чинь', 'hvvj': 'хувааж', 'hvvh': 'хуваах', 'bnshd': 'байна шүү дээ',
+    'r': 'р', 'aan': 'аан', 'yahv': 'яах вэ', 'yahav': 'яах вэ', 'yahw': 'яах вэ', 'japan': 'япон', 'club': 'клуб', 'kosen': 'коосэн', 'koosen': 'коосэн', 'online': 'онлайн',
+    'unsan': 'унасан', 'math': 'математик', 'mat': 'математик', 'matematik': 'математик', 'komp': 'компьютер', 'kompi': 'компьютер', 'kompiig': 'компьютерийг',
+    'teneh': 'тэнцэх', 'nii': 'нийт', 'bay': 'баяртай', 'unteimaa': 'үнэтэй юмаа', 'proga': 'программ', 'nmct': 'ШМТК', 'baidgiim': 'байдаг юм', 'bdgiin': 'байдаг юм', 'bdgiim': 'байдаг юм', 'uuruu': 'өөрөө', 'bich': 'бич', 'monbusho': 'монбүшё', 'tuund': 'түүнд',
     'emchiin': 'эмчийн', 'ajildag': 'ажилладаг', 'ajilladag': 'ажилладаг', 'uruund': 'өрөөнд', 'oroond': 'өрөөнд',
     'oyutan': 'оюутан', 'oyutnii': 'оюутны', 'uyutnii': 'оюутны', 'surguuld': 'сургуульд',
     'tolboroo': 'төлбөрөө', 'tulburuu': 'төлбөрөө', 'ymar': 'ямар', 'hrhn': 'хэрхэн', 'hrgtei': 'хэрэгтэй',
-    'bdg': 'байдаг', 'bolh': 'болох', 'tuunii': 'түүний', 'imeil': 'имэйл', 'emeil': 'имэйл', 'hayag': 'хаяг',
+    'huu': 'хүү', 'heddugeer': 'хэддүгээр', 'hedduger': 'хэддүгээр', 'heddvgeer': 'хэддүгээр', 'bdg': 'байдаг', 'bolh': 'болох', 'tuunii': 'түүний', 'imeil': 'имэйл', 'emeil': 'имэйл', 'hayag': 'хаяг',
     'bagshiin': 'багшийн',
     # 12/23 (blind reading): «tuuntei yaj uulzah ve» was read «туунтэй», so the person just named was lost.
     'tuuntei': 'түүнтэй', 'tvvntei': 'түүнтэй', 'hediid': 'хэдийд', 'cagiin': 'цагийн', 'huwaari': 'хуваарь',
@@ -83,7 +94,7 @@ def same_looking(text):
 
 
 # Names written in Latin letters on the school's own pages stay as they are («QPay» is no «өпаы»).
-KEEP = frozenset('qpay sakura internet arc jica nmct it moodle facebook messenger zoom gmail email google kosen robocon naprock '
+KEEP = frozenset('qpay sakura internet arc jica nmct it moodle facebook messenger zoom gmail email google python java robocon naprock '
                  'wifi password pin'.split())
 # 12/09 code review #13: the words the privacy refusals look for are read one way only. The school's texts chose «нууц уг»
 # for «nuuts ug» («уг» is commoner there than «үг»), «регистер» and «утасний», and the questions passed without the
@@ -123,6 +134,33 @@ def _spellings(options):
     return spellings
 
 
+# «KU-3», «ku3», «tsi 4», «KU-2 iin»: the code of a class, and «H.Ganchimeg»: the first letter of a name.
+_CODE = re.compile(r'(?<![A-Za-z])(ku|qu|mi|ci|tsi|bi|xi|hi)(?:-?|\s(?=\d\s+ang))([1-5])(?![0-9A-Za-z]*[0-9])(?=[A-Za-z]{0,4}(?![A-Za-z]))', re.I)
+_CODES = {'ku': 'КУ', 'qu': 'КУ', 'mi': 'МИ', 'ci': 'ЦИ', 'tsi': 'ЦИ', 'bi': 'БИ', 'xi': 'ХИ', 'hi': 'ХИ'}
+_INITIAL = re.compile(r'(?<![A-Za-z.])(kh|ts|ch|sh|yu|ya|[a-z])\.\s?(?=[A-Za-z]{3})', re.I)
+_FIRST = {'kh': 'Х', 'ts': 'Ц', 'ch': 'Ч', 'sh': 'Ш', 'yu': 'Ю', 'ya': 'Я', 'a': 'А', 'b': 'Б', 'c': 'Ц', 'd': 'Д', 'e': 'Э', 'f': 'Ф', 'g': 'Г', 'h': 'Х', 'i': 'И',
+          'j': 'Ж', 'k': 'К', 'l': 'Л', 'm': 'М', 'n': 'Н', 'o': 'О', 'p': 'П', 'q': 'Ө', 'r': 'Р', 's': 'С', 't': 'Т', 'u': 'У', 'v': 'В', 'w': 'В', 'x': 'Х', 'y': 'Е', 'z': 'З'}
+
+
+def codes_and_initials(text):
+    """The class codes and the initials of a Latin message in Cyrillic: «KU-3 angiin» → «КУ-3 angiin»."""
+    text = _CODE.sub(lambda code: _CODES[code.group(1).casefold()] + '-' + code.group(2) + ' ', text)
+    return re.sub(r'\s{2,}', ' ', _INITIAL.sub(lambda name: _FIRST[name.group(1).casefold()] + '.', text)).strip()
+
+
+def reads_as_mongolian(text, words, in_talk=False):
+    """Whether a message in Latin letters is Mongolian though none of the usual shortenings stands in it («hicheel heded ehldeg»,
+    «robot hiih ym uu ter»): most of its words are near a known one and few are English. In a talk one word is enough («sags»)."""
+    typed = _LATIN_WORD.findall(codes_and_initials(text).casefold())
+    if not typed or re.search(r'[А-Яа-яӨөҮүЁё]{3}', text):
+        return False
+    english = sum(word in ENGLISH and word not in SHORT for word in typed)
+    if english * 2 >= len(typed) or all(word in KEEP for word in typed):
+        return False
+    near = [word in SHORT or word in ALONE or word in FOLLOW_WORDS or len(word) > 2 and (words.read(word) or ('', 9))[1] <= .12 * len(word) + .15 for word in typed]
+    return sum(near) * 3 >= len(typed) * 2 and (len(typed) > 1 or in_talk or len(typed[0]) >= 6)
+
+
 def latin_question(text):
     """True for a question written only in Latin letters (no Cyrillic), not an English one."""
     if not isinstance(text, str):
@@ -143,19 +181,33 @@ def latin_question(text):
     return any(word in SHORT and (word not in WEAK or not english) for word in words) and english * 2 < len(words)
 
 
-def to_cyrillic(text, vocabulary=None):
+_WORDS = []         # [(the word counts, the Words made of them)]: the last two, for they take a moment to make
+
+
+def words_of(counts):
+    """The words a typed one may be: the everyday ones and those of ``counts`` (latin_words.py)."""
+    for known, words in _WORDS:
+        if known is counts:
+            return words
+    words = Words(counts)
+    _WORDS[:] = [(counts, words), *_WORDS[:1]]
+    return words
+
+
+def to_cyrillic(text, vocabulary=None, in_talk=False):
     """The Cyrillic reading of a Latin-letter question, or None when it is not one (see latin_question)."""
     follow_up = FOLLOW_UP.fullmatch((text or '').strip()) is not None
-    if not follow_up and not latin_question(text):
-        return None
     counts = vocabulary or Counter()
+    if not isinstance(text, str) or not follow_up and not latin_question(text) and not (vocabulary and reads_as_mongolian(text, words_of(counts), in_talk)):
+        return None
+    text = codes_and_initials(text)
 
     def word(match):
         latin = match.group(0)
         lower = latin.casefold()
         if lower == 'email':
             return 'имэйл'      # 12/21 (board names-7, names-8): «anujin bagshiin email»
-        if follow_up and lower in FOLLOW_WORDS:
+        if lower in FOLLOW_WORDS:
             return FOLLOW_WORDS[lower]
         if lower in KEEP:
             return latin
@@ -168,6 +220,9 @@ def to_cyrillic(text, vocabulary=None):
         options = _options(lower)
         if options is None:
             return latin
+        meant = words_of(counts).read(lower) if len(lower) > 2 or lower in ('hd', 'nm', 'ym', 'tr', 'hn') else None
+        if meant:
+            return meant[0]
         spellings = _spellings(options)
         known = [spelling for spelling in spellings if counts.get(spelling)]
         if known:
@@ -179,7 +234,11 @@ def to_cyrillic(text, vocabulary=None):
 def _plain_wording(text):
     """The standard wording after the letters are read: «хэд цагт» → «хэдэн цагт», «хэд жил» → «хэдэн жил» (the
     desk answers the long form; 12/20 bank: 4 of 4 questions that differed improved), «QPay-аар» → «QPay-ээр»."""
-    text = re.sub(r'(?<![\wА-Яа-яӨөҮүЁё])(хэд)(?= (?:цаг|жил)\w*)', 'хэдэн', text)
+    text = re.sub(r'(?<![\w-])(\d{1,2})\s?р(?= )', r'\1-р', text)                                          # «9 r angi», «2r kurs»
+    text = re.sub(r'(?<=[А-ЯӨҮ]-[1-5])\s(?=(?:ийн|ын|д|т)(?!\w))', '-', text)                            # «KU-2 iin»
+    text = re.sub(r'(?<=[а-яөүё]{3})\s(?=(?:ийн|ын|ийг|ыг)(?!\w))', '', text)                             # «komp iin angi»
+    text = re.sub(r'(?<=[а-яөүё]{3})д д(?!\w)', 'дад', text)
+    text = re.sub(r'(?<![\wА-Яа-яӨөҮүЁё])(хэд)(?= (?:цаг|жил|минут|оноо|кредит|хоног|төгрөг|хувь|сар|хүн|удаа|тэнхим|анги|иен|давхар|кр)\w*)', 'хэдэн', text)
     return re.sub(r'(?i)(qpay-)аар', lambda match: match.group(1) + 'ээр', text)
 
 

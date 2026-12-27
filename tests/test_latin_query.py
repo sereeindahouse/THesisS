@@ -80,6 +80,28 @@ class LatinQueryTests(unittest.TestCase):
         for said in ('sakura', 'gmail', 'mail address'):
             self.assertIsNone(to_cyrillic(said))
 
+    def test_a_word_or_two_in_a_talk(self):
+        # 12/26: «cahilgaan» after the companies in Japan was searched as it stood.
+        words = Counter({'цахилгаан': 9, 'мэргэжлээр': 4, 'аль': 7})
+        for said, read in (('cahilgaan', 'цахилгаан'), ('ali mergejleer', 'аль мэргэжлээр'), ('sags', 'сагс'), ('hed hvrtel', 'хэд хүртэл')):
+            self.assertEqual(to_cyrillic(said, words, True), read)
+        for said in ('sakura', 'gmail', 'library', 'aaaaaa', 'where is the library', 'tuition fee', 'computer science program', 'can i study in japan'):
+            with self.subTest(said=said):
+                self.assertIsNone(to_cyrillic(said, words, True))
+        self.assertIsNone(to_cyrillic('sags', words))
+
+    def test_words_written_without_their_vowels(self):
+        # 12/27, five visitors: not one letter-by-letter reading of these is a word.
+        words = Counter({'төлбөр': 9, 'тэнхим': 4})
+        for said, read in (('hicheel heded ehldeg we', 'хичээл хэдэд эхэлдэг вэ'), ('tgd niit hed', 'тэгээд нийт хэд'),
+                           ('zahirliig hen gdg ve', 'захирлыг хэн гэдэг вэ'), ('bvrtgel hed gdg bile', 'бүртгэл хэд гэдэг билээ'),
+                           ('margaash ochij uzej boloh uu', 'маргааш очиж үзэж болох уу'), ('eesh ugdug um uu end', 'ЭЕШ өгдөг юм уу энд'),
+                           ('ku3 angiin davaa garagiin huvaari', 'КУ-3 ангийн даваа гарагийн хуваарь'), ('KU-2 iin huvaari', 'КУ-2-ийн хуваарь'),
+                           ('9 r angi tugsuud orj boloh uu', '9-р анги төгсөөд орж болох уу'), ('ter bagshiin tulbur', 'тэр багшийн төлбөр')):
+            with self.subTest(said=said):
+                self.assertEqual(to_cyrillic(said, words, True), read)
+        self.assertEqual(to_cyrillic('yaponii dadlagand yavj boloh uu bi 2r kurs', words)[-13:], 'у би 2-р курс')
+
 
 if __name__ == '__main__':
     unittest.main()

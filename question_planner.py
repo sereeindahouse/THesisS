@@ -475,7 +475,7 @@ TOPIC_LIST_SEP = re.compile(r'\s*,\s*(?:бас\s+|мөн\s+)?|\s+(?:ба|бол�
 # A class named alone («КУ-2 анги», «КУ-2», «КУ-2 ангийн мэдээлэл»): its card.
 CLASS_ALONE = re.compile(r'([А-ЯӨҮЁ]{2,3}-\d)(?:\s+анги(?:йн(?:\s+(?:тухай|талаар|мэдээлэл))?)?)?')
 # «<алба/өрөө> байна уу», «… бий юу», «… байдаг уу»: whether an office exists is answered by where it is.
-EXISTS_ASK = re.compile(r'(?:сургуульд\s+|энд\s+)?(.+?)\s+(?:байна|байдаг|бий)\s+(?:уу|юу)')
+EXISTS_ASK = re.compile(r'(?:(?:танай|манай|энэ)\s+)?(?:сургуульд\s+|сургууль\s+дээр\s+|энд\s+)?(.+?)\s+(?:байна|байдаг|бий)\s+(?:уу|юу)')
 # «гадаад харилцааны алба хаана байдаг вэ»: the office the table names «Гадаад харилцаа, карьер хөгжлийн төв».
 FOREIGN_OFFICE = re.compile(r'гадаад\s+харилцаа(?:ны)?(?:\s+(?:алба|төв|хэлтэс))?\s+хаана(?:\s+(?:байдаг|байна|байрладаг))?'
                             r'(?:\s+(?:вэ|бэ))?')
@@ -624,8 +624,18 @@ class QuestionPlanner:
         after «вэ / бэ» three words, or two with a question word; after «уу / үү» a question word before the last
         word («хувийн уу улсын уу», «бэлнээр төлөх үү дансаар шилжүүлэх үү» are one either-or question). A tail
         («… вэ мэдэх үү», «… вэ гэвэл …», «… уу үгүй юу») is no second question (code review 11/26)."""
+        # «хэдэн оюутантай хэдэн багштай вэ» (12/26): two counts of one thing.
+        counts = re.fullmatch(r'(.*?)(?<!\w)((?:хэдэн|хичнээн)\s+[\w-]+(?:тай|тэй|той))\s*,?\s+((?:хэдэн|хичнээн)\s+[\w-]+(?:тай|тэй|той)(?:\s+(?:вэ|бэ|юм))*)[.!]*', sentence, re.I)
+        if counts:
+            before = counts[1].strip()
+            whole = re.search(r'(?<!\w)(?:үү|уу|вэ|бэ|юу)$', before, re.I)
+            return ([before] if whole else []) + [(before + ' ' if before and not whole else '') + counts[2] + ' вэ',
+                                                  (before + ' ' if before and not whole else '') + counts[3]]
         words = sentence.split()
-        if len(words) < 5 or words[-1].casefold().strip('.!') not in ('вэ', 'бэ', 'уу', 'үү', 'юу', 'юү'):
+        # «… очиж болох вэ хаана байдаг юм», «… уулзах хэрэгтэй юу хаана суудаг»: the last question without a particle.
+        open_end = (words[-1].casefold().strip('.!') == 'юм' or VERB_END.search(words[-1].casefold().strip('.!'))) and any(
+            WH_WORD.fullmatch(word.casefold().strip('.!,')) for word in words[-4:-1]) if words else False
+        if len(words) < 5 or words[-1].casefold().strip('.!') not in ('вэ', 'бэ', 'уу', 'үү', 'юу', 'юү') and not open_end:
             return [sentence]
         pieces, current = [], []
         for index, word in enumerate(words):
@@ -695,6 +705,8 @@ class QuestionPlanner:
         parts = []
         for sentence in sentences:
             pieces = [p.strip() for p in re.split(r',\s*', sentence) if p.strip()]
+            # «…, бас цайны газар байна уу»
+            pieces = pieces[:1] + [re.sub(r'^(?:бас|мөн)\s+(?=\S+\s+\S+\s+\S)', '', piece, flags=re.I) for piece in pieces[1:]]
             if not pieces:
                 continue      # «… вэ?,»: a comma alone after the question mark (12/09 code review #3: the connection dropped)
             listed = self._office_list(pieces)
@@ -819,6 +831,17 @@ class QuestionPlanner:
                 else:
                     result.append(person + ' ' + bare[:1].lower() + bare[1:])
                 continue
+            earlier = ' '.join(result).casefold()
+            if re.search(r'(?<!\w)япон', earlier) and not re.search(r'(?<!\w)япон', part.casefold()):
+                part = re.sub(r'(?<!\w)тийшээ(?!\w)', 'Япон руу', part, flags=re.I)       # «…, оюутан тийшээ явж болдог уу»
+            post = re.search(r'(?<!\w)((?:дэд\s+)?захирал|эмч|нягтлан|сэтгэл\s+зүйч|номын\s+санч)(?:тай|тэй|той)?(?!\w)', earlier)
+            if post and not person and re.fullmatch(r'(?:тэр\s+)?хаана(?:\s+(?:суудаг|байдаг|байна|юм|вэ|бэ))*\s*[?？.!]*', part.strip(), re.I):
+                result.append(post.group(1).capitalize() + ' хаана байдаг вэ?')     # «захиралтай уулзах хэрэгтэй юу хаана суудаг»
+                continue
+            if re.fullmatch(r'(?:тэр\s+|энэ\s+)?хаана(?:\s+(?:байдаг|байрладаг|байна|юм|вэ|бэ))*\s*[?？.!]*', part.strip(), re.I) \
+                    and re.search(r'(?<!\w)(?:сургуул(?:ь|иар|ийг|ийнхаа|ьд|ьтай)|коллеж)\w*\s+(?:дээр\s+|руу\s+|рүү\s+)?(?:\S+\s+){0,2}?(?:явж|үзм|үзэж|үзэх|оч|ирж|ирэх|ирм|зочл|танилц)', earlier) and not person:
+                result.append('Сургууль хаана байдаг вэ?')      # «танай сургуулиар явж үзмээр байна … хаана байдаг юм»
+                continue
             if self._named(bare) is None and (PERSON_FOLLOWUP.match(bare) or TIMED_FOLLOWUP.match(bare)):
                 # The same after a post or an office («Захирал хэн бэ? Хэдэн давхарт суудаг вэ?»): the follow-up
                 # rule reads it against the latest earlier sentence that has a subject.
@@ -834,6 +857,11 @@ class QuestionPlanner:
             # «…хэн бэ? Уулзах гэсэн юм, хаана суудаг вэ?» (11/23, check set Q32): the reason before a place question is no
             # topic of its own; without it the part asks where the person before is.
             part = strip_context_clause(part)
+            own = EXISTS_ASK.fullmatch(part.strip(' ?？.!'))
+            if own and len(own.group(1).split()) <= 3 and not re.search(r'(?<!\w)(?:нь|тэнд|тэр)(?!\w)', part.casefold()) \
+                    or re.fullmatch(r'(?:хэдэн|хичнээн)\s+(?:оюутан|багш|ажилтан|тэнхим|лаборатори)\w*(?:тай|тэй|той)(?:\s+(?:вэ|бэ|юм))*\s*[?？.!]*', part.strip(), re.I):
+                result.append(part)             # «…, цайны газар байна уу», «… хэдэн багштай вэ»: a thing of its own
+                continue
             subject = self._subject(result[-1])
             if NOT_A_SUBJECT.search(subject):
                 subject = ''
@@ -1029,8 +1057,13 @@ class QuestionPlanner:
             value = CLASS_ALIASES.get(letters, letters) + '-' + digit
             return value if digit and value in self.class_names else match.group(0)
         # «КУ хоёр анги» (speech writes the number as a word), round 13.
+        # «КУ 1-р курс», «КУ-гийн 2-р курс»: how students name their own class (12/27).
+        def year(match):
+            value = CLASS_ALIASES.get(match.group(1).upper(), match.group(1).upper()) + '-' + match.group(2)
+            return value + ' анги' + {'т': 'д', '': ''}.get(match.group(3) or '', 'йн') if value in self.class_names else match.group(0)
+        fixed = re.sub(r'(?<![\w-])(ку|ми|хи|ци|би(?=-))(?:-?(?:гийн|ийн))?\s*-?\s*([1-5])\s*-?\s*(?:р|дугаар|дүгээр)\s+курс(ийн|ын|т)?(?!\w)', year, text, flags=re.I)
         fixed = re.sub(r'(?<![\w-])([А-ЯӨҮЁа-яөүё]{2,4})(?:-?(\d)(?![\w-])|\s+(\d)(?=\s+анги)|\s+(' + '|'.join(SPOKEN_DIGITS)
-                       + r')(?=\s+анги))', code, text, flags=re.I)
+                       + r')(?=\s+анги))', code, fixed, flags=re.I)
         return (fixed, dict(rule='class_code', text=text, value=fixed)) if fixed != text else (text, None)
 
     @staticmethod

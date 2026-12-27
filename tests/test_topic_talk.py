@@ -121,15 +121,21 @@ class GapTests(unittest.TestCase):
             self.assertIn('хуваарьт алга', self.gaps.find(said)['message'])
 
 
-class ServerTests(unittest.TestCase):
-    def setUp(self):
-        self.rag = FakeRAG()
-        self.rag.reception, self.rag.reception_clock = ReceptionAnswerPath(tables(), enabled=True, complete=True), None
-        self.server = make_server(port=0, project_root=ROOT, voice_service=FakeVoice(), rag_service=self.rag,
-                                  teacher_service=FakeTeachers(), question_log_service=FakeQuestionLog())
-        thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+class TalkServer(unittest.TestCase):
+    """One server for a class of tests: starting it takes seconds, and only its fakes change between tests."""
+    @classmethod
+    def setUpClass(cls):
+        cls.rag = FakeRAG()
+        cls.rag.reception, cls.rag.reception_clock = ReceptionAnswerPath(tables(), enabled=True, complete=True), None
+        cls.server = make_server(port=0, project_root=ROOT, voice_service=FakeVoice(), rag_service=cls.rag,
+                                 teacher_service=FakeTeachers(), question_log_service=FakeQuestionLog())
+        thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         thread.start()
-        self.addCleanup(lambda: (self.server.shutdown(), self.server.server_close(), thread.join(5)))
+        cls.addClassCleanup(lambda: (cls.server.shutdown(), cls.server.server_close(), thread.join(5)))
+
+    def setUp(self):
+        self.rag.asked.clear()
+        self.rag.__dict__.pop('names_stored_answer', None)
 
     def ask(self, query, **more):
         connection = http.client.HTTPConnection('127.0.0.1', self.server.server_address[1], timeout=20)
@@ -139,6 +145,8 @@ class ServerTests(unittest.TestCase):
         finally:
             connection.close()
 
+
+class ServerTests(TalkServer):
     def test_the_subject_travels_with_the_page(self):
         first = self.ask('Олимпиадад хэн орох вэ?')
         self.assertEqual(first['focus']['topic'], OLYMPIAD)
@@ -172,7 +180,65 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.ask('цаг')['reason_code'], 'no_words')
 
 
-class ThanksTests(ServerTests):
+class RememberTests(TalkServer):
+    """Follow-ups that got a sure answer about something else (12/26). Made-up names and answers."""
+    def talk(self, answers, *turns):
+        """The replies of one talk as the page sends it; ``answers``: {part of the question: the stored answer}."""
+        from unittest.mock import patch
+        route, replies, ids, last = self.rag.route, [], [], None
+
+        def stored(database, query, **options):
+            table = self.rag.reception.answer(query)
+            if (table or {}).get('answer'):
+                return dict(route(database, query, **options), **table)
+            found = next((answer for part, answer in answers.items() if part in query), None)
+            if found == '':
+                return dict(route(database, query, **options), answer=None, message='Мэдээлэл олдсонгүй.', reason_code='website_no_evidence')
+            return dict(route(database, query, **options), **(dict(answer=found, reason_code='official_website_stored_answer') if found else {}))
+        with patch.object(self.rag, 'route', stored):
+            for said in turns:
+                more = dict(context_query=last['context_query'], focus=last['focus'], talk=ids) if last else {}
+                last = self.ask(said, **more)
+                ids = ids + [last['turn_id']]
+                replies.append(last)
+        return replies
+
+    def test_every_year_is_about_the_fee_just_said(self):
+        reply = self.talk({'төлбөр': 'Төлбөрийн мэдээлэл:\n• Сургалтын төлбөр жилд 1,000 төгрөг.\n• Хөнгөлөлт бий.'},
+                          'сургалтын төлбөр хэд вэ', 'жил болгон тийм үү тэр')[1]
+        self.assertEqual((reply['reason_code'], reply['answer']), ('talk_answer', 'Сургалтын төлбөр жилд 1,000 төгрөг.'))
+
+    def test_the_picked_one_is_the_subject(self):
+        replies = self.talk({'мэргэжл': 'Мэргэжлүүд:\n• Компьютерийн ухаан\n• Химийн инженер\n• Бусад'},
+                            'Ямар мэргэжлүүд байдаг вэ', '2 дахь нь юу вэ', 'тэнхмийн эрхлэгч нь хэн бэ', 'өрөө нь хаана бн')
+        self.assertIn('Химийн инженер', replies[1]['answer'])
+        self.assertIn('В.Болорхон', replies[2]['answer'])
+        self.assertIn('306', replies[3]['answer'])
+
+    def test_what_is_not_published_of_a_person(self):
+        replies = self.talk({'зэрэг': 'Сургууль зохиомол зэрэг олгоно.'}, 'захирал нь нэр', 'ямар зэрэг цолтой вэ')
+        self.assertIn('Е.Номхон', replies[0]['answer'])
+        self.assertEqual((replies[1]['reason_code'], replies[1]['answer']), ('person_not_recorded', None))
+        self.assertIn('Е.Номхон', replies[1]['message'])
+        # The degree the school gives is still answered.
+        self.assertNotEqual(self.ask('Оюутан төгсөөд ямар зэрэг авах вэ', **{key: replies[0][key] for key in ('context_query', 'focus')})['reason_code'], 'person_not_recorded')
+
+    def test_the_dormitory_s_fee_is_not_the_tuition(self):
+        reply = self.talk({'байр': '', 'төлбөр': 'Сургалтын төлбөр жилд 1,000 төгрөг.'}, 'дотуур байр байдаг уу', 'түүний сарын төлбөр хэд вэ')[1]
+        self.assertFalse(reply.get('answer'))
+        self.assertNotIn('1,000', reply.get('message') or '')
+
+    def test_the_same_programme_as_the_other_school(self):
+        self.assertEqual(whole_question('Ижил хөтөлбөртэй юу', None, 'Шинэ монгол сургуулиас юугаараа ялгаатай вэ'),
+                         'Шинэ Монгол сургуультай ижил хөтөлбөртэй юу?')
+        self.assertIsNone(whole_question('Ижил хөтөлбөртэй юу', None, 'Номын сан хаана байдаг вэ'))
+
+    def test_a_wrong_mark_is_no_question_about_entrance_papers(self):
+        reply = self.talk({'дүнгээ': 'Дүнгээ өөрөө харна.'}, 'дүнгээ хаанаас харах вэ', 'буруу байвал яах вэ')[1]
+        self.assertEqual(reply['reason_code'], 'not_recorded')
+
+
+class ThanksTests(TalkServer):
     def test_thanks_and_a_post_are_not_read_with_the_question_before(self):
         from unittest.mock import patch
         help_ = dict(answer=None, reason_code='conversation_help', message='Зүгээр ээ!', route='D')
@@ -241,6 +307,52 @@ class ReviewFindings1224(unittest.TestCase):
         for text in ('Миний өр хэд вэ?', 'Миний төлбөрийн үлдэгдэл хэд вэ?', 'Түүний төлбөр хэд вэ?'):
             with self.subTest(text=text):
                 self.assertTrue(personal_record_request(text))
+
+
+class RealTalks1227(unittest.TestCase):
+    """12/27: follow-ups five testers typed in long conversations, and the question each one means."""
+
+    def test_the_follow_up_means(self):
+        japan = 'Японд сурах боломж байгаа юу?'
+        for said, topic, before, meant in (
+                ('ямар хичээлээр', ADMISSION, 'элсэлтийн шалгалт байдаг юм уу', EXAM_QUESTION),
+                ('хэзээнээс', ADMISSION, 'хэрхэн бүртгүүлэх вэ', 'Элсэлтийн бүртгэл хэзээ эхлэх вэ?'),
+                ('хэн хариуцдаг юм', CLUB, None, 'Клубийн талаар хэнд хандах вэ?'),
+                ('олимпиадад орсон бол', FEE, None, DISCOUNT),
+                ('тэгээд 2 дахь байрных нь', FEE, None, 'Олимпиадын хөнгөлөлттэй бол хэдэн төгрөг төлөх вэ?'),
+                ('үнэтэй юмаа', FEE, None, 'Сургалтын төлбөрийн хөнгөлөлт байдаг уу?'),
+                ('тэгээд хэддүгээр курсээс', None, japan, 'Япон руу хэддүгээр курсээс явдаг вэ?'),
+                ('тэгээд 9 анги төгссөн хүн шууд явчихдаг юм уу', None, japan, 'Япон руу хэддүгээр курсээс явдаг вэ?'),
+                ('мөнгө нь хэд вэ явахад', None, japan, 'Японы их сургуульд дэвшин суралцах төлбөр хэд вэ?'),
+                ('хэд хүртэл', None, 'хичээл хэдэд эхэлдэг вэ', 'Хичээл хэдэн цагт тардаг вэ?'),
+                ('КУ 1-р курс юм', None, 'ангийн багштай нь холбогдмоор байна', 'КУ-1 ангийн багш хэн бэ?')):
+            with self.subTest(said=said, before=before):
+                self.assertEqual(whole_question(said, topic, before), meant)
+
+    def test_the_same_words_without_that_talk(self):
+        for said, topic, before in (('хэзээнээс', None, None), ('хэд хүртэл', None, 'номын сан хаана вэ'), ('КУ 1-р курс юм', None, 'төлбөр хэд вэ'),
+                                    ('мөнгө нь хэд вэ явахад', None, 'номын сан хаана вэ'), ('ямар хичээлээр', None, None)):
+            with self.subTest(said=said):
+                self.assertIsNone(whole_question(said, topic, before))
+
+    def test_whole_questions_in_everyday_words(self):
+        for said, meant in (('нягтлан бодогч анги бий юу', 'Эмч, нягтлан, хуульч, архитектур зэрэг мэргэжлээр сургадаг уу?'),
+                            ('маргааш очиж үзэж болох уу', 'Сургуультай танилцаж болох уу?'),
+                            ('тэгвэл хэдэн цагт очиж болох вэ', 'Сургуулийн ерөнхий ажлын цаг хэд вэ?'),
+                            ('хоол нь ямар вэ', 'Сургууль дээр гуанз бий юу?'),
+                            ('та нарт хөдөлгөөний багш байдаг уу', 'Биеийн тамирын багш нар хэн бэ?'),
+                            ('цэргийн алба яах вэ суралцаж байх хугацаанд', 'Оюутан цэрэгт хамрагддаг уу?')):
+            with self.subTest(said=said):
+                self.assertEqual(whole_question(said, None), meant)
+
+    def test_not_published_is_said_at_once(self):
+        gaps = Gaps()
+        for said in ('нэг кредит нь хэдэн төгрөг вэ', 'хэзээнээс хойш захирал хийж байгаа юм', 'өөр сургуульд шилжиж болох уу', 'дунд шалгалт нь хэзээ вэ'):
+            with self.subTest(said=said):
+                self.assertIn('олдсонгүй', gaps.find(said)['message'])
+        for said in ('1 кредит хэдэн цаг вэ', 'элсэлтийн шалгалт хэзээ вэ', 'төгсөхөд хэдэн кредит хэрэгтэй вэ'):
+            with self.subTest(said=said):
+                self.assertIsNone(gaps.find(said))
 
 
 if __name__ == '__main__':

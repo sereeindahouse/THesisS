@@ -39,6 +39,11 @@ from safety_support import abuse_question, crisis_question
 from spell_assist import fix_names, for_root, has_staff_cue
 from sqlite_retrieval import ReadOnlyContentStore
 from teacher_media import TeacherMedia, TeacherMediaError
+import school_rules
+import message_parts
+import near_answer
+import quicker
+import talk_memory
 import topic_talk
 from voice_runtime import MAX_AUDIO_BYTES, VoiceRuntime, VoiceRuntimeError
 from website_retrieval import WebsiteRetriever
@@ -46,6 +51,8 @@ import threading
 
 ROUTE_SLOTS = threading.BoundedSemaphore(1)
 READERS_LOCK = threading.Lock()
+# Replies sure enough to stand for a message read without the talk it is in (within_talk).
+SURE_ANSWERS = frozenset(('official_website_stored_answer', 'source_bound_teacher_profile', 'website_section', 'grading_rule', 'school_rule_text'))
 # A short message that only asks what to do, whom or where to call, after the help lines.
 AFTER_CRISIS = re.compile(r'(?:(?:тэгээд|тэгвэл|за)\s+)?(?:(?:би|одоо)\s+){0,2}(?:(?:яах|юу\s+хийх)\s*'
                           r'(?:(?:ёстой|хэрэгтэй)(?:\s+юм)?\s*)?(?:вэ|бэ|уу)(?:\s+дээ)?|(?:утас\w*|дугаар)(?:\s+нь)?'
@@ -200,6 +207,11 @@ def content_databases(root):
     return root / 'runtime/content.db', root / 'CORE/database/website.db', None
 
 
+# Table replies that found nothing; any other without an «answer» says what is known (an office's e-mails for its phone).
+TABLES_FAILED = frozenset({'reception_lookup_missing', 'reception_timetable_where', 'reception_teacher_not_found', 'reception_room_not_found',
+                           'reception_room_unknown', 'reception_group_required', 'reception_what_about', 'reception_data_unavailable'})
+
+
 def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service=None, teacher_service=None,
                 public_site=None, question_log_service=None, feedback_service=None, clarification_service=None):
     """Bind loopback only, also with the public profile (website report 3.4-14: a proxy in front, never 0.0.0.0);
@@ -211,9 +223,10 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
     content_policy = ContentUsePolicy(root)
     # The school is in Ulaanbaatar (UTC+8, no DST): timetable answers need the real date and time.
     rag = rag_service if rag_service is not None else ChatRAG(
-        root, content_policy, retriever=WebsiteRetriever(root=root, database=website_database),
+        root, content_policy, retriever=quicker.speed_up(WebsiteRetriever(root=root, database=website_database)),
         reception_clock=school_clock)
     clarification_context = clarification_service if clarification_service is not None else ClarificationContext()
+    talks = talk_memory.TalkMemory()
     teachers = teacher_service if teacher_service is not None else TeacherMedia(root)
     gemini_token = secrets.token_urlsafe(32)
     # The knowledge tree beside the chat (11/26): counts and placement only; it never changes an answer.
@@ -443,7 +456,294 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                           citations=[], related_sources=[], exact_matches=[], clarification=None, referral=None)
             return rag._remember(result, False)
 
-        def latin_reading(self, query):
+        def talk_so_far(self, ids):
+            """The replies this page shows, with the texts they were taken from (talk_memory.py); None before the first."""
+            entries = talks.talk(ids)
+            if not entries:
+                return None
+            index = getattr(rag, '_section_index', lambda: None)()
+            try:
+                faqs = rag._stored_faqs(database, None)
+            except (AttributeError, sqlite3.Error, ValueError, TypeError):
+                faqs = {}
+            return talk_memory.Talk(entries, list(getattr(index, 'sections', ()) or ()) + list(getattr(index, 'documents', ()) or ()), faqs)
+
+        def rule_answer(self, query, said):
+            """A rule asked for by its name, whole, or how students are graded (school_rules.py); None for another question."""
+            if personal_record_request(query):
+                return None
+            index = getattr(rag, '_section_index', lambda: None)()
+            rules = getattr(rag, '_school_rules', None)
+            if rules is None or getattr(rules, 'of', None) is not index:
+                rules = school_rules.Rules(getattr(index, 'documents', ()) or ())
+                rules.of, rag._school_rules = index, rules
+            place = rag._office_place('Сургалтын алба') if hasattr(rag, '_office_place') else None
+            graded = said is not None and said.about is not None and said.about.reason == 'grading_rule'
+            cited = [citation.get('source_url_or_filename') for entry in ([said.about, *reversed(said.answered[-3:])] if said is not None else ())
+                     if entry is not None for citation in entry.citations]
+            told = None if re.search(r'(?<!\w)дүн\w*\s+(?:нь\s+)?(?:хаанаас|хаана|яаж)\s+(?:хар|үз|мэд)|(?<!\w)(?:буруу|алдаатай)\s+(?:байвал|гарвал|гарсан|тавьсан)', query.casefold()) else rules.find(query, graded=graded, office=f'Сургалтын алба ({place})' if place else 'Сургалтын алба', cited=cited,
+                               admission=said is not None and said.last is not None and said.last.focus.get('topic') == 'admission')
+            if told is None:
+                return None
+            whole = told.get('whole') or ''
+            answer = told.get('answer') or (talk_memory._cut(whole)[0] if whole else None)
+            result = content_policy.route(database, 'асуулт', allow_draft=False)
+            result.update(query=query, route='B' if answer else 'D', answer=answer, message=told.get('message') or '', generated=False, llm_calls=0,
+                          reason_code=told['reason'], answer_kind='rule_text' if answer else None, citations=told.get('citations') or [],
+                          related_sources=[], exact_matches=[], clarification=None, referral=None, suggestions=told.get('offers') or [])
+            if whole:
+                result['talk_whole'] = whole
+                result['more'] = 'Бүтнээр нь' if told.get('answer') else 'Цааш нь' if len(whole) > len(answer) else None
+            return rag._remember(result, False)
+
+        def talk_reply(self, query, done, said):
+            """What a message about an earlier answer gets: that answer's own text or its source's, never a search."""
+            about, answer = done.get('of'), done.get('answer')
+            if answer and done.get('item'):
+                # «2 дахь нь юу вэ»: the item, and what the school's texts say of it when it has an answer of its own.
+                with ROUTE_SLOTS:
+                    told = rag.route(database, talk_memory.about_item(done['item']), allow_draft=False)
+                if (told.get('answer') and told.get('reason_code') in ('official_website_stored_answer', 'website_section')
+                        and talk_memory.names(done['item'], told['answer']) and not talk_memory.same_text(told['answer'], about.whole or about.text)):
+                    answer = answer + '\n\n' + told['answer']
+                    done = dict(done, citations=(done.get('citations') or []) + (told.get('citations') or []))
+            result = content_policy.route(database, 'асуулт', allow_draft=False)
+            result.update(query=query, route='B' if answer else 'D', answer=answer or None, message=done.get('note') or done.get('message') or '',
+                          generated=False, llm_calls=0, reason_code='talk_answer' if answer else 'talk_message',
+                          answer_kind='talk_answer' if answer else None, citations=done.get('citations') or [], related_sources=[],
+                          exact_matches=[], clarification=None, referral=None, suggestions=list(done.get('offers') or [])[:3])
+            if done.get('refer') and getattr(rag, 'referral', None):
+                result['query'] = done['refer']
+                result = attach_referral(result, rag.referral, rules=rag.topic_rules, locate=rag._office_place)
+                result['query'] = query
+            if about is not None:
+                result['talk_about'] = about
+                if done.get('piece'):
+                    about.shown.append(done['piece'])
+            if done.get('more'):
+                result['more'] = done['more']
+            return rag._remember(result, False)
+
+        def within_talk(self, result, question, said, apart=None):
+            """A follow-up the search could not answer, or answered with the very text just shown: the lines of the talk's own
+            answers and sources that say what is asked. Nothing narrower than the same text: said plainly, not repeated."""
+            reason, answer = str(result.get('reason_code') or ''), result.get('answer')
+            office = said.office_of(question)
+            if office and apart is not None:
+                place = apart(f'{office} хаана байдаг вэ?')
+                if place is not None and place.get('answer'):
+                    place['query'] = question
+                    return place
+            told = self.of_the_talk(result, question, said)
+            if told is not None:
+                told['settled'] = True
+                return told
+            named = next((item for item in (re.sub(r'\s*\(.*', '', one.item) for one in reversed(said.entries[-4:])) if item.endswith('инженер')), None)
+            if named and apart is not None and re.search(r'эрхлэгч|(?<!\w)багш', question.casefold()) and re.search(r'(?<!\w)хэн(?!\w)', question.casefold()):
+                # «2 дахь нь юу вэ» → «тэнхимийн эрхлэгч нь хэн бэ»: the head of that one, with the room for the next question.
+                alone = apart(f'{named}ийн тэнхимийн ' + re.sub(r'(?<!\w)(?:тэнх\w*|нь|харин|тэгвэл|тэгээд)(?!\w)\s*', '', question.casefold()).strip())
+                if alone is not None and alone.get('answer'):
+                    alone['query'] = question
+                    return alone
+            if reason in ('safety_support', 'conversation_help', 'out_of_scope', 'staff_answer', 'talk_answer', 'talk_message', 'no_words',
+                          'grading_rule', 'school_rule_text', 'rule_not_published') \
+                    or reason.startswith('personal_') or reason.startswith('reception_') and (answer or reason not in TABLES_FAILED):
+                return result
+            again = next((one for one in reversed(said.answered[-6:]) if answer and talk_memory.same_text(one.whole or one.text, answer)), None)
+            weak = result.get('answer_kind') in ('rag_generated', 'official_website_extract', 'website_excerpt') and len(question.split()) <= 7
+            if answer and again is None and not weak:
+                return result
+            if again is not None and (talk_memory.plain(question) in (talk_memory.plain(again.asked), talk_memory.plain(again.read))
+                                      or re.fullmatch(r'(?:тийм|ийм|тэгэх)\s+боломж\w*(?:\s+(?:байгаа|байдаг|байна|бий))?\s+(?:юу|уу|үү)', talk_memory.plain(question) + ('' if question.rstrip(' ?').endswith(('юу', 'уу', 'үү')) else ' уу'))
+                                      or result.get('answer_faq_id') and getattr(rag, 'names_stored_answer', lambda *_: False)(database, question)):
+                return result                   # «Ижил хөтөлбөртэй юу» is a wording of that very answer
+            hit = said.point(question)
+            if hit is not None:
+                lines = hit['lines']
+                text = '\n'.join(([hit['header']] if hit['header'] else []) + (lines if len(lines) == 1 else ['• ' + line for line in lines]))
+                narrowed = self.talk_reply(question, dict(answer=text, citations=hit['citations'], of=hit['entry'], note=hit['note']), said)
+                narrowed['talk_whole'] = hit['entry'].whole or hit['entry'].text
+                return narrowed
+            if again is not None and not said.covers(again, question):
+                # The talk's subject pulled the search back to the same text: the message alone may be a question of its own
+                # («дараагийн улирал хэзээ эхлэх вэ» after the credits).
+                alone = self.read_apart(question, said, apart)
+                if alone is not None:
+                    return alone
+                brief = said._short(None, again) if result.get('answer_faq_id') else None
+                if brief is not None:           # a sure answer the visitor has seen: what it says once more, not that there is no more (12/27)
+                    return self.talk_reply(question, dict(brief, note='Үүнээс өөр мэдээлэл олдсонгүй.'), said)
+                return self.talk_reply(question, dict(message='Дээрх хариултад байгаагаас өөр мэдээлэл олдсонгүй.', of=again,
+                                                      refer=question if talk_memory._nouns(question)[0] else again.read or again.asked), said)
+            if answer and weak and said.strange(question, answer):
+                # «тэр нь хэдэн төгрөг өгдөг вэ» after Monbusho found the amount of another company's scholarship.
+                about = said.about if said.last.act else said.last
+                alone = self.read_apart(question, said, apart)
+                if alone is not None:
+                    return alone
+                return self.talk_reply(question, dict(message=(f'«{about.asked.rstrip("?？ ")}» гэдэгтэй холбоотой энэ' if about.answered else 'Энэ')
+                                                      + ' асуултын хариу сургуулийн мэдээлэлд алга.', of=about, refer=about.asked), said)
+            if not answer and reason not in ('no_words', 'clarify_topic'):
+                return self.read_apart(question, said, apart) or result
+            return result
+
+        def of_the_talk(self, result, question, said):
+            """Follow-ups whose words alone find a sure answer about something else (12/26): «олимпиадаар бол хэдэн хувь» after the
+            discounts, «механик нь» after the internships in Japan, «төлбөртэй юу тэр» after the psychologist."""
+            last, plain = said.last, talk_memory.plain(question)
+            if last is not None and not last.answered and last.focus.get('topic') == 'dormitory' and result.get('answer') and re.search(
+                    r'(?<!\w)(?:тэр|тэрний|түүний|тэдний|тэнд|нь)(?!\w)', plain) and 'дотуур байр' not in result['answer'].casefold():
+                return self.nothing_found(question, office='дотуур байр')      # «түүний сарын төлбөр» of the dormitory is not the tuition
+            if last is None or not last.answered or len(plain.split()) > 9:
+                return None
+            body = last.whole or last.text
+            grade = re.search(r'(?<!\w)(\d{1,2})\s*-?\s*(?:р|дугаар|дүгээр)?\s*анги', plain)
+            if grade and not last.table and re.search(r'(?<!\w)(?:оролц|орж|орох|болох)', plain) and last.focus.get('topic') == 'olympiad':
+                lines = [talk_memory._bare_line(line) for line in body.split('\n') if re.search(r'\d{1,2}\s*-?\s*р\s+анг\w+\s+сурагч', line.casefold())]
+                if lines:                       # «10р анги оролцож болох уу» after «… 9-р ангийн сурагчдад зориулж …»
+                    return self.talk_reply(question, dict(answer=lines[0], citations=last.citations, of=last), said)
+            if len(plain.split()) > 7:
+                return None
+            if not last.table and re.search(r'(?<!\w)хувь', plain) and '%' in body:
+                hit = said.point(question, [last], sources=False)
+                if hit is not None and any('%' in line for line in hit['lines']):
+                    return self.talk_reply(question, dict(answer='\n'.join(hit['lines']), citations=hit['citations'], of=last), said)
+            every = re.fullmatch(r'(?:тэр\s+)?(?:нэг\s+|жил\s+(?:болгон|бүр)|жилдээ|сар\s+(?:болгон|бүр)|сардаа|улирал\s+(?:болгон|бүр)|улиралдаа)(?:\w+\s*)?(?:\s+(?:тийм|төлөх|төлдөг|уу|үү|юу|юм|тэр|нь))*', plain)
+            if every and not last.table:        # «жил болгон тийм үү тэр» after the fee
+                lines = [talk_memory._bare_line(line) for line in body.split('\n') if re.search(r'(?<!\w)(?:жилд|жилийн|сард|сарын|улирл\w*)(?!\w)', line.casefold())
+                         and re.search(r'\d[\d,. ]*\s*(?:төгрөг|₮|¥|ам\.?\s*доллар)', line)]
+                if lines:
+                    return self.talk_reply(question, dict(answer='\n'.join(lines[:2]), citations=last.citations, of=last), said)
+            if re.fullmatch(r'(?:тэр\s+)?(?:хаана|хаашаа|аль\s+сургуульд|аль\s+сургууль)(?:\s+(?:вэ|бэ|юм))*', plain) and not last.table:
+                lines = [talk_memory._bare_line(line) for line in body.split('\n') if re.search(r'(?<!\w)(?:их|дээд)\s+сургуул', line.casefold())]
+                if lines:                       # «дараа нь бакалавр болж болох уу» → «хаана»
+                    return self.talk_reply(question, dict(answer='\n'.join(lines[:3]), citations=last.citations, of=last), said)
+            field = re.fullmatch(r'(?:харин\s+|тэгвэл\s+)?((?:компь?ютер|механик|барилг|цахилгаан|хими)\w*)(?:\s+(?:нь|чна|бол|чинь|яах|юу|байна|байгаа|гэсэн|үг|вэ|бэ|юм))*', plain)
+            if field and re.search(r'дадлаг|компани|тэтгэлэг|(?<!\w)япон', ' '.join(one.asked + ' ' + one.read for one in said.answered[-2:]).casefold()) and hasattr(rag, 'nearest_stored'):
+                unit = next((name for key, name in (('комп', 'компьютерын'), ('меха', 'механикийн'), ('бари', 'барилгын'), ('цахи', 'цахилгааны'), ('хими', 'химийн'))
+                             if field.group(1).startswith(key)), '')
+                for reading in (f'{unit} ангийн оюутан Японы ямар компанид дадлага хийх вэ', f'{unit} {last.asked}'):
+                    with ROUTE_SLOTS:
+                        found = rag.nearest_stored(database, reading, said.spoken())
+                    if found is not None and not talk_memory.same_text(body, found['answer']):
+                        found['query'] = question
+                        return found
+            if not re.search(r'(?<!\w)(?:тэр|тэрний|тэрийг|тэрэнд|тэнд|түүнд|түүний|тэдний|тэднийх)(?!\w)', plain) or not result.get('answer') \
+                    or str(result.get('reason_code') or '').startswith(('reception_', 'talk_', 'grading', 'school_rule')):
+                return None
+            owner = last.focus.get('office') if last.focus.get('main') == 'office' else {'club': 'клуб', 'dormitory': 'дотуур байр'}.get(last.focus.get('topic'))
+            if not owner or talk_memory.holds(owner, result['answer']) or len(near_answer.words_of(question)[0]) > 1:
+                return None
+            return self.nothing_found(question, office=owner)
+
+        def of_a_person(self, result, question, said):
+            """«ямар зэрэг цолтой вэ» of the director got the degree the school gives, «ямар судалгаа хийдэг вэ» of a teacher «no such
+            teacher» (12/26). What the school does not publish of its staff is said so, with that person's own address; else None."""
+            staff = getattr(getattr(getattr(rag, 'reception', None), 'tables', None), 'staff', None) or ()
+            asks = re.search(r'(?<!\w)(?:(зэрэг|цол)\w*|(судалгаа)\w*|(хэдэн\s+настай|нас\s+нь)|(хаана\s+(?:төгссөн|сурсан)|ямар\s+сургууль\s+төгссөн)'
+                             r'|(намтар)\w*|(туршлага)\w*)', question.casefold())
+            if asks is None or not staff:
+                return None
+            written = question.casefold().replace(' ', '')
+            named = next((one for one in staff if one.name.casefold().replace(' ', '') in written), None)
+            if named is None and said is not None and said.last is not None and said.last.focus.get('person') \
+                    and not re.search(r'(?<!\w)(?:оюутан|оюутн|төгс(?:өөд|өгч|вөл)|сургуул|хөтөлбөр|мэргэжил|мэргэжл|диплом|бакалавр|магистр|доктор|жил|олго|элс|танай|энд)\w*', question.casefold()):
+                named = next((one for one in staff if one.name == said.last.focus['person']), None)
+            if named is None or result.get('answer') and named.name.split('.')[-1].casefold() in result['answer'].casefold():
+                return None
+            what = next(name for name, held in zip(('эрдмийн зэрэг, цолыг', 'судалгааны ажлыг', 'насыг', 'төгссөн сургуулийг', 'намтрыг', 'ажлын туршлагыг'),
+                                                   asks.groups()) if held)
+            told = content_policy.route(database, 'асуулт', allow_draft=False)
+            place = ', '.join(part for part in (f'{named.room} тоот' if named.room else '', named.email) if part)
+            told.update(query=question, route='E', answer=None, generated=False, llm_calls=0, reason_code='person_not_recorded', answer_kind=None,
+                        message=f'{named.name} ({named.role or named.department}): {what} нь сургууль нийтлээгүй байна.' + (f' Өөрөөс нь лавлах: {place}.' if place else ''),
+                        citations=[], related_sources=[], exact_matches=[], clarification=None, referral=None, suggestions=[])
+            return rag._remember(told, False)
+
+        def talk_office(self, result, said, topic):
+            """Where to ask, by the matter of the talk: «хэдэн хоног авч болох вэ» after a leave named only the general phone, «гадаад оюутан ч
+            тэнд сууж болох уу» after the dormitory another office. An office the message itself speaks of stays."""
+            referral = result.get('referral') or {}
+            if result.get('answer') or said is None or said.last is None or not referral.get('text') or referral.get('office_source') == 'question' and topic not in ('dormitory', 'club') \
+                    or result.get('reason_code') in ('safety_support', 'conversation_help', 'out_of_scope') or str(result.get('reason_code')).startswith('personal_'):
+                return result
+            word = {'club': 'клуб', 'dormitory': 'дотуур байр', 'fee': 'төлбөр', 'library': 'номын сан', 'scholarship': 'тэтгэлэг', 'study': 'хичээл',
+                    'paper': 'тодорхойлолт', 'admission': 'элсэлт'}.get(topic)
+            base = str(result.get('message') or '').replace(referral['text'], '').strip() or 'Энэ талаар мэдээлэл олдсонгүй.'
+            if word:
+                asked = attach_referral(dict(query=word, answer=None, message=base, reason_code=result.get('reason_code')), rag.referral, locate=rag._office_place)
+                if (asked.get('referral') or {}).get('office'):
+                    result.update(message=asked['message'], referral=asked['referral'])
+                    return result
+            place = next((one.place for one in reversed(said.entries[-3:]) if one.place), '')
+            if place and not referral.get('office'):
+                text = f'Лавлах газар: {place}. ' + rag.referral['general'].get('with_office_mn', '')
+                result.update(message=f'{base} {text}'.strip(), referral=dict(referral, text=text.strip(), office=place, office_source='talk'))
+            return result
+
+        def nothing_found(self, question, office=''):
+            """«олдсонгүй» with where to ask and the nearest stored questions, in place of sentences beside the point."""
+            result = content_policy.route(database, 'асуулт', allow_draft=False)
+            result.update(query=question, route='E', answer=None, generated=False, llm_calls=0, reason_code='website_no_evidence', answer_kind=None,
+                          message='Энэ талаар мэдээлэл олдсонгүй.', citations=[], related_sources=[], exact_matches=[], clarification=None,
+                          referral=None, suggestions=[])
+            if getattr(rag, 'referral', None):
+                result['query'] = office or question
+                result = attach_referral(result, rag.referral, rules=rag.topic_rules, locate=rag._office_place)
+                result['query'] = question
+            return rag._remember(result if office else rag._nearest_questions(database, result, question), False)
+
+        def last_look(self, result, question, said=None):
+            """Before «олдсонгүй», or sentences found on the site that say too little of what was asked: the stored answer the message
+            means (near_answer.py), read alone or with the subject of the talk."""
+            if result.pop('settled', None):
+                return result
+            personal = self.of_a_person(result, question, said)
+            if personal is not None:
+                return personal
+            reason, kind = str(result.get('reason_code') or ''), result.get('answer_kind')
+            extract = bool(result.get('answer')) and kind in ('rag_generated', 'website_excerpt', 'official_website_extract')
+            if not hasattr(rag, 'nearest_stored') or not (
+                    extract or not result.get('answer') and (reason in rag.NEAR_REASONS or reason == 'talk_message') or reason == 'reception_timetable_where'):
+                return result
+            words = near_answer.words_of(question)
+            readings = [question]
+            if said is not None and len(question.split()) <= 8:
+                with_talk = [f'{subject} {question}' for subject in said.subjects(2)]
+                readings = with_talk[:1] + readings + with_talk[1:] if len(words[0]) + len(words[1]) < 2 else readings + with_talk
+            for reading in readings:
+                with ROUTE_SLOTS:
+                    told = rag.nearest_stored(database, reading, said.spoken() if said is not None else '')
+                # «түүний сарын төлбөр хэд вэ» after the dormitory: the tuition is no answer.
+                owner = said is not None and said.last is not None and {'club': 'клуб', 'dormitory': 'дотуур байр', 'canteen': 'хоол', 'library': 'номын сан'}.get(
+                    said.last.focus.get('topic'))
+                if told is not None and owner and owner not in told['answer'].casefold() and 'сургалтын төлбөр' not in question.casefold() \
+                        and re.search(r'(?<!\w)(?:төлбөр|үнэ|хураамж|мөнгө)', question.casefold()):
+                    continue
+                if told is not None and not any(talk_memory.same_text(one.whole or one.text, told['answer']) for one in (said.answered[-3:] if said else ())):
+                    told['query'] = question
+                    return told
+            beside = extract and reason not in ('department_email_extract', 'department_roster_extract') and (near_answer.thin(question, result['answer'])
+                                  or said is not None and len(words[0]) + len(words[1]) <= 2 and said.strange(question, result['answer'], any_noun=True))
+            # «Яг аль хүний, аль хөтөлбөрийн … мэдээлэл хэрэгтэйг тодруулна уу» in the middle of a talk asks what the talk has said.
+            vague = said is not None and not result.get('answer') and reason == 'constrained_wording_not_exact'
+            return self.nothing_found(question) if beside or vague else result
+
+        def read_apart(self, question, said, apart):
+            """A sure answer to a follow-up read alone, then with each earlier subject of the talk («япон хэл» + «төгсөхдөө ямар
+            түвшинтэй болох вэ»); one already shown in this talk does not count."""
+            if apart is None or len(question.split()) > 9:
+                return None
+            for reading in [question] + ([f'{subject} {question}' for subject in said.subjects()] if len(question.split()) <= 6 else []):
+                found = apart(reading)
+                # «барилгын нь хичээлүүд юу вэ» read with «компьютер» is a question about computers.
+                if found is not None and found.get('answer') and (reading == question or talk_memory.holds(question, found['answer'])) and not any(
+                        talk_memory.same_text(one.whole or one.text, found['answer']) for one in said.answered):
+                    found['query'] = question
+                    return found
+            return None
+
+        def latin_reading(self, query, in_talk=False):
             """The Cyrillic reading of a question typed in Latin letters, or None (switch: planner config
             `latin_script`). An ambiguous letter is spelled as in the school's own texts."""
             try:
@@ -470,7 +770,7 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                 vocabulary = vocabulary_from(texts)
                 if rows:                        # never keep a vocabulary built without the website texts
                     keep_reader('_latin_vocabulary', vocabulary, source)
-            return to_cyrillic(query, vocabulary)
+            return to_cyrillic(query, vocabulary, in_talk)
 
         def teacher_answer(self, query):
             """A teacher's introduction from the school website, with its picture when the site has one."""
@@ -647,8 +947,108 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                 raise PermissionError('Хуудсаа дахин ачаалж, дуу таних үйлчилгээг дахин нээнэ үү.')
 
         def answer_question(self, body):
-            """One visitor question -> one reply: every part goes through the guarded route on its own."""
-            if set(body) - {'query', 'clarification_id', 'transcription_id', 'context_query', 'focus', 'no_log'}:
+            """One message -> one reply, recorded once. A message with a story or several questions in it is read as a small talk of
+            its own when that finds more (message_parts.py, 12/27)."""
+            started = time.perf_counter()
+            result, written = self.one_message(body)
+            if written['typed']:
+                result = self.in_turn(result, body, written['read'])
+            raw_query, no_log = body['query'].strip(), body.get('no_log', False)
+            try:
+                question_log.record(raw_query, result, seconds=time.perf_counter() - started, input_kind=written['kind'],
+                                    follow_up=bool(body.get('context_query')), release=result.get('package_id'),
+                                    no_log=no_log, notice_version=public['notice_version'])
+            except TypeError:
+                pass    # a log without the no_log switch records nothing rather than ignore a visitor's «Хадгалуулахгүй»
+            # A visitor who chose «Хадгалуулахгүй» is not asked for a rating either. The question itself is held (in
+            # memory, until the rating or token_minutes) only for the school's B2 review queue when that is on.
+            shown = any(isinstance(value, str) and value.strip() for value in (
+                result.get('answer'), (result.get('clarification') or {}).get('question'), result.get('message')))
+            if not no_log and shown and not (result.get('clarification') or {}).get('options'):
+                held = raw_query if getattr(question_log, 'review_queue', False) is True else None
+                token = feedback.issue(result, held)
+                if token:
+                    result['feedback_token'] = token
+            return result
+
+        def story_start(self, story):
+            """(question before, focus) from what a message told: its class («механикийн 3-р курст сурдаг»), else its programme."""
+            planner, dialogue = getattr(rag, 'question_planner', None), getattr(rag, '_dialogue_focus', None)
+            told = ' '.join(story)
+            if not told or planner is None or dialogue is None:
+                return None
+            _, group = planner._class_group(told)
+            code = group['value'] if group else planner._known_group(told)
+            if code:
+                return f'{code} ангийн багш хэн бэ?', dialogue.checked(dict(group=code, main='group'))
+            programme = re.search(r'(?<!\w)(компь?ютер|программ?\s+(?:хангамж|зохио)|механик|барилг|цахилгаан|хими)', told.casefold())
+            if programme is None:
+                return None
+            return dialogue.item({'про': 'Компьютер', 'ком': 'Компьютер', 'мех': 'Механик', 'бар': 'Барилга', 'цах': 'Цахилгаан', 'хим': 'Хими'}[programme.group(1)[:3]])
+
+        def in_turn(self, whole, body, text):
+            """The questions of one message asked one after another, each with the replies before it; ``whole`` (the message read as
+            one) stays when that is no better."""
+            reason = str(whole.get('reason_code') or '')
+            if reason in ('safety_support', 'staff_answer', 'conversation_help', 'talk_answer', 'talk_message') or reason.startswith('personal_') \
+                    or whole.get('settled') or crisis_question(text):
+                return whole
+            message = message_parts.read(text)
+            if message is None:
+                return whole
+            answered = bool(whole.get('answer'))
+            sure = answered and (reason in SURE_ANSWERS or reason.startswith('reception_')) and reason != 'grading_rule'
+            many = len(message.questions) > 1
+            if reason == 'compound_parts_all_answered' and not message.story or sure and not many:
+                return whole
+            before, focus = body.get('context_query'), body.get('focus')
+            seeded = self.story_start(message.story)
+            if seeded:
+                before, focus = seeded
+            replies, talk = [], list(body.get('talk') or [])
+            for question in message.questions:
+                part = dict(query=question, no_log=True, talk=talk[-60:])
+                if before:
+                    part['context_query'] = before[:300]
+                if focus:
+                    part['focus'] = focus
+                reply, _ = self.one_message(part)
+                if reply.get('reason_code') == 'safety_support':
+                    return whole
+                replies.append(reply)
+                before, focus = reply.get('context_query') or before, reply.get('focus') or focus
+                if reply.get('turn_id'):
+                    talk.append(reply['turn_id'])
+            found = sum(bool(reply.get('answer')) for reply in replies)
+            told = sum(bool(part.get('answered')) for part in whole.get('parts') or ()) if reason.startswith('compound_parts') else int(answered)
+            whole_parts = len(whole.get('parts') or ()) if reason.startswith('compound_parts') else 1
+            if not found or found < told or found == told and (sure or reason.startswith('compound_parts') and found / len(replies) <= told / whole_parts):
+                return whole
+            if not many:
+                result = replies[0]
+            else:
+                plan = dict(compound=True, changed=True, in_turn=True,
+                            parts=[dict(original=question, query=str(reply.get('read_as') or question), rewrites=[]) for question, reply in zip(message.questions, replies)])
+                result = compose_parts(text, plan, replies)
+                for name in ('read_as', 'more', 'suggestions', 'latin_script', 'understood_as', 'answer_faq_id'):
+                    result.pop(name, None)
+                result['question_plan'] = plan
+                result['context_query'], result['focus'] = before, focus or {}
+                result['turn_id'] = talks.keep(talk_memory.Entry(
+                    asked=text, read=text, text=result.get('answer') or '', reason=result['reason_code'], kind=str(result.get('answer_kind') or ''),
+                    citations=result.get('citations') or [], context=before or '', focus=focus or {}, offers=[],
+                    office=next((entry.office for entry in reversed(talks.talk(talk)) if entry.office), ''),
+                    place=str((result.get('referral') or {}).get('office') or '')))
+            result['query'] = text
+            result = rag._remember(result, False)
+            for name in ('conversation', 'input_lineage', 'content_release', 'latin_script'):
+                if name in whole:
+                    result[name] = whole[name]
+            return result
+
+        def one_message(self, body):
+            """One question -> its reply and how it was written: every part goes through the guarded route on its own."""
+            if set(body) - {'query', 'clarification_id', 'transcription_id', 'context_query', 'focus', 'talk', 'no_log'}:
                 raise ValueError('Зөвшөөрөөгүй талбар байна.')
             # 2026-12-09 (question log report 3.5 (a), 3.11): «Хадгалуулахгүй» — this question is not logged at all.
             no_log = body.get('no_log', False)
@@ -657,7 +1057,7 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             query = body.get('query')
             if not isinstance(query, str) or not query.strip() or len(query) > 1000:
                 raise ValueError('Асуулт 1–1000 тэмдэгттэй байна.')
-            asked_started = context_started = time.perf_counter()
+            context_started = time.perf_counter()
             # The page's previous question, only for an elliptical follow-up («Имэйл нь?»).
             context_query = body.get('context_query')
             if context_query is not None and (not isinstance(context_query, str)
@@ -668,6 +1068,9 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             focus = body.get('focus')
             if focus is not None and not isinstance(focus, dict):
                 raise ValueError('focus нь бүтэц (object) байна.')
+            # 12/26: the numbers of the replies the page shows (talk_memory.py); their text is this server's own.
+            if body.get('talk') is not None and (not isinstance(body['talk'], list) or len(body['talk']) > 60):
+                raise ValueError('talk нь жагсаалт байна.')
             raw_query = query.strip()
             input_lineage = ({'kind': 'typed', 'submitted_text': raw_query, 'manual_verification_claimed': False}
                              if 'transcription_id' not in body else
@@ -705,9 +1108,22 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             if crisis_question(raw_query) or crisis_followup:
                 # As typed: no Latin reading, no splitting and no waiting choice comes before the help lines.
                 conversation['resolved_query'], fresh = (context_query if crisis_followup else raw_query), False
-            latin = self.latin_reading(plain_query) if input_lineage['kind'] == 'typed' and fresh else None
+            latin = self.latin_reading(plain_query, bool(body.get('talk'))) if input_lineage['kind'] == 'typed' and fresh else None
             if latin:
                 conversation.update(resolved_query=latin, latin_script=dict(original=raw_query, read_as=latin))
+            # «харуул», «2 дахь нь», «тийм үү», «өөр юу байна»: about the previous answer, never searched (12/26).
+            said, done, acted = self.talk_so_far(body.get('talk')) if fresh and not crisis_followup else None, None, None
+            if said is not None:
+                acted = talk_memory.act_of(conversation['resolved_query'])
+                done = said.do(acted) if acted else None
+                if done and done.get('ask'):
+                    # The question that is really asked: the refused one said again, the offered one accepted …
+                    about = done.get('of')
+                    conversation['resolved_query'] = done['ask']
+                    context_query, focus = (about.context or None, about.focus or None) if about is not None else (None, None)
+                    done = None
+            if fresh and not crisis_followup:
+                conversation['resolved_query'] = near_answer.slang(conversation['resolved_query'])      # «төлбөр нь хд вэ», «it нь …»
             context_elapsed = time.perf_counter() - context_started
 
             # «12 сарын 23-нд КУ-2 …» on a school day is read as that weekday's question; the reply names the date.
@@ -733,6 +1149,9 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                 written = self.staff_answer(text)
                 if written is not None:
                     return written
+                ruled = None if crisis_question(text) else self.rule_answer(text, said)
+                if ruled is not None:
+                    return ruled
                 gap = None if crisis_question(text) else self.not_recorded(text, before_topic)
                 if gap is not None:
                     return gap
@@ -813,6 +1232,9 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                         and topic_talk.stands_alone(conversation['resolved_query'], before_topic, context_query)
                         and getattr(rag, 'names_stored_answer', lambda *_: False)(database, conversation['resolved_query'])):
                     plan = planner.plan(conversation['resolved_query'])     # a question of its own, not about the thing before
+            if read is None and own is None and plan is not None and (plan.get('followup') or {}).get('rule') == 'followup_context' \
+                    and not crisis_question(asked) and self.not_recorded(asked, before_topic) is not None:
+                plan = None                     # «буруу байвал яах вэ» after one's own marks: joined with them it found the entrance papers
             if fresh and plan is not None and admin.answers.find(asked):
                 plan = read = None              # the staff's answer is to the question as asked, not to a reading of it
                 conversation['resolved_query'] = asked
@@ -915,11 +1337,20 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                                              '«Номын сан хэдэн цагт ажилладаг вэ?»')
                 return result
 
-            if readable and topic_talk.somebody_else(conversation['resolved_query']):
+            if done:
+                read = plan = dated = None
+                hint = ''
+                result = self.talk_reply(conversation['resolved_query'], done, said)
+            elif readable and topic_talk.somebody_else(conversation['resolved_query']):
                 # «үгүй, өөр хүн» repeated the same person's card (12/25 review).
                 read = None
                 result = self.wordless(conversation['resolved_query'], 'Хэний тухай асууж байгаагаа нэрээр нь бичнэ үү. Жишээ нь: '
                                        '«Б.Болормаа багш». Албан тушаал, анги, хичээлээр нь ч асууж болно.')
+            elif readable and read is None and dialogue and dialogue.which_one(conversation['resolved_query'], focus):
+                # «япон хэлний багш нар» named eight · «тэр багш хаана суудаг вэ»: asked back, never guessed (12/27).
+                names, wanted = dialogue.which_one(conversation['resolved_query'], focus)
+                focus = dict(focus, ask=wanted) if wanted else focus
+                result = self.wordless(conversation['resolved_query'], 'Аль багшийг асууж байна вэ? Нэрийг нь бичээрэй: ' + ', '.join(names) + '.')
             elif (readable and read is None and topic_talk.unclear(conversation['resolved_query'], talk=bool(context_query or focus))):
                 result = self.wordless(conversation['resolved_query'], 'Юуны тухай асууж байгаагаа нэмж бичнэ үү. Жишээ нь: '
                                        '«Номын сан хэдэн цагт ажилладаг вэ?»')
@@ -942,11 +1373,28 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                 # Stored again under the visitor's own wording, which the page sends back to be spoken.
                 result = rag._remember(result, False)
             else:
-                answers = [answer_one(part['query']) for part in plan['parts']]
+                answers = [self.last_look(answer_one(part['query']), part['query'], said) if fresh else answer_one(part['query']) for part in plan['parts']]
                 result = compose_parts(conversation['resolved_query'], plan, answers)
                 if not result.get('answer') and not result.get('referral'):
                     result = attach_referral(result, rag.referral, rules=rag.topic_rules, locate=rag._office_place)
                 result = rag._remember(result, False)
+            if said is not None and not done:
+                def apart(text):
+                    """The message read without the talk; only a sure answer counts (a stored one, a table, a rule)."""
+                    bare = planner.plan(text) if readable else None
+                    one = answer_one(bare['parts'][0]['query'] if bare is not None and bare['changed'] and not bare['compound'] else text)
+                    reason = str(one.get('reason_code') or '')
+                    one['query'] = text
+                    return one if reason in SURE_ANSWERS or reason.startswith('reception_') else None
+
+                result = self.within_talk(result, asked, said, apart)
+            if not done and fresh and dated is None and (plan is None or not plan['compound']):
+                result = self.last_look(result, asked, said)
+                result = self.talk_office(result, said, topic_talk.topic_of(asked, before_topic))
+                if said is not None and not result.get('answer') and result.get('suggestions') and len(asked.split()) <= 6:
+                    # Questions offered under «олдсонгүй» must be about the talk («чөлөө авах» got «Япон хэл хэдэн цаг үздэг вэ»).
+                    known = talk_memory._keys(asked + ' ' + said.spoken())
+                    result['suggestions'] = [one for one in result['suggestions'] if any(talk_memory._held(word, known) for word in near_answer.words_of(one)[0])]
             if dated is not None:
                 conversation['resolved_query'] = result['query'] = asked
                 result = rag._remember(result, False)
@@ -992,8 +1440,26 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             if result.get('reason_code') == 'safety_support':
                 # Not the visitor's words: a long message cut at 300 characters lost the crisis sentence.
                 result['context_query'] = ABUSE_CONTEXT if abuse_question(conversation['resolved_query']) else CRISIS_CONTEXT
+            about = result.pop('talk_about', None)
+            if about is not None:
+                # An answer given again, in part or in full leaves the talk where that answer was.
+                result['context_query'], result['focus'] = about.context or about.asked, about.focus
+                of_item = dialogue.item((done or {}).get('item')) if dialogue else None
+                if of_item:                     # «2 дахь нь юу вэ»: the talk is about that one now («эрхлэгч нь хэн бэ»)
+                    result['context_query'], result['focus'] = of_item
             if latin:
                 result['latin_script'] = dict(original=raw_query, read_as=latin)   # «Ингэж ойлголоо: …»
+            if result.get('reason_code') != 'safety_support':
+                result['turn_id'] = talks.keep(talk_memory.Entry(
+                    asked=raw_query if not latin else latin, read=str(result.get('read_as') or conversation['resolved_query']),
+                    text=result.get('answer') or '', reason=str(result.get('reason_code') or ''), kind=str(result.get('answer_kind') or ''),
+                    faq=str(result.get('answer_faq_id') or ''), citations=result.get('citations') or [], context=result.get('context_query') or '',
+                    focus=result.get('focus') or {}, offers=list(result.get('suggestions') or []), whole=result.pop('talk_whole', ''),
+                    act=acted.kind if done else '', of=about.turn_id if about is not None else '', item=(done or {}).get('item') or '',
+                    office=re.sub(r'\s*\(.*', '', str((result.get('referral') or {}).get('office') or (result.get('focus') or {}).get('office') or '')),
+                    place=str((result.get('referral') or {}).get('office') or '')))
+                if str(result.get('answer') or '').rstrip().endswith('…'):
+                    result['more'] = 'Бүтнээр нь'
             context_started = time.perf_counter()
             if 'clarification_id' in body:
                 result_corpus = (result.get('rag') or {}).get('corpus_id')
@@ -1009,23 +1475,8 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                     result['knowledge'] = knowledge.place(result, conversation['resolved_query'])
                 except Exception:
                     pass
-            try:
-                question_log.record(raw_query, result, seconds=time.perf_counter() - asked_started,
-                                    input_kind={'raw_stt': 'voice', 'edited_stt': 'edited_voice'}.get(input_lineage['kind'], 'typed'),
-                                    follow_up=bool(context_query), release=result.get('package_id'),
-                                    no_log=no_log, notice_version=public['notice_version'])
-            except TypeError:
-                pass    # a log without the no_log switch records nothing rather than ignore a visitor's «Хадгалуулахгүй»
-            # A visitor who chose «Хадгалуулахгүй» is not asked for a rating either. The question itself is held (in
-            # memory, until the rating or token_minutes) only for the school's B2 review queue when that is on.
-            shown = any(isinstance(value, str) and value.strip() for value in (
-                result.get('answer'), (result.get('clarification') or {}).get('question'), result.get('message')))
-            if not no_log and shown and not (result.get('clarification') or {}).get('options'):
-                held = raw_query if getattr(question_log, 'review_queue', False) is True else None
-                token = feedback.issue(result, held)
-                if token:
-                    result['feedback_token'] = token
-            return result
+            return result, dict(kind={'raw_stt': 'voice', 'edited_stt': 'edited_voice'}.get(input_lineage['kind'], 'typed'), read=latin or plain_query,
+                                typed='clarification_id' not in body and not acted and not done and dated is None)
 
         def rate_answer(self, body):
             """«Тус болсон уу?» / «буруу / дутуу» for one shown answer: a week's count, no text (answer_feedback.py)."""

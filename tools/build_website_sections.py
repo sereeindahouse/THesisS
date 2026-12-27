@@ -24,7 +24,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from CORE.client_tab_corpus import flight_records  # noqa: E402
 from privacy_filter import MOBILE  # noqa: E402
+from school_rules import chapters  # noqa: E402
 from website_sections import SECTIONS_PATH  # noqa: E402
 
 MIN_TEXT = 60
@@ -216,6 +218,52 @@ def html_file(recorded, release_data):
     return next(iter(sorted(release_data.rglob(path.name))), None) if path.name else None
 
 
+def student_tabs(page):
+    """The four tabs of https://nmct.edu.mn/student, which a reader opens by a click: their Mongolian text stands as data
+    inside the saved page, not in its visible text (12/26: the chat knew none of the clubs)."""
+    def content(node):
+        if isinstance(node, dict):
+            if isinstance(node.get('clubs'), dict) and isinstance(node.get('lifeSkills'), dict):
+                return node
+            node = list(node.values())
+        return next(filter(None, map(content, node)), None) if isinstance(node, list) else None
+
+    def said(node):
+        # «*Цэрэгжилтийн хөтөлбөр*-т»: bold marks, and the ending written after them.
+        text = re.sub(r'\*-?', '', flat(node.get('mn'))) if isinstance(node, dict) else ''
+        return '' if MOBILE.search(text) else text
+
+    found = next(filter(None, (content(record) for record in flight_records(page).values())), None)
+    if not found:
+        return []
+    clubs, research, skills, council = (found.get(name) or {} for name in ('clubs', 'research', 'lifeSkills', 'council'))
+    texts = [(clubs, [said(clubs.get('yearBadge'))]
+              + [said(group['title']) + ': ' + ', '.join(said(club['name']) for club in group['clubs']) for group in clubs.get('categories', ())]
+              + [said(item['text']) for item in clubs.get('features', ())]),
+             (research, [said(research.get('intro')), said(research.get('detail'))]),
+             (skills, [part for program in skills.get('programs', ())
+                       for part in (said(program['title']) + ' — ' + said(program['audience']), said(program['description']))]),
+             (council, [said(council.get('aboutText'))] + [said(rule) for rule in council.get('rules', ())]
+              + [said(notice['title']) + ': ' + said(notice['text']) for notice in council.get('notices', ())])]
+    return [dict(heading=said(tab['label']), label='', parent='',
+                 text='\n'.join(re.sub(r'[^\w\s.,:;«»"()&–—%!?+/№-]', '', line).strip() for line in [said(tab.get('description')), *lines] if line))
+            for tab, lines in texts if tab.get('enabled') and said(tab.get('label'))]
+
+
+def rule_sections(connection):
+    """The school's rules, chapter by chapter, from their transcription (CORE/document_corpus.py) in the newest saved run."""
+    if not connection.execute("select 1 from sqlite_master where name='document_extractions'").fetchone():
+        return []
+    rows = connection.execute(
+        'select e.url, e.version, e.payload_json from document_extractions e join crawl_runs r on r.run_id = e.run_id '
+        'order by r.retrieved_at, e.version').fetchall()
+    newest = {url: (version, json.loads(payload)) for url, version, payload in rows}
+    return [dict(url=url, version=version, title=document['title'], retrieved_at=document.get('retrieved_at') or '', heading=heading,
+                 text=text, label='', parent='')
+            for url, (version, document) in sorted(newest.items()) for heading, text in chapters(url, document['passages'])
+            if not MOBILE.search(text)]
+
+
 def build(website_database):
     """([section dict], [(url, how it was cut, sections)]) for the latest version of every saved page."""
     website_database = Path(website_database)
@@ -252,9 +300,15 @@ def build(website_database):
                                  if key(item['heading']) != key(part['heading'])]
                         known = {key(item['heading']) for item in parts}
                         parts += [dict(item, parent=part['heading']) for item in inner if key(item['heading']) not in known]
+            if url == 'https://nmct.edu.mn/student':
+                row = connection.execute('select html_path from captures where url=? and version=? order by rowid desc', (url, version)).fetchone()
+                path = html_file(row[0], release_data) if row else None
+                tabs = student_tabs(path.read_text(encoding='utf-8', errors='replace')) if path else []
+                parts = tabs + [part for part in parts if key(part['heading']) not in {key(tab['heading']) for tab in tabs}]
             report.append((url, how, len(parts)))
             for part in parts:
                 sections.append(dict(url=url, version=version, title=title, retrieved_at=retrieved_at or '', **part))
+        sections += rule_sections(connection)
     return sections, report
 
 

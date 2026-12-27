@@ -242,6 +242,7 @@ function renderTurn(turn, result) {
     target.append(renderAnswer(lead || (where ? "Энэ талаар мэдээлэл олдсонгүй." : "Энэ асуултын хариу олдсонгүй.")));
     if (where) target.append(el("p", where, "where"));
   }
+  if (typeof result.more === "string" && result.more) target.append(optionButtons([result.more], text => submit(text)));     // the rest of a long text, one press away
   const cards = teacherCards(result.teacher_cards); if (cards) target.append(cards);
   const clarify = (result.clarification?.options || []).map(option => {
     if (typeof option?.question !== "string") return null;
@@ -542,7 +543,10 @@ async function ask(turn) {
     const context = !turn.clarification && prior?.result && Date.now() - (prior.answeredAt || 0) < 600000 ? (prior.result.context_query || prior.result.question_plan?.followup?.rewritten || prior.result.query || prior.query) : null;
     // 12/24: whom, which class, office or day the talk is about (dialogue_focus.py), so «имэйл нь?» stays about that person.
     const focus = prior?.result && Date.now() - (prior.answeredAt || 0) < 600000 ? prior.result.focus : null;
-    const result = await api("/api/route", { query: turn.query, ...(turn.clarification ? { clarification_id: turn.clarification.id } : {}), ...(turn.transcriptionId ? { transcription_id: turn.transcriptionId } : {}), ...(typeof context === "string" && context.trim() ? { context_query: context.slice(0, 300) } : {}), ...(focus && Object.keys(focus).length ? { focus } : {}), ...(questionLog.enabled && noLogChosen() ? { no_log: true } : {}) }, 120000);
+    // 12/26: the numbers of the replies shown here, so «бүтнээр нь», «2 дахь нь», «тийм үү» are about what was just said
+    // (talk_memory.py). The server keeps its own replies for an hour, in memory only; no text goes back from here.
+    const talk = turns.slice(0, turns.indexOf(turn)).filter(one => one.result?.turn_id && Date.now() - (one.answeredAt || 0) < 3600000).slice(-12).map(one => one.result.turn_id);
+    const result = await api("/api/route", { query: turn.query, ...(talk.length ? { talk } : {}), ...(turn.clarification ? { clarification_id: turn.clarification.id } : {}), ...(turn.transcriptionId ? { transcription_id: turn.transcriptionId } : {}), ...(typeof context === "string" && context.trim() ? { context_query: context.slice(0, 300) } : {}), ...(focus && Object.keys(focus).length ? { focus } : {}), ...(questionLog.enabled && noLogChosen() ? { no_log: true } : {}) }, 120000);
     turn.answeredAt = Date.now();
     if (turn.clarification) ownedClarifications.delete(turn.clarification.id);
     const id = result.conversation?.clarification_id;
