@@ -159,6 +159,11 @@ class PointTests(unittest.TestCase):
         found = talk(*(entries or [entry('юу бүрдүүлэх вэ', LIST)]), **more).point(question)
         return found and found['lines']
 
+    def test_a_question_of_all_gets_the_line_on_all(self):
+        told = 'Япон руу явах:\n• Бүх хүүхдүүд явахгүй.\n• Ахлах курсийн оюутнууд Япон руу дадлагаар явна.\n• Сүүлийн 3 жилд 178+ оюутан Япон руу явсан.'
+        found = talk(entry('япон явдаг уу', told)).point('Япон руу бүх оюутан явдаг уу?')
+        self.assertTrue(found['lines'][0].startswith('Бүх хүүхдүүд явахгүй'), found['lines'])
+
     def test_the_line_that_says_it(self):
         self.assertEqual(self.ask('хураамж нь хэд вэ'), ['Бүртгэлийн хураамж: 30,000 төгрөг.'])
         self.assertEqual(self.ask('хэзээ авчрах вэ'), ['Эссэ — бичгийн шалгалтын өдөр биечлэн авчирна.'])

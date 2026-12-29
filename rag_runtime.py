@@ -2359,7 +2359,8 @@ class ChatRAG:
             told = self._stored_faqs(database, result['package_id']).get(self.NEXT_ROUND_FAQ) if database is not None else None
             if told is not None:
                 return self._route_question(database, told['question'], allow_draft=allow_draft) | dict(query=query)
-        if self.policy.enabled and self.NEXT_YEAR.search(query) and self.ADMISSION.search(query):
+        # «Дараа жил нь дүн муудвал хөнгөлөлт хасагдах уу» asks of a pupil already here, not of the next year's fee (12/29).
+        if self.policy.enabled and self.NEXT_YEAR.search(query) and self.ADMISSION.search(query) and not re.search(r'хасагд|муудв|муудс|буурв|буурс', query, re.I):
             result.update(route='E', answer=None, citations=[], candidates=[], clarification=None, related_sources=[],
                           suggestions=[], exact_matches=[], reason_code='future_admission_round_not_published',
                           message=('Ирэх жилийн төлбөрийн мэдээлэл олдсонгүй.' if re.search(r'төлбөр', query, re.I)

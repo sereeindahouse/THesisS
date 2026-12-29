@@ -16,12 +16,12 @@ own: it only chooses among the stored questions.
 import re
 
 from answer_types import expected_value, value_supported
-from talk_memory import STEPS, _KIND_OF_VALUE, _does, _held, _key, _keys, _nouns, plain
+from talk_memory import STEPS, _KIND_OF_VALUE, _does, _held, _key, _keys, _nouns, _tokens, plain
 
 # Who asks and small words of talk: they name no matter («манай хүү барилгын инженер гэж байна тэр ямар вэ»).
 _ASIDE = frozenset('''заавал хүү хүүд хүүгээ хүүхэд хүүхдээ хүүхдийг хүүхдэд хүүхдүүд охин охиноо охинд дүү дүүгээ ээж аав эцэг эх маань минь огт ерөөсөө эсвэл
     эсхүл гадаа сайн уучлаарай сонирхдог сонирхож сонирхоод сонссон сонсоод очоод ирээд гэвэл гээд байж юмсан жишээ жишээлбэл хамаагүй зүгээр
-    энд тэнд тийшээ ийшээ тэндээс тэрний түүнд тэрэнд тэрнээс түүний тэдний тэдэнд тэгвэл одоогоор ойрд ядаж танайд манайд танайхан сургууль
+    энд тэнд тийшээ ийшээ тэндээс тэрний түүнд тэрэнд тэрнээс түүний тэдний тэдэнд тэгвэл одоогоор ойрд ядаж танайд манайд танайхан сургууль коллеж коллежид коллежийн шмтк
     яах яадаг яана яасан дараа сургуульд сургуулийн сургуулиас орох ороход орохын орж ороод элсэх элсээд гэхээр үеэр үед байвал болвол болдог чухал гол голдуу ихэвчлэн'''.split())
 # What a stored wording may add without having been said: it is true of any question to this school.
 _GENERAL = frozenset(map(_key, '''оюутан оюутны сургалт хичээл элсэлт элсэх суралцах сурах боломж онцлог тухай танилцуулах тайлбарлах
@@ -32,7 +32,7 @@ _OF_FIELD = re.compile(r'(?<!\w)(?:анги|мэргэж|хөтөлбөр|тэн
 _ACT_FORM = re.compile(r'(\w*[аэоө]х)(?:[аэоө]д|[аэоө][аэоө]р|ийн|ын|ийг|ыг|тай|тэй|той)|(\w{3,}[жч])')
 _BEGINS = re.compile(r'(?:эхл|эхэл|дуус|болох|болдог|явагд|зохион)\w*')
 _ASKS = {name: re.compile(pattern) for name, pattern in dict(
-    count=r'(?<!\w)(?:хэд|хэдэн|хэддүгээр|хичнээн)(?!\w)', when=r'(?<!\w)(?:хэзээ|хэдийд|хэдэд|хэдээс)(?!\w)', where=r'(?<!\w)(?:хаана|хаанаас|хаашаа)(?!\w)',
+    count=r'(?<!\w)(?:хэд|хэдэн|хэддүгээр|хичнээн)(?!\w)', when=r'(?<!\w)(?:хэзээ|хэдийд|хэдэд|хэдээс|(?:хэддүгээр|хэдэн|аль)\s+сар\w*)(?!\w)', where=r'(?<!\w)(?:хаана|хаанаас|хаашаа)(?!\w)',
     who=r'(?<!\w)(?:хэн|хэнд|хэнтэй|хэнээс)(?!\w)', which=r'(?<!\w)(?:ямар|аль)(?!\w)',
     how=r'(?<!\w)(?:яаж|хэрхэн)(?!\w)', why=r'(?<!\w)яагаад(?!\w)').items()}
 _WORTH = re.compile(r'(?<!\w)(?:цалин|төлбөр|хураамж|үнэ|хөнгөлөлт)')
@@ -44,7 +44,7 @@ _FORMS = tuple((re.compile(asked), re.compile(told)) for asked, told in (
     (r'(?<!\w)(?:хаана|хаашаа|хаанаас)(?!\w)', r'(?<!\w)(?:хаана|хаашаа|хаанаас|байршил|хаяг)'),
     (r'(?<!\w)(?:хэн|хэнд|хэнтэй|хэнээс)(?!\w)', r'(?<!\w)(?:хэн|хэнд|хэнтэй|хэнээс)(?!\w)'),
     (r'(?<!\w)яагаад(?!\w)', r'(?<!\w)яагаад(?!\w)'),
-    (r'(?<!\w)(?:хэзээ|хэдийд|хэдэнд)(?!\w)', r'(?<!\w)(?:хэзээ|хэдийд|хэдэн\s+сард|хугацаа|өдөр)'),
+    (r'(?<!\w)(?:хэзээ|хэдийд|хэдэнд)(?!\w)', r'(?<!\w)(?:хэзээ|хэдийд|(?:хэддүгээр|хэдэн|аль)\s+сар|хугацаа|өдөр)'),
 ))
 _SUM = re.compile(r'(?<!\w)(?:төлбөр|хураамж|үнэ|цалин|мөнгө)\w*\s+(?:нь\s+)?(?:хэд|хэдэн\s+төгрөг|хэр)(?!\w)')
 _MONEY = re.compile(r'\d[\d\s,.]*\s*(?:төгрөг|₮|¥|иен|мянга|сая)|\d\s*%')
@@ -131,7 +131,12 @@ def _same_kind(question, wordings, answer):
         return False
     if _SUM.search(said) and not _MONEY.search(answer):
         return False
+    if _HOW_MANY.search(said) and not (_HOW_MANY.search(wordings) or 'count' in _asks(wordings)):
+        return False
     for asked, told in _FORMS:
+        # «Бүртгэл … 4-р сарын 23-ны 18:00 хүртэл» says when it ends, whatever the stored question asks (12/29).
+        if asked.pattern.startswith(r'(?<!\w)(?:хэзээ') and re.search(r'(?<!\w)(?:дуус|хаа|эхэл|эхл)', said) and re.search(r'сарын\s+\d+\S*\s+(?:\S+\s+){0,6}?хүртэл', answer.casefold()):
+            continue
         if asked.search(said) and not (told.search(wordings) or asked.pattern.startswith(r'(?<!\w)(?:яаж') and STEPS.search(answer.casefold())):
             return False
     return True
@@ -190,13 +195,128 @@ def best(question, faqs, close, talk=''):
 
 
 # Who asks («9-р анги төгссөн сурагч …»; the grade itself is checked with the numbers) and «гитар тоглох дугуйлан».
-_WHO_ASKS = frozenset(map(_key, 'анги төгссөн төгсөөд төгсөх төгсвөл төгсөж сурагч хүүхэд тоглох одоо ирэх танай манай'.split()))
+_WHO_ASKS = frozenset(map(_key, 'анги төгссөн төгсөөд төгсөх төгсвөл төгсөж сурагч хүүхэд тоглох одоо ирэх танай манай сурагчид хүүхдүүд оюутнууд'.split()))
 # Words that name nothing a stored answer could speak of: «төгсөхийн тулд», «таван удаа», «… инженерийн тэнхим» beside the field itself.
 _NAMES_NOTHING = re.compile(r'(?:тулд|цааш|цаашид|ёстой|буй|буюу|хамаатай|инженер\w*|тэнхим\w*|нэг|хоёр|гурван?|дөрөв|дөрвөн|таван?|зургаан?|долоон?|найман?|есөн|арав|арван)')
 
 
 # These make it another case with another rule: «шилжин орох сурагч», «дахин өгөх».
 _ANOTHER_CASE = re.compile(r'(?:шилж|дахи)\w*')
+# The field of study a question names. Enrolment, papers and work after graduation are the same for every field.
+FIELD_NAME = re.compile(r'(?:компь?ютер|ухаан|механик|барилг|цахилгаан|хими|электрон|инженер|хөтөлбөр|тэнхим|мэргэжил|мэргэжл|чиглэл)\w*')
+# What is left of «ШМТК-ийг», and small words that name nothing.
+_LEFT_OVER = re.compile(r'(?:ийн|ийг|ын|ыг|ийнх|руу|рүү|шууд|ер|нийт|нэгэн|зэрэг|үнэн|улс|нэрэмжит|байгалийн|ухааны|сан(?:д|г|гийн|гаас|гаар|тай)?)')
+_WHICH_DAY = re.compile(r'(?<!\w)(?:хэдэн|аль|ямар)\s+гар[аи]г')
+_FIELDS = tuple(re.compile(r'(?<!\w)' + name) for name in ('компь?ютер', 'механик', 'барилг', 'цахилгаан', 'хими', 'электрон'))
+_IS_THERE = re.compile(r'(?<!\w)(?:байдаг|байгаа|байна|бий)\s*(?:уу|юу|юм\s+уу)\W*$')
+_WHICH_ONES = re.compile(r'(?:сургууль\w*\s+)?(?:ямар|хэдэн)(?!\w)')
+_LISTED = ('клуб', 'дугуйлан', 'мэргэж', 'тэнхим', 'лаборатор')
+# A paper the school gives out: what is brought for another one is no help («үнэмлэх авахад зураг авч очих уу» and the entrance papers).
+_PAPERS = tuple(re.compile(r'(?<!\w)' + name) for name in (r'оюутны\s+(?:\S+\s+)?үнэмлэх', 'тодорхойлолт', r'(?:дүнгийн\s+)?хуулга', 'лавлагаа'))
+_ONLINE = re.compile(r'(?<!\w)(?:онлайн|цахим(?!\s+шуудан))')
+_HOW_MANY = re.compile(r'(?<!\w)хэр\s+(?:олон|их\s+(?:сурдаг|суралцдаг))(?!\w)')
+# A fine, a room or a meal is not paid by the rules on tuition; a job is not got at the entrance interview (12/29 review).
+_OTHER_PAY = re.compile(r'(?<!\w)(?:номын\s+сан|торгуул|дотуур\s+байр|хоол)')
+_WORK = re.compile(r'(?<!\w)(?:ажил|ажлын|компани|дадлаг|тэтгэлэг|виз)')
+_SIGN_UP = re.compile(r'(?<!\w)(?:бүртг|элсэлт)')
+_INTERVIEW = re.compile(r'(?<!\w)ярилцлаг')
+_RELIEF = re.compile(r'(?<!\w)(?:хөнгөлөлт|тэтгэл[эг])')
+
+
+# A firm that wants to take students, not a student who looks for one.
+_FIRM = re.compile(r'(?<!\w)(?:манай|манайх|бидний)\s+(?:(?!аав|ээж|эцэг|эх(?!\w)|нөхөр|эхнэр|хамаат|өвөө|эмээ|хүү|охин|охи|дүү|ах|эгч|найз|анги|оюут|сурагч|сургууль|төгс|япон|аймаг|сум(?:ын|анд|аас)?(?!\w)|хот|ойр|тосгон|нутаг|нутг|гэр(?!\w))\S+\s+){0,2}?(?:компани|байгууллаг|үйлдвэр|фирм)(?!\w*\s+(?:их|олон|байдаг|бий|байгаа|ажилладаг)(?!\w))')
+# Who asks of getting in or paying asks for themselves or a child, whoever sends them there (12/29 review).
+_STUDIES = re.compile(r'(?<!\w)(?:элс|намайг|суралц|сурах|сургалтын\s+төлбөр|бичиг\s+баримт|шалгалт)')
+# What a firm asks, said without the firm: «оюутнуудаас зуны дадлагад авах боломжтой юу».
+_TAKES = re.compile(r'(?<!\w)(?:дадлагад\s+ав|дадлага\w*\s+хийлгэ|оюутн\w*(?:аас|ыг)(?:\s+\S+){0,5}?\s+(?:ав(?:ах|ч|маар|ъя)(?!\w)|хийлгэ))')
+# And how the model words it: «Барилгын компани сургуультай хамтран ажиллах хүсэлтэй бол …».
+_WISHES = re.compile(r'(?<!\w)(?:компани|байгууллага|үйлдвэр)\w*\s+(?:\S+\s+)?(?:сургууль|коллеж)\w*\s+хамтран')
+_TRANSFER = re.compile(r'(?<!\w)шилж\w*\s+(?:элс|суралц)|(?:сургуулиас|коллежоос|коллежээс)(?:\s+\S+){0,6}?\s+шилж')
+# Leaving this school, or another programme of it, is no transfer from another school (12/29 review).
+_AWAY = re.compile(r'анги\w*\s+(?:руу|рүү)|(?:танай|манай|энэ)\s+(?:сургуулиас|коллежоос|коллежээс)|өөр\s+(?:\S+\s+)?(?:сургууль|коллеж)\s+(?:руу|рүү)|өөр\s+(?:тийш|сургуульд)'
+                   r'|их\s+сургуул(?:ьд|ь\s+(?:руу|рүү))\s+(?:\S+\s+)?шилж|мэргэжил\w*\s+(?:руу|рүү|солих)')
+
+
+def asks_as_firm(question):
+    return bool(_FIRM.search(question.casefold())) and not _STUDIES.search(question.casefold())
+
+
+def for_firm(question, talk):
+    """The question with the firm the visitor said they come from («Манайх барилгын компани, …»), when the model left it out."""
+    said = question.casefold()
+    if _TAKES.search(said) and not _FIRM.search(said) and any(asks_as_firm(one) or _WISHES.search(one.casefold()) for one in talk):
+        return 'Манай компани ' + question[:1].lower() + question[1:]
+    return question
+
+
+def of_transfer(question, faqs):
+    """(id, sentence) of the stored answer that says how a transfer from another school is decided, for a question about one: the
+    general papers and exams never speak of it (12/29)."""
+    if _TRANSFER.search(question.casefold()) and not _AWAY.search(question.casefold()):
+        for faq_id, faq in sorted(faqs.items()):
+            if 'шилж' in faq['question'].casefold() and 'сургуул' in faq['question'].casefold():
+                said = next((one.strip() for one in re.split(r'(?<=[.!?])\s+|\n', faq['answer']) if 'шилж' in one.casefold()), '')
+                if said:
+                    return faq_id, said
+    return '', ''
+
+
+def _another_case(question, told):
+    """Whether a question is of a case («шилжин орох», «дахин өгөх») that a text never speaks of, in any form of the word."""
+    return any(re.search(r'(?<!\w)' + root, question.casefold()) and not re.search(r'(?<!\w)' + root, told.casefold()) for root in (r'шилж(?!үүл)', 'дахи'))
+
+
+def spoken_of(question, faq):
+    """How much of what a question names and asks a stored answer speaks of; what is done counts twice («хичээллэдэг» beside «клуб»)."""
+    told = f"{faq.get('question') or ''} {faq.get('answer') or ''}"
+    keys, (nouns, verbs) = _keys(told), words_of(question)
+    return sum(_held(word, keys) for word in dict.fromkeys(nouns)) + 2 * sum(_does(word, told) for word in dict.fromkeys(verbs))
+
+
+def by_what_they_say(question, ids, faqs):
+    """The ids in the model's own order, but one that speaks of clearly more of what is asked (two things or more) before the others."""
+    said = {one: spoken_of(question, faqs[one]) for one in ids}
+    first = next((one for one in ids if said[one] >= said[ids[0]] + 2 and said[one] == max(said.values())), None)
+    return ids if first is None else [first] + [one for one in ids if one != first]
+
+
+def helps(question, faq):
+    """Whether a stored answer the model only holds to be of use says something about what is asked, beyond the subject both share:
+    the library's size is no help with «оюутны үнэмлэхгүй бол номын санд сууж болох уу», nor the entrance exam with a retake (12/29)."""
+    title, answer = faq.get('question') or '', faq.get('answer') or ''
+    if 'олдсонгүй' in answer.split('\n')[0].casefold():
+        return False                        # «олдсонгүй» twice is no help
+    if any(name.search(question.casefold()) and not name.search((title + ' ' + answer).casefold()) for name in _PAPERS):
+        return False
+    keys, own = _keys(title + ' ' + answer), _keys(title)
+    nouns, verbs = words_of(question)
+    fields = [name for name in _FIELDS if name.search(question.casefold())]
+    if _another_case(question, title + ' ' + answer) or fields and any(name.search(title.casefold()) for name in _FIELDS) \
+            and not any(name.search(title.casefold()) for name in fields):
+        return False
+    if _RELIEF.search(question.casefold()) and _RELIEF.search(title.casefold()) and not _OTHER_PAY.search(question.casefold()):
+        return True                         # what discounts there are helps whoever asks of one more
+    if _ONLINE.search(question.casefold()) and _ONLINE.search(title.casefold()) and _SIGN_UP.search(question.casefold()):
+        return True                         # «онлайнаар бүртгүүлэх үү» and the steps of the «цахим бүртгэл»
+    if _INTERVIEW.search(question.casefold()) and _INTERVIEW.search(title.casefold()) and 'асуу' in question.casefold() and not _WORK.search(question.casefold()):
+        return True                         # what is asked at the interview: how it goes and what is looked at there
+    if _IS_THERE.search(question.casefold()) and _WHICH_ONES.match(title.casefold()) and any(root in question.casefold() and root in title.casefold() for root in _LISTED):
+        return True                         # and the list of clubs whoever asks for one («анимэ клуб байдаг уу»)
+    rest = [word for word in nouns if not (FIELD_NAME.fullmatch(word) or _LEFT_OVER.fullmatch(word) or _held(word, own) or _held(word, _GENERAL)
+                                            or _held(word, _WHO_ASKS) or _KIND_OF_VALUE.fullmatch(word) or _NAMES_NOTHING.fullmatch(word))]
+    # «Бэлтгэл курс байдаг уу» is not helped by a text on the years of study, which are called курс too (12/29).
+    rest = [word for word in rest if not re.fullmatch(r'курс\w*', word)] or rest
+    if _WHICH_DAY.search(question.casefold()):
+        rest = [word for word in rest if not re.fullmatch(r'гар[аи]г\w*', word)]
+    if rest:
+        return any(_held(word, keys) and not _ANOTHER_CASE.fullmatch(word) for word in rest)
+    acts = [word for word in verbs if not (_does(word, title) or _held(word, _WHO_ASKS) or _BEGINS.fullmatch(word))]
+    if any(_does(word, answer) for word in acts):
+        return True
+    # Nothing is asked beyond the subject («Барилгын мэргэжил байдаг уу»): then the text must speak of that very field.
+    told = (title + ' ' + answer).casefold()
+    return (any(_does(word, told) for word in verbs) or (all(name.search(told) for name in fields) if fields else any(_held(word, keys) for word in nouns))) \
+        and all(_held(word, _GENERAL) for word in acts) and unsaid(question, faq) != ['?']
 
 
 def unsaid(question, faq, picked=False):
@@ -206,9 +326,16 @@ def unsaid(question, faq, picked=False):
     wordings = ' '.join(text for text in [faq.get('question', ''), *(faq.get('question_aliases') or ())] if text)
     told = wordings + ' ' + (faq.get('answer') or '')
     keys, (nouns, verbs) = _keys(told), words_of(question)
+    if asks_as_firm(question) and not _FIRM.search(told.casefold()):
+        return ['компани']
     verbs += [word for word in nouns if re.fullmatch(r'\w{3,}[аэоө]х', word)]
     nouns = [word for word in nouns if word not in verbs]
-    missing = [word for word in nouns if not (_held(word, keys) or _held(word, _GENERAL) or _held(word, _WHO_ASKS) or _KIND_OF_VALUE.fullmatch(word)
+    cases = re.compile('шилж(?!үүл)|дахи') if not _another_case(question, told) else None
+    # What holds for every field of study answers a question that names one («Барилгаар төгсөөд Монголд ажиллаж болох уу»), but not
+    # how many, who or where there.
+    others = [word for word in nouns if not (FIELD_NAME.fullmatch(word) or _LEFT_OVER.fullmatch(word) or _held(word, _GENERAL) or _held(word, _WHO_ASKS))]
+    every_field = picked and (any(_held(word, keys) for word in others) or any(_does(word, told) and not _held(word, _GENERAL) for word in verbs)) and not _asks(question) & {'count', 'who', 'where'} and not any(name.search(told.casefold()) for name in _FIELDS)
+    missing = [word for word in nouns if not (_LEFT_OVER.fullmatch(word) or cases and cases.match(word) or every_field and FIELD_NAME.fullmatch(word) or _held(word, keys) or _held(word, _GENERAL) or _held(word, _WHO_ASKS) or _KIND_OF_VALUE.fullmatch(word)
                                                 or _NAMES_NOTHING.fullmatch(word))]
     acts = [word for word in verbs if not (_does(word, told) or _held(word, _GENERAL) or _held(word, _WHO_ASKS) or _BEGINS.fullmatch(word))]
     # Chosen by the model: another word for one thing or act will do («медаль авсан» for «амжилт үзүүлсэн»), never for the thing asked («хэдэн давхарт»).
@@ -218,6 +345,11 @@ def unsaid(question, faq, picked=False):
         missing = acts = []
     missing = missing + acts
     return missing or ([] if _same_kind(question, wordings.casefold(), faq.get('answer') or '') else ['?'])
+
+
+def same_kind(question, faq):
+    """Whether a text gives the kind of thing a question asks for: an hour for «хэзээ», a place for «хаана»."""
+    return _same_kind(question, (faq.get('question') or '').casefold(), faq.get('answer') or '')
 
 
 def asks_whom_or_where(question):
@@ -234,6 +366,13 @@ def names_something(missing, question):
 def is_near(question, missing):
     """Whether a stored answer that leaves ``missing`` of a question unsaid (``unsaid``) is still about its subject: at least half of it."""
     return missing == ['?'] or len(missing) * 2 <= sum(map(len, words_of(question)))
+
+
+def no_act(question, answer):
+    """Whether sentences of the site never speak of what the question's own verb asks: «ямар материал бүрдүүлэх вэ» got a sentence on
+    textbooks made together with another school (12/29)."""
+    acts = [word for word in words_of(question)[1] if not (_held(word, _GENERAL) or _held(word, _WHO_ASKS) or _BEGINS.fullmatch(word))]
+    return bool(acts) and not any(_does(word, answer) for word in acts)
 
 
 def thin(question, answer):

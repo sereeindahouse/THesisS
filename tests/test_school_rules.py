@@ -48,6 +48,11 @@ class RuleTests(unittest.TestCase):
         self.assertIn('90–94', self.rules.find('C дүнг сайжруулж A авахад хэдэн оноо хэрэгтэй', graded=True)['answer'])     # the talk before is said too
         self.assertIn('нийтлээгүй', self.rules.find('C дүнг сайжруулж болох уу')['answer'])
         self.assertTrue(self.rules.find('дахин өгч болох уу', graded=True)['answer'].startswith('Дахин шалгалт'))
+        self.assertTrue(self.rules.find('Математикийн хичээлийн дахин шалгалтыг өгч болох уу?')['answer'].startswith('Дахин шалгалт'))
+        self.assertTrue(self.rules.find('Дахин шалгалтад бас унавал яах вэ?')['answer'].startswith('Дахин шалгалт'))
+        self.assertNotIn('F буюу', self.rules.find('Нөхөн шалгалт хэзээ авдаг вэ?')['answer'].split('\n')[0])
+        for other in ('Ерөнхий шалгалтын нөхөн шалгалт хэзээ авдаг вэ?', 'Элсэлтийн шалгалтад дахин шалгалт өгч болох уу?', 'ЭЕШ дахин шалгалт байдаг уу', 'JLPT дахин шалгалт байдаг уу'):
+            self.assertIsNone(self.rules.find(other), other)
         self.assertTrue(self.rules.find('тэгээд дахиад үзэж болох уу', graded=True)['answer'].startswith('Дахин шалгалт'))
         self.assertIn('ирц', self.rules.find('3 удаа тасалвал яах вэ')['answer'])
         self.assertIn('0–59', self.rules.find('шалгалтад унсан бол яах вэ')['answer'])

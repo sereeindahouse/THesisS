@@ -16,6 +16,10 @@ is sent.
 What comes back is checked before it is used (``checked``): no class, year, grade or person that nobody has said, none that was
 said left out, and the same kind of question (who, when, how much, where).
 
+Since 12/28 the list also holds the questions the school's tables answer (table_questions.py), and the model names two more things for a
+question no text answers: up to two listed questions that would still help (``near``) and the office that handles the matter
+(``office``, from config/referral.json), so «олдсонгүй» comes with the right door and without questions about something else.
+
 When the model is off, slow, out of its free daily share or says something that does not fit, ``read`` gives None and the
 rules' own reply stands.
 """
@@ -32,10 +36,12 @@ import time
 import urllib.error
 import urllib.request
 
+from latin_query import one_letter_off
 import latin_words
 from near_answer import _asks
 from question_log import mask, sensitive_topics
 from question_router import credential_value_request, personal_record_request
+from talk_memory import _held, _keys, _nouns
 
 CONFIG_PATH = 'config/question-reader.json'
 CREDENTIALS = 'runtime/gemini-credentials.dpapi'
@@ -45,22 +51,24 @@ KINDS = ('question', 'about_answer', 'chat', 'unclear')
 # What a message about the shown answer asks for, said in words talk_memory.act_of reads.
 ACTS = dict(full='Бүтнээр нь харуул', next='Цааш нь', again='Дахиад хэлээч', short='Товчхон хэл', source='Хаанаас авсан бэ',
             sure='Тийм үү', first='Эхний асуулт руугаа буцъя')
-TURNS, ANSWER_CHARS, EARLIER_CHARS, QUESTIONS, QUESTION_CHARS, HINT_CHARS = 4, 700, 160, 4, 220, 90
+TURNS, ANSWER_CHARS, EARLIER_CHARS, QUESTIONS, QUESTION_CHARS, HINT_CHARS, NEAR, MORE = 4, 700, 160, 4, 220, 140, 2, 2
 
 GUIDE = '''You read messages that visitors type to the information desk of a Mongolian engineering college (ШМТК, «Шинэ Монгол технологийн коллеж», a kosen). You never answer them. You only say which question the visitor means, so that a search in the school's own texts can answer it.
 
 Visitors are pupils, parents and students. They write short, with typing mistakes, slang, without vowels, in Latin letters (tulbur = төлбөр, hed ve = хэд вэ, bgaa = байгаа, 1r kurs = 1-р курс, ordog = ордог, IT / айти / программ хангамж = компьютерын ухаан), and they leave out what was already said in the talk.
 
 Give back JSON:
-- kind: "question" when something about the school is asked, also when it is only implied («би 9 төгсөх гэж байгаа» = may I enrol after grade 9); "about_answer" when the visitor wants the assistant's LAST answer itself shown whole, continued, repeated, shortened, its source, or asks «is that so»; "chat" for greetings, thanks, or talk with nothing asked; "unclear" when even the talk does not show what is meant.
+- kind: "question" when something about the school is asked, also when it is only implied («би 9 төгсөх гэж байгаа» = may I enrol after grade 9); "about_answer" when the visitor wants the assistant's LAST answer itself shown whole, continued, repeated, shortened, its source, or asks «is that so», and names nothing else: going back to an earlier thing of the talk («нөгөө үнэмлэх, хаана очих вэ») is a question; "chat" for greetings, thanks, or talk with nothing asked; "unclear" when even the talk does not show what is meant.
 - act: only for about_answer: full, next, again, short, source, sure, nth (one item of the list just shown; put its number in nth), first (back to the first question of the talk). Otherwise "none".
 - questions: for kind "question" 1 to 4 items, one per thing asked, in the visitor's order. Never more than the visitor asked: a story, a reason or a worry around the question is no question of its own. Each has:
   - text: a short, complete question in correct Cyrillic Mongolian that can be understood without the talk. Keep the kind of question: who stays who, when stays when, how much stays how much, where stays where. Put in the thing the talk is about (programme, person, office, class, exam, Japan …). Keep every condition the visitor gave: grade, year, programme, class, day, amount, level. Keep today, tomorrow, weekday words as they are.
-  - known: the number of the question in the list KNOWN (each with the start of its answer) whose answer would answer exactly this. 0 when none does. The same subject is not enough: «how much is one credit» is not «how much is the yearly fee», «when does the spring term start» is not «when does enrolment start», «sample exams» is not «which subjects are examined».
+  - known: the number of the question in the list KNOWN whose answer would answer exactly this. Look through the whole list, also for other words of the same thing: the stored answers are shown with their start and, after «also:», other questions they answer; the questions without one are answered from the school's tables (offices, rooms, hours, staff, lessons). 0 when none does. The same subject is not enough: «how much is one credit» is not «how much is the yearly fee», «when does the spring term start» is not «when does enrolment start», «sample exams» is not «which subjects are examined», a job in Mongolia is not a job in Japan, a company that wants to take students is not a student who looks for a company.
+  - near: only when known is 0: up to 2 numbers of KNOWN whose answers would really help this visitor with this same matter, the better first. An empty list when none does, which is usual: most things people ask are not in the list. A shared word (library, fee, exam, Japan) is no reason, and a general description of the place or the programme is no help with a question about a rule, a price, a date or a permission.
+  - office: who at the school handles this matter, by the list OFFICES, as if no text answered it.
 
-Never add a fact, number, name or condition that is neither in the message nor in the talk. Never change what is asked into something easier. If the visitor corrects the assistant («үгүй ээ, би … гэж асуусан»), ask what the visitor meant. If the visitor doubts or complains, ask the earlier question again in better words. A question that has a new subject of its own must not be mixed with the subject before it. People are written as marks such as Хүн1: keep the mark («Хүн1 багшийн өрөө хаана вэ?»).
+Never add a fact, number, name or condition that is neither in the message nor in the talk. Never change what is asked into something easier. «Энд» is this school or Mongolia, «тэнд» the other place of the talk. Remember from the talk who the visitor is (a parent, a company, a graduate, somebody who looks for a job here, somebody from abroad) and say it in the question when the answer hangs on it («Манай компани … оюутныг дадлагад авч болох уу?», «Гадаад иргэн …»). If the visitor corrects the assistant («үгүй ээ, би … гэж асуусан»), ask what the visitor meant. If the visitor doubts or complains, ask the earlier question again in better words. A question that has a new subject of its own must not be mixed with the subject before it. People are written as marks such as Хүн1: keep the mark («Хүн1 багшийн өрөө хаана вэ?»).
 
-The school's tables also answer questions such as: «Хүн1 багш хаана суудаг вэ?», «Хүн1 багшийн имэйл юу вэ?», «Хүн1 багш ямар хичээл заадаг вэ?», «Хүн1 багш мягмар гарагт хэдэн цагт хичээлтэй вэ?», «Компьютерын ухааны тэнхимийн эрхлэгч хэн бэ?», «Механик инженерийн тэнхимийн багш нар хэн бэ?», «Захирал хэн бэ?», «Физикийн багш хэн бэ?», «КУ-2 ангийн багш хэн бэ?», «КУ-2 анги даваа гарагт ямар хичээлтэй вэ?», «КУ-2 ангийн эхний цаг хэдэн цагт эхэлдэг вэ?», «604 тоотод юу байдаг вэ?», «Сургалтын алба хаана байдаг вэ?», «Номын сан хэдэн цагт ажилладаг вэ?», «Хичээл хэдэн цагт тардаг вэ?», «Цайны цаг хэд дээр вэ?», «Эмч хаана байдаг вэ?». Classes are written with a code: МИ mechanical, ЦИ electrical, БИ civil, ХИ chemical, КУ computer science, then the year 1-5.
+The school's tables also answer questions such as: «Хүн1 багш хаана суудаг вэ?», «Хүн1 багшийн имэйл юу вэ?», «Хүн1 багш ямар хичээл заадаг вэ?», «Хүн1 багш мягмар гарагт хэдэн цагт хичээлтэй вэ?», «КУ-2 ангийн багш хэн бэ?», «КУ-2 анги даваа гарагт ямар хичээлтэй вэ?», «КУ-2 ангийн эхний цаг хэдэн цагт эхэлдэг вэ?», «604 тоотод юу байдаг вэ?». Classes are written with a code: МИ mechanical, ЦИ electrical, БИ civil, ХИ chemical, КУ computer science, then the year 1-5.
 Rules it can tell: «Оюутныг ямар журмаар үнэлдэг вэ?», «A дүн хэдэн оноо вэ?», «Голч оноог яаж боддог вэ?», «Хичээлд унавал яах вэ?», «Элсэлтийн журмыг харуулаач».
 
 Examples:
@@ -68,22 +76,31 @@ talk: «сургалтын төлбөр хэд вэ» → answered. message: «�
 talk: «Япон руу дадлагаар явдаг уу» → answered. message: «хэдэн хоног» → question: «Японд хийх дадлага хэдэн хоног үргэлжилдэг вэ?»
 talk: «механикийн тэнхимийн эрхлэгч хэн бэ» → Хүн1. message: «өрөө нь» → question: «Хүн1 багшийн өрөө хаана байдаг вэ?»
 message: «manai huu 10 r angi tugsuh gej bga yaj oruulah ve bas tulbur ni» → questions: «10-р анги төгссөн сурагч яаж элсэх вэ?», «Сургалтын төлбөр хэд вэ?»
-talk: a long answer. message: «ойлгосонгүй товчхон» → about_answer, short'''
+talk: a long answer. message: «ойлгосонгүй товчхон» → about_answer, short
+talk: «дахин шалгалт төлбөртэй юу» → not found. message: «hezee» → question: «Дахин шалгалт хэзээ болдог вэ?»
+talk: «химийн анги юу заадаг вэ» → answered. message: «харин компьютерийнх» → question: «Компьютерын ухааны хөтөлбөр юу заадаг вэ?»'''
 
 HIDDEN_NAME = "\n[нэр] in a message is a visitor's own hidden name: leave it out of the questions."
 
-SCHEMA = dict(type='OBJECT', required=['kind', 'act', 'nth', 'questions'], propertyOrdering=['kind', 'act', 'nth', 'questions'], properties=dict(
-    kind=dict(type='STRING', enum=list(KINDS)),
-    act=dict(type='STRING', enum=['none', *ACTS, 'nth']),
-    nth=dict(type='INTEGER'),
-    questions=dict(type='ARRAY', maxItems=QUESTIONS, items=dict(type='OBJECT', required=['text', 'known'], propertyOrdering=['text', 'known'],
-                                                                 properties=dict(text=dict(type='STRING'), known=dict(type='INTEGER'))))))
+def schema(offices=()):
+    """The form of the reply; ``offices``: the codes the model may name."""
+    order = ['text', 'known', 'near'] + (['office'] if offices else [])
+    one = dict(text=dict(type='STRING'), known=dict(type='INTEGER'), near=dict(type='ARRAY', maxItems=NEAR, items=dict(type='INTEGER')))
+    if offices:
+        one['office'] = dict(type='STRING', enum=list(offices))
+    return dict(type='OBJECT', required=['kind', 'act', 'nth', 'questions'], propertyOrdering=['kind', 'act', 'nth', 'questions'], properties=dict(
+        kind=dict(type='STRING', enum=list(KINDS)),
+        act=dict(type='STRING', enum=['none', *ACTS, 'nth']),
+        nth=dict(type='INTEGER'),
+        questions=dict(type='ARRAY', maxItems=QUESTIONS, items=dict(type='OBJECT', required=order, propertyOrdering=order, properties=one))))
 
 
 @dataclass(frozen=True)
 class Asked:
     text: str               # the whole question, in the words the search gets
-    known: str = ''         # the id of the stored question it is, when it is one
+    known: str = ''         # the id of the listed question it is, when it is one
+    near: tuple = ()        # ids of listed questions that would still help, when it is none
+    office: str = ''        # the code of the office that handles the matter
 
 
 @dataclass(frozen=True)
@@ -305,6 +322,9 @@ def _codes(text):
 def fits(text, message, said, talk, stored=''):
     """Whether a question holds what the visitor said and nothing else that matters. ``message``: the new message, ``said``: all the
     visitor has written, ``talk``: also what was answered, ``stored``: the stored question it was read as."""
+    # «Магадлагаа» is a doctor's note; read as an accreditation it went to the quality office (12/29).
+    if re.search(r'итгэмжл', text, re.I) and not re.search(r'итгэмжл|itgemjl', f'{said} {talk}', re.I):
+        return False
     text, message, said = _figures(text), _figures(message), _figures(said)
     bare = re.sub(r'Хүн\s?\d+', ' ', text)
     codes = _codes(bare)
@@ -327,14 +347,21 @@ _TIME = {'when', 'count'}
 _ON_LEVEL = re.compile(r'элс|шалгалт|төлбөр|хөнгөлөлт|тэтгэлэг|хичээл|хуваарь|дадлаг|бүртг|шаардлаг|бичиг|кредит|анги|курс|орж\s+бол|болох\s+уу', re.I)
 
 
+# «Манай хүү одоо 9-р ангид сурдаг юм, …»: told about the child; only a question of who may enter, or of a class's own lessons, hangs on it.
+_STORY_LEVEL = re.compile(r'(?<!\d)\d{1,2}\s?-?\s?(?:р|r|дугаар|дүгээр|dugaar|dugeer)?\s*-?\s*(?:анги|курс|angi|kurs)\w*\s+(?:сурдаг|сурч\s+бай\w*|явдаг|surdag|surj\s+bai\w*)', re.I)
+_WHO_MAY = re.compile(r'элсэж|элсэх|элсэлт\s+ав|элсэ\w*.*боломжтой|бүртгүүл|элсүүл|элсэн|орж\s+бол|болох\s+уу|шилж|шаардлаг|хуваарь|дадлаг|төлбөр|ямар\s+хичээл(?!ээр)|хичээл\s+(?:хэзээ|хэдэн|хаана|үз|ор|суд)|'
+                      r'(?<!элсэлтийн\s)(?<!бичгийн\s)(?<!ярилцлагын\s)шалгалт', re.I)
+
+
 def same_kind(message, texts):
-    """A message that asks who, where, when or how much is not read as one that asks something else."""
+    """A message that asks who, where, when or how much is not read as one that asks something else. ``texts``: the questions it was read
+    as, with the listed ones they were found to be."""
     asked, read = _asks(message), set().union(*map(_asks, texts))
     return all(kind not in asked or read & (_WHOM | {'which'} if kind in _WHOM else _TIME | ({'which'} if kind == 'when' else set()))
                for kind in ('who', 'where', 'when', 'count'))
 
 
-def checked(value, known, names, message, said='', talk=''):
+def checked(value, known, names, message, said='', talk='', offices=()):
     """The model's reply as a Reading, or None when it says what nobody has said or leaves out what was."""
     if not isinstance(value, dict) or value.get('kind') not in KINDS:
         return None
@@ -346,17 +373,22 @@ def checked(value, known, names, message, said='', talk=''):
         return Reading(kind, act=ACTS[act]) if act in ACTS else None
     if kind != 'question':
         return Reading(kind)
-    questions, said = [], message + ' ' + said
+    questions, wordings, said = [], [], message + ' ' + said
+
+    def listed(number):
+        return known[number - 1] if isinstance(number, int) and not isinstance(number, bool) and 1 <= number <= len(known) else None
     for one in (value.get('questions') or [])[:QUESTIONS]:
-        text = ' '.join(str((one or {}).get('text') or '').split()) if isinstance(one, dict) else ''
-        number = one.get('known') if isinstance(one, dict) else 0
-        stored = known[number - 1] if isinstance(number, int) and not isinstance(number, bool) and 1 <= number <= len(known) else None
+        text = one_letter_off(' '.join(str((one or {}).get('text') or '').split())) if isinstance(one, dict) else ''
+        stored = listed(one.get('known')) if isinstance(one, dict) else None
         if not 4 <= len(text) <= QUESTION_CHARS or not re.search(r'[а-яөүё]{2}', text, re.I) or re.search(r'https?:|\[[^\]]*\]|@', text):
             continue
         shown = names.show(text)
         if shown is None or not fits(text, message, said, said + ' ' + talk, stored[1] if stored else ''):
             continue
-        questions.append(Asked(shown, stored[0] if stored else ''))
+        wordings += [shown] + ([stored[1]] if stored else [])
+        near = one.get('near') if not stored and isinstance(one.get('near'), list) else ()
+        questions.append(Asked(shown, stored[0] if stored else '', tuple(dict.fromkeys(row[0] for row in map(listed, near) if row))[:NEAR],
+                               one.get('office') if one.get('office') in offices else ''))
     if not questions:
         return None
     texts = ' '.join(_figures(one.text) for one in questions)
@@ -365,10 +397,24 @@ def checked(value, known, names, message, said='', talk=''):
     meant = re.sub(r'\d+\S*(?:\s+\S+)?\s+(?:биш|bish|bsh)(?!\w)', ' ', meant, flags=re.I)
     # The year somebody finished in, or a grade told beside a question that hangs on none («… 9-р анги, дотуур байр бий юу»), is a story.
     meant = re.sub(r'20\d\d\s*(?:оны?д?|он)\s+(?:\S+\s+){0,3}төгс\w*', ' төгссөн ', meant, flags=re.I)
+    if not _WHO_MAY.search(texts):
+        meant = _STORY_LEVEL.sub(' ', meant)
     left_out = (set(_LEVEL.findall(meant)) if _ON_LEVEL.search(texts) else set()) | set(re.findall(r'(?<!\d)20\d\d(?!\d)', meant))
-    if left_out - _numbers(texts) or not same_kind(meant, [one.text for one in questions]):
+    if left_out - _numbers(texts) or not same_kind(meant, wordings):
         return None
     return Reading(kind, questions=tuple(dict.fromkeys(questions)))
+
+
+@lru_cache(maxsize=1024)
+def other_wordings(question, answer, aliases):
+    """Up to two other questions a stored answer is kept for that say what neither its title nor the start of the answer shows
+    («Охид инженерээр сурч болох уу» of the answer on transfers and grades 11–12)."""
+    told, new = _keys(question + ' ' + ' '.join(answer.split())[:HINT_CHARS]), []
+    for one in aliases:
+        if len(new) < MORE and any(not _held(word, told) for words in _nouns(one)[:2] for word in words):
+            new.append(one)
+            told = told | _keys(one)
+    return new
 
 
 class ReaderError(RuntimeError):
@@ -420,16 +466,18 @@ def saved_key(path):
 
 
 class QuestionReader:
-    """``known`` gives [(id, question, answer), …] and ``people`` the staff names, both read when a message comes. The models are
-    asked in the order of the settings: the next one when the one before is busy or has used its free daily share."""
+    """``known`` gives [(id, question, answer), …] (no answer for a question the tables answer), ``people`` the staff names and ``offices``
+    {code: what it handles}, all read when a message comes. The models are asked in the order of the settings: the next one when the one
+    before is busy or has used its free daily share."""
 
-    def __init__(self, settings=None, *, key=None, known=lambda: (), people=lambda: (), ask=gemini, clock=time.monotonic):
+    def __init__(self, settings=None, *, key=None, known=lambda: (), people=lambda: (), offices=dict, ask=gemini, clock=time.monotonic):
         settings = settings if isinstance(settings, dict) else {}
         named = settings.get('models')
         self.models = tuple(model for model in (named if isinstance(named, list) else []) if isinstance(model, str) and MODEL.fullmatch(model))[:3]
         self.timeout = min(max(float(settings.get('timeout_seconds') or 6), 1.0), 20.0)
         self.thinking = settings.get('thinking_level') if settings.get('thinking_level') in ('minimal', 'low', 'medium', 'high') else None
-        self._key, self.known, self.people, self._ask, self.clock = key if callable(key) else lambda: key, known, people, ask, clock
+        self._key, self._ask, self.clock = key if callable(key) else lambda: key, ask, clock
+        self.known, self.people, self.offices = known, people, offices
         self.on = settings.get('enabled') is True and bool(self.models)      # the settings let messages go out, with or without a key
         self.quiet_until, self.last_error, self.calls = {}, '', 0
         self._kept, self._lock = OrderedDict(), threading.Lock()
@@ -476,9 +524,11 @@ class QuestionReader:
             if len(names.marks) > marked and not re.search(r'Хүн\d', new):
                 new = read                      # a staff name that only the Cyrillic reading shows
         talk = '\n'.join(lines) or '(this is the first message)'
-        listed = '\n'.join(f'{number}. {question}' + (f' — {cleaned(answer[0], names)[:HINT_CHARS]}…' if answer else '')
+        listed = '\n'.join(f'{number}. {question}' + (f' — {cleaned(" ".join(answer[0].split()), names)[:HINT_CHARS]}…' if answer and answer[0] else '')
+                           + (' also: ' + ' '.join(cleaned(one, names) for one in more) if len(answer) > 1 and (more := other_wordings(question, answer[0], answer[1])) else '')
                            for number, (_, question, *answer) in enumerate(known, 1))
-        return (GUIDE + (HIDDEN_NAME if '[нэр]' in talk + new else '') + f'\n\nKNOWN:\n{listed}', f'TALK SO FAR:\n{talk}\n\nNEW MESSAGE: {new}', known, ' '.join(before), ' '.join(answers))
+        offices = '\n'.join(f'{code}: {what}' for code, what in self.offices().items())
+        return (GUIDE + (HIDDEN_NAME if '[нэр]' in talk + new else '') + (f'\n\nOFFICES:\n{offices}' if offices else '') + f'\n\nKNOWN:\n{listed}', f'TALK SO FAR:\n{talk}\n\nNEW MESSAGE: {new}', known, ' '.join(before), ' '.join(answers))
 
     def read(self, message, turns=(), plain=''):
         """What the visitor means, or None. ``turns``: [(message, answer), …] of this talk, oldest first; ``plain``: the Cyrillic
@@ -502,7 +552,8 @@ class QuestionReader:
             kept = self._kept.get(same)
         if kept is not None:
             return kept
-        settings = dict(temperature=0, maxOutputTokens=600, responseMimeType='application/json', responseSchema=SCHEMA)
+        offices = tuple(self.offices())
+        settings = dict(temperature=0, maxOutputTokens=600, responseMimeType='application/json', responseSchema=schema(offices))
         if self.thinking:
             settings['thinkingConfig'] = dict(thinkingLevel=self.thinking)
         body = dict(systemInstruction=dict(parts=[dict(text=system)]), contents=[dict(role='user', parts=[dict(text=asked)])], generationConfig=settings)
@@ -513,7 +564,7 @@ class QuestionReader:
                 break
             try:
                 self.calls += 1
-                made = checked(json.loads(self._ask(self._key(), model, body, left)), known, names, message + ' ' + plain, before, answers)
+                made = checked(json.loads(self._ask(self._key(), model, body, left)), known, names, message + ' ' + plain, before, answers, offices)
             except ReaderError as error:
                 self.last_error = str(error.code)
                 self.quiet_until[model] = self.clock() + error.wait

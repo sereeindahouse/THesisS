@@ -8,6 +8,7 @@ from unittest import mock
 import chat_server
 import near_answer
 import question_reader
+from latin_query import one_letter_off
 from question_reader import Asked, Names, QuestionReader, Reading, ReaderError, checked, cleaned, private
 from tests.test_chat_server import FakeRAG, FakeTeachers, FakeVoice, FakeQuestionLog, ROOT, ServerCase
 
@@ -171,6 +172,15 @@ class WhatIsAcceptedTests(unittest.TestCase):
         self.assertIsNotNone(self.one('Дотуур байр байдаг уу?', 'манай хүү 9-р анги, дотуур байр бий юу'))
         self.assertIsNotNone(self.one('Элсэхэд ямар бичиг баримт хэрэгтэй вэ?', '2025 онд сургууль төгссөн, бичиг баримт юу хэрэгтэй вэ'))
         self.assertIsNone(self.one('Элсэж болох уу?', '12-р анги төгсөөд элсэж болох уу'))
+        story = 'Манай хүү одоо 9-р ангид сурдаг юм. Элсэлтийн шалгалт хэзээ болдог вэ'
+        self.assertIsNotNone(self.one('Элсэлтийн шалгалт хэзээ болдог вэ?', story))
+        self.assertIsNone(self.one('Элсэж болох уу?', 'Манай хүү одоо 9-р ангид сурдаг юм, элсэж болох уу'))
+
+    def test_a_grade_the_answer_hangs_on_is_not_left_out(self):
+        """12/29 review: a child's grade beside «яаж элсэх вэ», a student's year beside «шалгалт хэзээ» were dropped as a story."""
+        self.assertIsNone(self.one('Коллежид яаж элсэх вэ?', 'Манай хүү 11-р ангид сурдаг, яаж элсэх вэ'))
+        self.assertIsNone(self.one('Шалгалт хэзээ болдог вэ?', 'би 3-р курст сурдаг, шалгалт хэзээ вэ'))
+        self.assertIsNone(self.one('Ямар хичээл үздэг вэ?', 'би 2-р курст сурдаг, ямар хичээл үзэх вэ'))
 
     def test_the_kind_of_question_stays(self):
         self.assertIsNone(self.one('Япон хэлний клуб байдаг уу?', 'япон хэлнийх нь хэнд байдаг юм'))
@@ -254,12 +264,64 @@ class WhenItCannotTests(unittest.TestCase):
 class KnowingRAG(FakeRAG):
     """Knows two questions, says «олдсонгүй» to everything else."""
     held = {'Сургалтын төлбөр хэд вэ?': 'Жилд 8,280,000 төгрөг.', 'Номын сан хаана байдаг вэ?': '10-р давхарт.'}
+    faq_intents = mock.Mock(written=lambda query, faqs: query in KnowingRAG.held)
+
+    def _stored_faqs(self, database, package):
+        return {}
 
     def route(self, database, query, *, allow_draft=False, **options):
         made = super().route(database, query, allow_draft=allow_draft, **options)
         answer = self.held.get(query)
         made.update(answer=answer, reason_code='official_website_stored_answer' if answer else 'website_no_evidence', message='' if answer else 'Энэ талаар мэдээлэл олдсонгүй.')
         return made
+
+
+class HelpfulReadingTests(unittest.TestCase):
+    """12/28: what would still help and who handles the matter, for a question no text answers."""
+    offices = dict(finance='Санхүүгийн алба. paying', general='the phone')
+
+    def read(self, **one):
+        given, answers = reader(dict(kind='question', act='none', nth=0, questions=[dict(dict(text='Төлбөрөө хувааж төлж болох уу?', known=0, near=[], office='finance'), **one)]))
+        given.offices = lambda: self.offices
+        return given.read('хувааж болох уу').questions[0], answers.sent[0][1]
+
+    def test_the_office_and_the_questions_that_help(self):
+        asked, sent = self.read(near=[1, 1, 2, 9])
+        self.assertEqual(asked, Asked('Төлбөрөө хувааж төлж болох уу?', '', ('faq.fee', 'faq.exam'), 'finance'))
+        self.assertIn('finance: Санхүүгийн алба. paying', sent)
+
+    def test_nothing_near_beside_an_answer_that_was_found(self):
+        self.assertEqual(self.read(known=1, near=[2])[0], Asked('Төлбөрөө хувааж төлж болох уу?', 'faq.fee', (), 'finance'))
+
+    def test_what_is_no_office_of_ours_is_left_out(self):
+        self.assertEqual(self.read(office='kitchen', near='1')[0], Asked('Төлбөрөө хувааж төлж болох уу?'))
+
+    def test_the_listed_wording_counts_for_the_kind_of_question(self):
+        """«цайны цаг нь хэд хүртэл юм» was read as the office's lunch hour and refused: the model's own words asked for no number."""
+        lunch = ('table:Сургалтын алба цайны цагаар ажилладаг уу?', 'Сургалтын алба цайны цагаар ажилладаг уу, цайны цаг нь хэдээс хэд хүртэл вэ?')
+        for known, taken in ((3, True), (0, False)):
+            given, _ = reader(made('question', 'none', 0, ('Сургалтын алба цайны цагаар ажилладаг уу?', known)))
+            given.known = lambda: KNOWN + [lunch]
+            self.assertEqual(given.read('цайны цаг нь хэд хүртэл юм') is not None, taken)
+
+    def test_a_question_of_the_tables_is_listed_without_an_answer(self):
+        given, answers = reader(made('question', 'none', 0, ('Номын сан хэдэн цагт хаадаг вэ?', 3)))
+        given.known = lambda: KNOWN + [('table:Номын сан хэдэн цагт ажилладаг вэ?', 'Номын сан хэдэн цагт нээж, хаадаг вэ?')]
+        self.assertEqual(given.read('номын сан хэд хүртэл').questions[0].known, 'table:Номын сан хэдэн цагт ажилладаг вэ?')
+        self.assertIn('3. Номын сан хэдэн цагт нээж, хаадаг вэ?"', answers.sent[0][1].replace('\\n', '"').replace('"}', '"'))
+
+
+class OtherWordingsTests(unittest.TestCase):
+    def test_only_what_the_title_and_the_answer_do_not_show(self):
+        """The model saw «Өөр сургуулиас шилжиж …» and never knew that the same answer speaks of girls (12/29)."""
+        told = question_reader.other_wordings('Сургалтын төлбөр хэд вэ?', 'Жилд 8,280,000 төгрөг.', ('Төлбөр жилд хэд вэ?', 'Охид инженерээр сурч болох уу?', 'Хоолны мөнгө орсон уу?', 'Эмч болох уу?'))
+        self.assertEqual(told, ['Охид инженерээр сурч болох уу?', 'Хоолны мөнгө орсон уу?'])
+
+    def test_they_are_sent_beside_the_question(self):
+        given, answers = reader(made('question', 'none', 0, ('Сургалтын төлбөр хэд вэ?', 1)))
+        given.known = lambda: [('faq.fee', 'Сургалтын төлбөр хэд вэ?', 'Жилд 8,280,000 төгрөг.', ('Охид инженерээр сурч болох уу?',))]
+        self.assertEqual(given.read('төлбөр нь').questions[0].known, 'faq.fee')
+        self.assertIn('also: Охид инженерээр сурч болох уу?', answers.sent[0][1])
 
 
 class FakeReader:
@@ -343,6 +405,158 @@ class InTheChatTests(ServerCase):
         self.assertTrue(reply['answer'].startswith('Яг энэ асуултын хариу олдсонгүй.'))
         self.assertIn('фэйсбүүк', reply['answer'])
 
+    def with_offices(self):
+        """The rag of this test with a referral config and an office that has a place."""
+        referral = dict(general=dict(text_mn='Утас 75777799.', with_office_mn='Утас 75777799.'), reader_offices=dict(offices=[
+            dict(code='finance', office='Санхүүгийн алба', handles='paying'), dict(code='general', office='', handles='the rest')]))
+        return mock.patch.multiple(KnowingRAG, create=True, referral=referral, topic_rules=(), NEAR_REASONS=('website_no_evidence',),
+                                   _office_place=lambda rag, name: '8-р давхар, 804 тоот' if name == 'Санхүүгийн алба' else None)
+
+    def test_not_found_names_the_office_of_the_reading_and_offers_only_what_helps(self):
+        self.reader.readings['huvaaj boloh uu'] = Reading('question', questions=(Asked('Төлбөрөө хувааж төлж болох уу?', '', (), 'finance'),))
+        self.reader.readings['zaal turees'] = Reading('question', questions=(Asked('Заал түрээслэх боломжтой юу?', '', (), 'general'),))
+        with self.with_offices():
+            paying, renting = self.say('huvaaj boloh uu'), self.say('zaal turees')
+        self.assertFalse(paying['answer'])
+        self.assertIn('Лавлах газар: Санхүүгийн алба (8-р давхар, 804 тоот)', paying['message'])
+        self.assertEqual((paying['suggestions'], renting['suggestions']), ([], []))
+        self.assertNotIn('Лавлах газар', renting['message'])
+
+    def test_a_firm_is_not_answered_as_a_student_when_the_model_is_silent(self):
+        practice = dict(question='Японы компанид дадлага хийх боломжтой юу?', question_aliases=[], answer='Оюутнууд хүсэлтээ гаргаж, хамтын ажиллагаатай компаниудад дадлага хийнэ.')
+        asked, plain_route = 'манай компани дээр хийлгэж болох уу', KnowingRAG.route
+
+        def route(rag, database, query, **options):
+            made = plain_route(rag, database, query, **options)
+            if query == asked:
+                made.update(answer=practice['answer'], reason_code='official_website_stored_answer', message='', answer_faq_id='faq.practice')
+            return made
+        with self.with_offices(), mock.patch.multiple(
+                KnowingRAG, create=True, route=route, _stored_faqs=lambda rag, database, package: {'faq.practice': practice}, nearest_stored=lambda *_: None,
+                unsaid=lambda rag, database, faq_id, text, picked=False: near_answer.unsaid(text, practice, picked) if faq_id else [],
+                stored_answer=lambda rag, database, faq_id, text: dict(query=text, answer=practice['answer'], answer_faq_id=faq_id, citations=[], unsaid=['компани'])):
+            reply = self.say(asked)
+        self.assertEqual(reply['reason_code'], 'related_answer')
+        self.assertTrue(reply['answer'].startswith('Яг энэ асуултын хариу олдсонгүй. Ойролцоо мэдээлэл:'), reply['answer'])
+
+    def test_a_sentence_beside_the_point_leaves_room_for_a_near_answer(self):
+        calendar = dict(question='Дадлагын хөтөлбөр ямар хуваарьтай вэ?', question_aliases=[], answer='VI–VIII сар: зуны дадлага, танилцах хөтөлбөр.')
+        meant, plain_route = 'Манай компани оюутнуудыг зуны дадлагад авах хуваарь хэзээ вэ?', KnowingRAG.route
+
+        def route(rag, database, query, **options):
+            made = plain_route(rag, database, query, **options)
+            if query == meant:
+                made.update(answer='Ингэснээр хоёр сургуулийн багш нар семинарт оролцоно.', reason_code='source_grounded_generation', answer_kind='rag_generated', message='')
+            return made
+        self.reader.readings['дадлага нь хэзээ гардаг юм'] = Reading('question', questions=(Asked(meant, 'faq.calendar', (), 'finance'),))
+        with self.with_offices(), mock.patch.multiple(
+                KnowingRAG, create=True, route=route, _stored_faqs=lambda rag, database, package: {'faq.calendar': calendar}, nearest_stored=lambda *_: None,
+                unsaid=lambda rag, database, faq_id, text, picked=False: near_answer.unsaid(text, calendar, picked) if faq_id else [],
+                stored_answer=lambda rag, database, faq_id, text: dict(query=text, answer=calendar['answer'], answer_faq_id=faq_id, citations=[], unsaid=['компани'])):
+            reply = self.say('дадлага нь хэзээ гардаг юм')
+        self.assertEqual(reply['reason_code'], 'related_answer')
+        self.assertIn('VI–VIII сар', reply['answer'])
+
+    def test_what_to_name_for_a_teachers_address_is_said(self):
+        self.assertTrue(chat_server.tells_why(dict(reason_code='clarify_staff_contact', message='Аль багштай холбогдох вэ? Ангийн кодыг хэлбэл имэйлийг нь харуулна.')))
+
+    def test_whom_to_see_is_answered_with_the_office(self):
+        self.reader.readings['hentei yarih ve'] = Reading('question', questions=(Asked('Төлбөрийн талаар хэнтэй уулзаж ярих вэ?', '', (), 'finance'),))
+        with self.with_offices():
+            reply = self.say('hentei yarih ve')
+        self.assertEqual(reply['reason_code'], 'referral_office')
+        self.assertTrue(reply['answer'].startswith('Энэ асуудлаар хандах газар:\nСанхүүгийн алба (8-р давхар, 804 тоот).'))
+
+    def test_whom_to_see_in_other_words(self):
+        for asked in ('Төлбөрийн талаар хэнтэй уулзаж, ярилцах вэ?', 'Төлбөрийн талаар Санхүүгийн албаны хэн гэдэг ажилтантай уулзаж ярилцах вэ?', 'Төлбөрийн талаар аль ажилтантай холбогдох вэ?'):
+            self.assertTrue(chat_server.WHOM_TO_SEE.search(asked), asked)
+        for asked in ('Сургалтын төлбөр хэд вэ?', 'Хэн гэдэг багш заадаг вэ?', 'Номын сан хаана байдаг вэ?'):
+            self.assertFalse(chat_server.WHOM_TO_SEE.search(asked), asked)
+
+    def test_a_day_or_a_class_is_not_lost_in_the_tables_wording(self):
+        """«КУ-2 анги маргааш хэдэн цагт тардаг вэ» read as the table's «Хичээл хэдэн цагт эхэлдэг вэ?» got the whole school's hours (12/29 review)."""
+        lost = 'КУ-2 анги маргааш хэдэн цагт тардаг вэ?'
+        self.reader.readings['margaash hed'] = Reading('question', questions=(Asked(lost, 'table:Номын сан хаана байдаг вэ?'),))
+        self.reader.readings['margaash nom'] = Reading('question', questions=(Asked('Номын сан маргааш хаана байдаг вэ?', 'table:Номын сан хаана байдаг вэ?'),))
+        self.assertFalse(self.say('margaash hed')['answer'])
+        self.assertEqual(self.say('margaash nom')['answer'], '10-р давхарт.')       # a day alone: the tables' own wording when nothing else is found
+
+    def test_a_holiday_is_not_lost_in_the_tables_wording(self):
+        for name, asked in (('shine jil', 'Номын сан шинэ жилийн амралтаар хаана байдаг вэ?'), ('naadam', 'Наадмаар номын сан хаана байдаг вэ?')):
+            self.reader.readings[name] = Reading('question', questions=(Asked(asked, 'table:Номын сан хаана байдаг вэ?'),))
+            self.assertFalse(self.say(name)['answer'], asked)
+        for told in ('Мартын 8-нд сургууль ажиллах уу?', 'Эчнээ ангийн хичээл хэдэд эхлэх вэ?', 'Зуны сургалт хэдэд эхлэх вэ?'):
+            self.assertTrue(chat_server.OTHER_TIME.search(told), told)
+        for told in ('Баярмаа багш хаана байдаг вэ?', 'Номын сан орой хэд хүртэл ажилладаг вэ?'):
+            self.assertFalse(chat_server.OTHER_TIME.search(told), told)
+
+    def test_a_complaint_about_a_firm_is_no_offer_of_one(self):
+        with mock.patch.object(self.reader, 'enabled', False), mock.patch.object(KnowingRAG, 'unsaid', lambda *_, **__: ['компани'], create=True):
+            self.assertNotIn('карьер', str(self.say('манай компани дээр дарамтлаад байна')).casefold())
+        self.assertTrue(chat_server.question_reader.private('манай компани дээр дарамтлаад байна'))
+
+    def test_what_the_rules_told_of_two_questions_is_not_lost(self):
+        """The first question was answered, the model's wording of it found nothing: «олдсонгүй» stood in place of the fee (12/29 review)."""
+        told = dict(answer='Сургалтын төлбөр жилд 8,280,000 төгрөг.', reason_code='compound_parts_all_answered', answer_kind='compound_parts', message='', parts=[
+            dict(original='төлбөр хэд вэ', answered=True, answer='Сургалтын төлбөр жилд 8,280,000 төгрөг.', reason_code='official_website_answer', source_urls=[]),
+            dict(original='ном хаана', answered=True, answer='Номын сан 10-р давхарт байдаг.', reason_code='official_website_answer', source_urls=[])])
+        questions = (Asked('Сургалтын төлбөр жилд хэдэн төгрөг вэ?'), Asked('Номын сан хаана байдаг вэ?'))
+        self.reader.readings['tulbur bolon nom'] = Reading('question', questions=questions)
+        real = KnowingRAG.route
+        with mock.patch.object(KnowingRAG, 'route', lambda rag, database, query, **more: dict(real(rag, database, query, **more), **(told if query == 'tulbur bolon nom' else {}))):
+            reply = self.say('tulbur bolon nom')
+        self.assertIn('8,280,000', reply['answer'])
+        self.assertIn('10-р давхарт', reply['answer'])
+        self.assertNotIn('олдсонгүй', reply['answer'])
+
+    def rules_say(self, message, *parts):
+        """The rules answered both parts of a message: [(what was asked, the answer), …]."""
+        told = dict(answer='\n\n'.join(answer for _, answer in parts), reason_code='compound_parts_all_answered', answer_kind='compound_parts', message='', parts=[
+            dict(original=asked, answered=True, answer=answer, reason_code='official_website_answer', source_urls=[]) for asked, answer in parts])
+        real = KnowingRAG.route
+        return mock.patch.object(KnowingRAG, 'route', lambda rag, database, query, **more: dict(real(rag, database, query, **more), **(told if query == message else {})))
+
+    def test_a_part_is_not_put_under_a_question_of_another_kind(self):
+        """«Номын сан хэзээ хаадаг вэ?» got «Номын сан 10-р давхарт байдаг.» (12/29 review)."""
+        questions = (Asked('Сургалтын төлбөр хэд вэ?'), Asked('Номын сан хэзээ хаадаг вэ?'))
+        self.reader.readings['tulbur bas nom hezee'] = Reading('question', questions=questions)
+        with self.rules_say('tulbur bas nom hezee', ('Номын сан хаана вэ', 'Номын сан 10-р давхарт байдаг.')):
+            reply = self.say('tulbur bas nom hezee')
+        self.assertIn('8,280,000', reply['answer'])
+        self.assertNotIn('10-р давхарт', reply['answer'])
+
+    def test_fewer_answers_than_the_rules_gave_never_replace_them(self):
+        questions = (Asked('Сургалтын нэг жилийн үнэ хир вэ?'), Asked('Уншлагын танхим аль давхарт вэ?'))
+        self.reader.readings['une bas tanhim'] = Reading('question', questions=questions)
+        with self.rules_say('une bas tanhim', ('Сургалтын төлбөр хэд вэ', 'Сургалтын төлбөр жилд 8,280,000 төгрөг.'), ('Номын сан хаана вэ', 'Номын сан 10-р давхарт байдаг.')):
+            reply = self.say('une bas tanhim')
+        self.assertEqual(reply['reason_code'], 'compound_parts_all_answered')
+        self.assertIn('8,280,000', reply['answer'])
+
+    def test_the_whole_of_a_shortened_part_can_be_asked_for(self):
+        """A near answer cut in a reply to two questions had no «Бүтнээр нь», so its end was lost (12/29 review)."""
+        long = '\n'.join('• ' + line for line in (
+            'Бүртгэл жил бүрийн хавар фэйсбүүк хуудсаар зарлагдаж, есдүгээр ангийн сурагчид цахимаар нэрээ өгдөг.', 'Хураамж таван мянган төгрөг бөгөөд гүйлгээний утганд овог, нэр, сургуулиа бичнэ.',
+            'Эхний шат зургаан аймагт зэрэг болж, хоёр цаг үргэлжилнэ.', 'Хоёрдугаар шатанд физик, хими, математикийн даалгавар гардаг.', 'Дүнг долоо хоногийн дотор зарлаж, шалгарсан хүүхдэд захидал илгээнэ.',
+            'Гурван байранд орсон хүүхэд медаль, өргөмжлөл гардан авна.', 'Замын зардлыг оролцогч өөрөө хариуцаж, үдийн хоолыг зохион байгуулагч бэлдэнэ.')) + '\n• Асуудал гарвал ажлын хэсгийн даргад мэдэгдээрэй.'
+        stored = dict(answer=long, answer_faq_id='faq.o', reason_code='official_website_stored_answer', message='', unsaid=['нэрэмжит', 'байгалийн', 'ухааны'])
+        questions = (Asked('Сургалтын төлбөр хэд вэ?'), Asked('Нэрэмжит байгалийн ухааны олимпиадад яаж бүртгүүлэх вэ?', 'faq.o'))
+        self.reader.readings['tulbur bas burtgel'] = Reading('question', questions=questions)
+        with mock.patch.multiple(KnowingRAG, create=True, stored_answer=lambda rag, database, faq_id, asked, **more: dict(rag.route(database, asked), **stored),
+                                 unsaid=lambda rag, database, faq_id, asked, picked=False: stored['unsaid'], NEAR_REASONS=('website_no_evidence',),
+                                 _nearest_questions=lambda rag, database, result, asked: result):
+            first = self.say('tulbur bas burtgel')
+            whole = self.say('Бүтнээр нь', talk=[first['turn_id']])
+        self.assertEqual(first.get('more'), 'Бүтнээр нь')
+        self.assertNotIn('даргад мэдэгдээрэй', first['answer'])
+        self.assertIn('даргад мэдэгдээрэй', whole['answer'])
+        self.assertIn('Яг энэ асуултын хариу олдсонгүй.', whole['answer'])      # still only near, in full too
+
+    def test_a_question_of_the_tables_is_asked_in_their_own_wording(self):
+        self.reader.readings['nom hezee'] = Reading('question', questions=(Asked('Номын сан аль давхарт байрладаг вэ?', 'table:Номын сан хаана байдаг вэ?'),))
+        reply = self.say('nom hezee')
+        self.assertEqual((reply['answer'], reply['read_as']), ('10-р давхарт.', 'Номын сан аль давхарт байрладаг вэ?'))
+
     def test_a_reply_that_was_not_shown_is_not_remembered(self):
         first = self.say('Сургалтын төлбөр хэд вэ?')
         self.reader.readings['Номын сан хаана байдаг вэ'] = Reading('chat')
@@ -391,6 +605,159 @@ class NearOnlyTests(unittest.TestCase):
         self.assertTrue(near_answer.names_something(['?'], 'Дахин шалгалт төлбөртэй юу?'))
         self.assertTrue(near_answer.asks_whom_or_where('Хөнгөлөлтийн талаар хэнтэй уулзах вэ?'))
         self.assertFalse(near_answer.asks_whom_or_where('Сургалтын төлбөр хэд вэ?'))
+
+    def test_what_only_shares_the_subject_is_no_help(self):
+        """12/29: the library's size for «оюутны үнэмлэхгүй бол … сууж болох уу», the entrance exam for a retake."""
+        library = dict(question='Сургууль номын сантай юу?', answer='Номын сан: 10 давхарт 593 м² талбайтай, 3270 номтой.')
+        exam = dict(question='Ямар элсэлтийн шалгалтаар авдаг вэ?', answer='Элсэлтийн шалгалт бичгийн ба ярилцлагын хэлбэртэй.')
+        club = dict(question='Робот хийдэг клуб байдаг уу?', answer='Байдаг: Робокон клуб. Долоо хоног бүр хуваарийн дагуу хичээллэнэ.')
+        self.assertFalse(near_answer.helps('Оюутны үнэмлэхгүй бол номын санд сууж болох уу?', library))
+        self.assertFalse(near_answer.helps('Математикийн хичээлийн дахин шалгалтыг өгч болох уу?', exam))
+        self.assertTrue(near_answer.helps('Робот хийдэг клуб хэдэн гарагт хичээллэдэг вэ?', club))
+        self.assertTrue(near_answer.helps('Хоёр хүүхэд зэрэг суралцвал сургалтын төлбөрийн хөнгөлөлт эдлэх боломжтой юу?', self.discount))
+
+    def test_the_firm_of_the_talk_is_not_left_out(self):
+        talk = ['Сайн байна уу. Манайх барилгын компани, танай сургуультай хамтран ажиллах сонирхолтой байна.', 'Барилгын ангийн оюутнуудаас зуны дадлагад авах боломжтой юу']
+        asked = 'Барилгын инженерийн ангийн оюутнуудыг зуны дадлагад авах боломжтой юу?'
+        self.assertEqual(near_answer.for_firm(asked, talk), 'Манай компани барилгын инженерийн ангийн оюутнуудыг зуны дадлагад авах боломжтой юу?')
+        self.assertEqual(near_answer.for_firm(asked, talk[1:]), asked)
+        self.assertTrue(near_answer.for_firm(asked, ['Барилгын компани сургуультай хамтран ажиллах хүсэлтэй бол хэнтэй холбогдох вэ?']).startswith('Манай компани'))
+        self.assertEqual(near_answer.for_firm(asked, ['Сургууль ямар компанитай хамтран ажилладаг вэ?']), asked)
+        self.assertEqual(near_answer.for_firm('Сургалтын төлбөр хэд вэ?', talk), 'Сургалтын төлбөр хэд вэ?')
+        self.assertFalse(near_answer._FIRM.search('манай хүү японы компанид дадлага хийж болох уу'))
+        for told in ('Манай аав компанид ажилладаг, төлбөрийн хөнгөлөлт байдаг уу?', 'Миний аав үйлдвэрт ажилладаг', 'Төгсөөд өөрийн компани байгуулж болох уу?', 'Манай аймагт үйлдвэр байхгүй'):
+            self.assertFalse(near_answer.asks_as_firm(told), told)
+        for own in ('Оюутнууд тэтгэлэг авах боломжтой юу?', 'Оюутны үнэмлэх яаж авах вэ?', 'Оюутнууд цалин авах уу?'):
+            self.assertEqual(near_answer.for_firm(own, talk), own)
+
+    def test_leaving_this_school_is_no_transfer_to_it(self):
+        faqs = {'faq.cases': dict(question='Өөр сургуулиас шилжиж болох уу?', answer='Өөр сургуулиас шилжих тухай тусгай заалт алга.')}
+        for away in ('Танай сургуулиас Японы их сургуульд шилжиж болох уу?', 'Механик ангиас компьютерын анги руу шилжиж суралцах боломжтой юу?',
+                     'Танай сургуулиас өөр сургууль руу шилжиж суралцах боломжтой юу?'):
+            self.assertEqual(near_answer.of_transfer(away, faqs), ('', ''), away)
+        for here in ('Өөр сургуулиас танай сургууль руу шилжиж болох уу?', 'Шилжиж элсэхэд ямар материал бүрдүүлэх вэ?'):
+            self.assertEqual(near_answer.of_transfer(here, faqs)[0], 'faq.cases', here)
+
+    def test_the_grade_stays_in_a_question_of_enrolment(self):
+        for read in ('Танай сургуульд элсэлт авах уу?', 'Элсэлтэд яаж бүртгүүлэх вэ?'):
+            given, _ = reader(made('question', 'none', 0, (read, 0)))
+            self.assertIsNone(given.read('Манай хүү 11-р ангид сурдаг, элсэлт авах уу'), read)
+
+    def test_when_it_ends_is_said_by_a_date_until(self):
+        registration = dict(question='Олимпиадын бүртгэлийн хураамж, нөхцөл юу вэ?', question_aliases=[], answer='Хураамж 5000 төгрөг. Бүртгэл 2026 оны 04-р сарын 2-ноос 04-р сарын 23-ны 18:00 хүртэл явагдсан.')
+        self.assertEqual(near_answer.unsaid('Сургуулийн нэрэмжит олимпиадын бүртгэл хэзээ дуусах вэ?', registration, picked=True), [])
+        self.assertTrue(near_answer.unsaid('Олимпиадын дүн хэзээ гарах вэ?', registration, picked=True))
+
+    def test_a_sentence_that_never_speaks_of_the_act(self):
+        crumb = 'Ингэснээр манай хоёр сургуулийн багш, оюутнууд сургалтын материал хамтран боловсруулах, судалгааны ажилд оролцоно.'
+        self.assertTrue(near_answer.no_act('Багшийн ажилд ороход ямар материал бүрдүүлэх вэ?', crumb))
+        self.assertFalse(near_answer.no_act('Багш, оюутнууд судалгааны ажилд оролцдог уу?', crumb))
+
+    def test_a_list_helps_whoever_asks_for_one_of_its_kind(self):
+        clubs = dict(question='Ямар клуб, дугуйлан байдаг вэ?', answer='Волейбол, сагсан бөмбөг, япон хэлний клуб.')
+        self.assertTrue(near_answer.helps('Сургуульд анимэ клуб байдаг уу?', clubs))
+        self.assertFalse(near_answer.helps('Клубын төлбөр хэд вэ?', clubs))
+
+    def test_the_text_that_speaks_of_more_of_it(self):
+        asked = 'Японд дэвшин суралцахад сургалтын болон амьжиргааны зардлаа өөрөө даах уу?'
+        fees = dict(question='Тоёохаши ТИС-ийн төлбөр хэд вэ?', answer='Сургалтын нийт төлбөр 847,800 иен.')
+        needs = dict(question='Японд дэвшин суралцахад ямар шаардлага тавьдаг вэ?', answer='Сургалтын төлбөр, амьжиргааны зардлаа хариуцах боломжтой байх.')
+        self.assertEqual(near_answer.by_what_they_say(asked, ['fees', 'needs'], dict(fees=fees, needs=needs)), ['needs', 'fees'])
+
+    def test_when_a_club_meets_is_told_by_how_it_meets(self):
+        asked = 'Робокон клуб хэдэн цагт, ямар өдөр хичээллэдэг вэ?'
+        clubs = dict(question='Ямар клуб, дугуйлан байдаг вэ?', answer='Номын клуб, Робокон клуб.')
+        joining = dict(question='Клубт яаж элсэх вэ?', answer='Долоо хоног бүр тогтмол хуваарийн дагуу хичээллэнэ.')
+        self.assertGreater(near_answer.spoken_of(asked, joining), near_answer.spoken_of(asked, clubs))
+        held = dict(clubs=clubs, joining=joining)
+        self.assertEqual(near_answer.by_what_they_say('Робокон клуб хаана цуглардаг вэ?', ['joining', 'clubs'], held), ['joining', 'clubs'])
+        self.assertEqual(near_answer.by_what_they_say(asked, [], held), [])
+
+    def test_a_latin_letter_the_model_let_slip_in(self):
+        given, _ = reader(made('question', 'none', 0, ('Санхүүгийн алbаны утас хэд вэ?', 0)))
+        self.assertEqual(given.read('утас нь хэд вэ тэднийх').questions[0].text, 'Санхүүгийн албаны утас хэд вэ?')
+        self.assertEqual(one_letter_off('JLPT-ийн N2, Facebook хуудас, КУ-2'), 'JLPT-ийн N2, Facebook хуудас, КУ-2')
+
+    def test_a_doctors_note_is_no_accreditation(self):
+        for said, taken in (('ter magadlagaag hend ugch yvuulah ve', False), ('итгэмжлэлийн бичгийг хэнд өгөх вэ', True)):
+            given, _ = reader(made('question', 'none', 0, ('Магадлан итгэмжлэлийн бичгийг хэнд өгөх вэ?', 0)))
+            self.assertEqual(given.read(said) is not None, taken, said)
+
+    def test_a_course_is_no_year_of_study(self):
+        years = dict(question='Хэдэн жил суралцдаг вэ?', answer='1-р курс 5 жил, 2-р курс 4 жил суралцана.')
+        self.assertFalse(near_answer.helps('Танай сургуульд бэлтгэл курс байдаг уу?', years))
+
+    def test_what_is_asked_at_the_interview_is_helped_by_how_it_goes(self):
+        interview = dict(question='Ярилцлагын шалгалт ямар хэлбэрээр авдаг вэ?', answer='Багш нар инженерийн мэргэжлээр суралцах сонирхол, хүсэл эрмэлзлийг харна.')
+        self.assertTrue(near_answer.helps('Ярилцлагын шалгалтаар ямар асуулт асуудаг вэ?', interview))
+        self.assertFalse(near_answer.helps('Бичгийн шалгалтад ямар асуулт асуудаг вэ?', interview))
+
+    def test_how_many_girls_is_a_count(self):
+        rule = dict(question='Охид элсэж болох уу?', question_aliases=['Охид сурдаг уу'], answer='Хүйсээр ялгасан шаардлага байхгүй.')
+        self.assertTrue(near_answer.unsaid('Охид хэр их сурдаг вэ?', rule))
+        self.assertEqual(near_answer.unsaid('Охид сурч болох уу?', rule), [])
+
+    def test_whoever_studies_is_no_firm(self):
+        for told in ('Манай суманд үйлдвэр их, элсэлтийн шалгалт хэзээ болдог вэ?', 'Манай ойролцоо үйлдвэр байдаг, сургалтын төлбөр хэд вэ?',
+                     'Манай тосгонд үйлдвэр ажилладаг, номын сан бий юу?', 'Манай нутагт том үйлдвэр ажилладаг, дотуур байр бий юу?',
+                     'Манай байгууллагаас намайг сургах гэж байгаа, элсэхэд ямар бичиг баримт хэрэгтэй вэ?'):
+            self.assertFalse(near_answer.asks_as_firm(told), told)
+        self.assertTrue(near_answer.asks_as_firm('Манай барилгын компани танай оюутнуудыг дадлагад авч болох уу?'))
+
+    def test_help_stays_within_its_own_matter(self):
+        interview = dict(question='Ярилцлагын шалгалт ямар хэлбэрээр авдаг вэ?', answer='Багш нар суралцах сонирхлыг харна.')
+        steps = dict(question='Элсэлтийн цахим бүртгэлийн алхмууд юу вэ?', answer='Цээж зураг, мэдээллээ оруулна.')
+        relief = dict(question='Төлбөрийн хөнгөлөлт байдаг уу?', answer='Оюутны сургалтын төлбөрийн журмын дагуу үзүүлнэ.')
+        for question, faq in (('Танайд ажилд орох ярилцлагад юу асуудаг вэ?', interview), ('Японы компанийн ярилцлагад юу асуудаг вэ?', interview),
+                              ('Цахим номын сан байдаг уу?', steps), ('Онлайнаар хичээл үзэж болох уу?', steps),
+                              ('Номын сангийн торгуульд хөнгөлөлт байдаг уу?', relief)):
+            self.assertFalse(near_answer.helps(question, faq), question)
+
+    def test_online_and_electronic_are_one(self):
+        steps = dict(question='Элсэлтийн цахим бүртгэлийн алхмууд юу вэ?', answer='Цээж зураг, мэдээллээ оруулж, формоо бөглөнө.')
+        self.assertTrue(near_answer.helps('Элсэлтийн бүртгэлийг онлайнаар хийх үү, эсвэл заавал биеэр очих уу?', steps))
+
+    def test_another_papers_photo_is_no_help(self):
+        entrance = dict(question='Элсэлтэд ямар материал бүрдүүлэх вэ?', answer='Цээж зураг, иргэний үнэмлэхийн хуулбар авчирна.')
+        self.assertFalse(near_answer.helps('Оюутны үнэмлэхийг шинээр авахад зураг авч очих уу?', entrance))
+        self.assertTrue(near_answer.helps('Элсэлтийн бүртгэлд ямар зураг өгөх вэ?', entrance))
+
+    def test_what_says_that_nothing_was_found_is_no_help(self):
+        level = dict(question='Төгсөхдөө япон хэлний ямар түвшинтэй болдог вэ?', answer='Төгсөхдөө хүрэх түвшин (JLPT) хадгалсан эх сурвалжаас олдсонгүй.\n• 5-р курс: 180 минут.')
+        self.assertFalse(near_answer.helps('JLPT-ийн бэлтгэл явуулдаг уу?', level))
+
+    def test_a_text_about_something_else_is_no_answer_for_every_field(self):
+        """«Барилгын мэргэжил байдаг уу» passed 114 of the stored answers, the yearly fee among them (12/29 review)."""
+        self.assertTrue(near_answer.unsaid('Электроникийн мэргэжил байдаг уу?', self.fee, picked=True))
+        self.assertFalse(near_answer.helps('Электроникийн мэргэжил байдаг уу?', self.fee))
+        fields = dict(question='Ямар мэргэжлээр сургадаг вэ?', answer='Цахилгаан, электроникийн инженер, механик инженер.')
+        self.assertTrue(near_answer.helps('Электроникийн мэргэжил байдаг уу?', fields))
+
+    def test_a_day_is_not_answered_by_a_text_without_one(self):
+        library = dict(question='Сургууль номын сантай юу?', question_aliases=[], answer='Номын сан: 10 давхарт 593 м² талбайтай, 3270 номтой.')
+        self.assertTrue(near_answer.unsaid('Бямба гарагт номын сан ажилладаг уу?', library, picked=True))
+
+    def test_money_sent_by_a_bank_is_no_transfer_of_a_student(self):
+        banks = dict(question='Бүртгэлийн хураамжийг ямар банкаар төлөх вэ?', answer='Хаан банк, Голомт банкны аппликейшнаар төлнө.')
+        self.assertFalse(near_answer._another_case('Хураамжийг банкаар шилжүүлж болох уу?', banks['answer']))
+        self.assertTrue(near_answer._another_case('Өөр сургуулиас шилжиж болох уу?', banks['answer']))
+
+    def test_a_firm_that_takes_students_is_no_student(self):
+        internship = dict(question='Японы компанид дадлага хийх боломжтой юу?', question_aliases=[], answer='Оюутнууд хамтын ажиллагаатай компаниудад дадлага хийнэ. Зуны амралтаар оюутныг авдаг.')
+        self.assertTrue(near_answer.unsaid('Манай компани барилгын оюутныг зуны дадлагад авч болох уу?', internship, picked=True))
+        self.assertEqual(near_answer.unsaid('Оюутан зуны амралтаар компанид дадлага хийх үү?', internship, picked=True), [])
+
+    def test_the_line_on_transfers(self):
+        faqs = {'faq.docs': dict(question='Элсэхэд ямар бичиг баримт хэрэгтэй вэ?', answer='Гэрчилгээ, зураг.'),
+                'faq.other': dict(question='Өөр сургуулиас шилжиж элсэж болох уу?', answer='1-р курст 9-р анги төгссөн сурагч элсэнэ. Шилжих хүний тухай заалт алга; элсэлтийн комисс шийднэ.')}
+        for asked in ('Шилжин элсэхэд ямар бичиг баримт бүрдүүлэх вэ?', 'Өөр сургуулиас хэзээ шилжиж болох вэ?'):
+            self.assertEqual(near_answer.of_transfer(asked, faqs), ('faq.other', 'Шилжих хүний тухай заалт алга; элсэлтийн комисс шийднэ.'))
+        self.assertEqual(near_answer.of_transfer('Танай сургуульд өөр мэргэжил рүү шилжиж болох уу?', faqs), ('', ''))
+
+    def test_what_holds_for_every_field_answers_a_question_that_names_one(self):
+        work = dict(question='Төгсөөд Монголдоо ажиллаж болох уу?', question_aliases=[], answer='Болно. Төгсөгчид Монголын компаниудад ажиллаж болно.')
+        self.assertEqual(near_answer.unsaid('Барилгын мэргэжлээр төгсөөд Монголд ажиллаж болох уу?', work, picked=True), [])
+        self.assertTrue(near_answer.unsaid('Барилгын мэргэжлээр төгсөөд хаана ажиллах вэ?', work, picked=True))
 
     def test_small_words_are_no_missing_thing(self):
         credits = dict(question='Төгсөхөд хэдэн кредит судлах вэ?', question_aliases=[], answer='Төгсөхөд 167 кредит судална.')

@@ -98,6 +98,18 @@ def same_looking(text):
                   _MIXED.sub(word, text))
 
 
+_SOUNDS = str.maketrans('abdeghiklmnoprstuvzABDEGHIKLMNOPRSTUVZ', 'абдегхиклмнопрстувзАБДЕГХИКЛМНОПРСТУВЗ')
+
+
+def one_letter_off(text):
+    """A text the language model wrote, with a stray Latin letter inside a Cyrillic word written in Cyrillic: «алbаны» found no office (12/29)."""
+    def word(match):
+        piece = match.group()
+        latin = len(re.findall(r'[A-Za-z]', piece))
+        return piece.translate(_SOUNDS) if 0 < latin <= 2 and len(piece) - latin >= 3 else piece
+    return _MIXED.sub(word, same_looking(text))
+
+
 # Names written in Latin letters on the school's own pages stay as they are («QPay» is no «өпаы»).
 KEEP = frozenset('qpay sakura internet arc jica nmct it moodle facebook messenger zoom gmail email google python java robocon naprock '
                  'wifi password pin'.split())

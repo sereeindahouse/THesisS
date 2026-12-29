@@ -1223,6 +1223,8 @@ class FaqIntentRouteTests(unittest.TestCase):
         result = ChatRAG('.', Policy(), Retriever(), Generator()).route(
             None, 'Охин маань ирэх жил 9-өө төгсөнө. Элсэлтийн бүртгэл хэзээ эхлэх бол?')
         self.assertEqual(result['reason_code'], 'future_admission_round_not_published')
+        kept = ChatRAG('.', Policy(), Retriever(), Generator()).route(None, 'Дараа жил нь дүн муудвал төлбөрийн хөнгөлөлт хасагдах уу?')
+        self.assertNotEqual(kept['reason_code'], 'future_admission_round_not_published')
         self.assertIsNone(result['answer'])
 
 class SingleYearAnswerTests(unittest.TestCase):

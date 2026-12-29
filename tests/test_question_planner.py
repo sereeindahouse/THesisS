@@ -465,6 +465,15 @@ class ComposeWordingTests(unittest.TestCase):
         result = compose('Сургалтын төлбөр хэд вэ, хэсэгчлэн төлж болох уу?', plan, [dict(same), dict(same)])
         self.assertEqual(result['answer'], 'Сургалтын төлбөр хэд вэ? Хэсэгчлэн төлж болох уу?\nЖилд 8,280,000 ₮.')
 
+    def test_the_office_of_a_part_is_not_said_again_under_the_reply(self):
+        plan = planner().plan('Сургалтын төлбөр хэд вэ, хэсэгчлэн төлж болох уу?')
+        found = dict(answer='Жилд 8,280,000 ₮.', route='B', reason_code='x', citations=[], llm_calls=0)
+        missing = dict(answer=None, route='E', reason_code='website_no_evidence', citations=[], llm_calls=0,
+                       referral=dict(office='Санхүүгийн алба (8-р давхар)', text='Лавлах газар: Санхүүгийн алба (8-р давхар). Сургуулийн утас 75777799.'))
+        result = compose('Сургалтын төлбөр хэд вэ, хэсэгчлэн төлж болох уу?', plan, [found, missing])
+        self.assertEqual(result['answer'].count('Санхүүгийн алба'), 1)
+        self.assertEqual(result['message'], 'Сургуулийн утас 75777799.')
+
     def test_nothing_answered_says_so_before_the_referral(self):
         plan = planner().plan('Сургалтын төлбөр хэд вэ, хэсэгчлэн төлж болох уу?')
         missing = dict(answer=None, route='E', reason_code='website_no_evidence', citations=[], llm_calls=0,
@@ -768,6 +777,19 @@ class TimetableWordingTests(unittest.TestCase):
                               topic_keywords=['төлбөр', 'имэйл', 'өрөө', 'давхар', 'анги', 'багш'],
                               staff=['Н.Соронзонболд', 'Д.Даваа'], class_names=['КУ-2'])
         return [part['query'] for part in plan.plan(text)['parts']]
+
+    def test_when_lessons_begin_after_a_class_is_about_that_class(self):
+        """12/29 review: «хичээл өглөө хэдэд эхлэх вэ» after КУ-2's timetable got the hours of the whole school, and «амралт
+        хэзээ эхлэх вэ» after the summer the winter break."""
+        planner = QuestionPlanner(enabled=True, split_compound=True, class_groups=True, topic_keywords=['хуваарь', 'төлбөр'], class_names=['КУ-2'])
+        asked = lambda text, previous=None: planner.plan(text, previous=previous)['parts'][0]['query']
+        self.assertIn('КУ-2', asked('хичээл өглөө хэдэд эхлэх вэ', 'КУ-2 ангийн маргаашийн хуваарь'))
+        self.assertEqual(asked('хичээл өглөө хэдэд эхлэх вэ'), 'Хичээл хэдэн цагт эхэлдэг вэ?')
+        staff = QuestionPlanner(enabled=True, split_compound=True, staff_names=True, given_names={'соронзонболд': 'Н.Соронзонболд'}, staff=['Н.Соронзонболд'], topic_keywords=['хуваарь'])
+        self.assertIn('Соронзонболд', staff.plan('хичээл хэдэд эхлэх вэ', previous='Соронзонболд багш хаана суудаг вэ?')['parts'][0]['query'])
+        self.assertEqual(asked('өвлийн амралт хэзээнээс эхлэх вэ'), 'Өвлийн амралт хэзээ эхлэх вэ?')
+        self.assertTrue(asked('Санхүүгийн албаны утас болон имэйл хаяг юу вэ?').endswith('албаны утас хэд вэ?'))
+        self.assertNotIn('Өвлийн', asked('амралт хэзээ эхлэх вэ', 'Зуны амралт хэзээ дуусах вэ?'))
 
     def test_a_teacher_with_a_day_and_the_hour_of_lessons_asks_that_days_lessons(self):
         self.assertEqual(self.parts('Д.Даваа багш маргааш хэдэн цагт хичээл орох вэ?'), ['Д.Даваа багш маргааш хичээлтэй юу?'])

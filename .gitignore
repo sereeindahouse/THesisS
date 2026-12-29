@@ -818,3 +818,5 @@ thesis/archive-*/
 !/tests/test_message_parts.py
 !/tests/test_quicker.py
 !/tests/test_question_reader.py
+!/table_questions.py
+!/tests/test_table_questions.py

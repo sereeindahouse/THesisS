@@ -93,6 +93,22 @@
       }
     ]
   },
+  "reader_offices": {
+    "reviewed": false,
+    "note_mn": "2026-12-28: асуулт уншдаг загвар (question_reader.py) хариугүй асуултад эдгээрээс нэг албыг нэрлэнэ; байр, цаг нь өрөөний хүснэгтээс. Алба юу хариуцдагийг question_offices-ийн дүрмээс агент нэгтгэсэн (хэрэглэгчийн 12/04, 12/15-ны зөвлөгөө орсон); сургууль хянаагүй.",
+    "offices": [
+      {"code": "training", "office": "Сургалтын алба", "handles": "a job at this school (application form, interview), and everything about studying: admission and its papers, transfer from another school, lessons, timetable, marks, exams and retakes, absence and leave, programmes, credits, diploma, certificates and transcripts, student cards, language lessons (also Japanese and English lessons and their levels), rules for students, talks with parents, and any other matter of a pupil, student or parent that no office below handles"},
+      {"code": "finance", "office": "Санхүүгийн алба", "handles": "paying: tuition, instalments, deadlines, discounts, receipts, refunds, invoices"},
+      {"code": "student", "office": "Оюутны алба", "handles": "clubs, sport teams, sport hall, student council, events, volunteering, dormitory and housing"},
+      {"code": "career", "office": "Гадаад харилцаа, карьер хөгжлийн төв", "handles": "practice at companies, jobs for graduates, companies that want to take or meet students, Japan (study, work, practice, exchange), scholarships, CV advice, foreign partners"},
+      {"code": "library", "office": "Номын сан", "handles": "books, borrowing, the reading room"},
+      {"code": "doctor", "office": "Эмч", "handles": "illness or injury at school"},
+      {"code": "psychologist", "office": "Сэтгэл зүйч", "handles": "worries, stress, talks about feelings"},
+      {"code": "quality", "office": "Дотоод хяналт, чанарын алба", "handles": "only when internal control or quality is named"},
+      {"code": "reception", "office": "Ресепшн", "place_mn": "1-р давхар", "handles": "lost and found things, visiting the building, deliveries, parking"},
+      {"code": "general", "office": "", "handles": "the school's general phone and e-mail: media, renting rooms, sponsoring, and other matters of people from outside that no office above handles"}
+    ]
+  },
   "topic_offices": {
     "approved": false,
     "note_mn": "Хуудасны сэдвээр алба нэрлэх арга. Хариугүй асуултын холбоотой хуудас ихэвчлэн буруу байдаг тул (2026-11-17 туршилт: төлбөрийн асуулт -> карьерын хуудас) асаахгүй; question_offices-ийг ашиглана.",

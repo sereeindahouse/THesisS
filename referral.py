@@ -89,13 +89,31 @@ def _question_office(query, referral, locate):
     return rule['office'] + ' (' + place + ')' if place else ''
 
 
-def attach_referral(result, referral, *, rules=(), locate=None):
+def reader_offices(referral):
+    """{code: what it handles}: the offices the model that reads questions may name for a matter no text answers (12/28)."""
+    rows = ((referral or {}).get('reader_offices') or {}).get('offices') or ()
+    return {row['code']: (row['office'] + '. ' if row.get('office') else '') + row['handles'] for row in rows}
+
+
+def _read_office(code, referral, locate):
+    """The office behind a code of ``reader_offices`` with its place, '' for the general phone, None for no such code."""
+    row = next((row for row in (referral.get('reader_offices') or {}).get('offices') or () if code and row['code'] == code), None)
+    if row is None or not row['office']:
+        return None if row is None else ''
+    place = (locate(row['office']) if locate else None) or row.get('place_mn')
+    return row['office'] + ' (' + place + ')' if place else None
+
+
+def attach_referral(result, referral, *, rules=(), locate=None, read_office=''):
     """Add "where to ask" to a result that has no answer; answered results are unchanged, and so
-    is a greeting, a thank-you or «Та хэн бэ?» (round 9: «Баярлалаа» got «ресепшний ажилтнаас асууна уу»)."""
+    is a greeting, a thank-you or «Та хэн бэ?» (round 9: «Баярлалаа» got «ресепшний ажилтнаас асууна уу»).
+    ``read_office``: the code of the office the reading of the question names; the words of the question decide without one."""
     if (not referral or result.get('answer') or result.get('clarification')
             or result.get('reason_code') in ('conversation_help', 'out_of_scope', 'reception_what_about', 'reception_which_class')):
         return result
-    office = _question_office(result.get('query'), referral, locate)
+    office = _read_office(read_office, referral, locate)
+    if office is None:
+        office = _question_office(result.get('query'), referral, locate)
     source = 'question' if office else None
     if office is None:
         office = _office(result, referral, rules, locate)
@@ -103,7 +121,8 @@ def attach_referral(result, referral, *, rules=(), locate=None):
     office = office or None
     general = referral['general']
     # A rule's own advice after the office («Ангийн багшдаа мөн мэдэгдээрэй.», 11/23).
-    note = (_question_rule(result.get('query'), referral) or {}).get('note_mn') if source == 'question' else None
+    rule = (_question_rule(result.get('query'), referral) or {}) if source == 'question' else {}
+    note = rule.get('note_mn') if office and office.startswith(str(rule.get('office') or '\0')) else None
     # «Лавлах газар: Санхүүгийн алба (8-р давхар, 804 тоот, ажлын цаг 08:00–17:00).» — the office name
     # stays in the nominative, so no case ending is guessed for a name the school wrote (11/22).
     text = ('Лавлах газар: ' + office + '. ' + (note.rstrip('.') + '. ' if note else '')

@@ -88,7 +88,7 @@ OUTBOUND_FILE = 'outbound-modules.json'
 # Development notes kept beside the settings; no code reads them (a referral rule's own `note_mn` is
 # shown to the visitor and stays).
 NOTE_KEYS = frozenset({'note', 'purpose_mn', 'latin_note_mn', 'reviewed_note_mn', 'note_mn_rule'})
-NOTE_PARENTS = frozenset({None, 'corrections', 'question_offices', 'topic_offices'})
+NOTE_PARENTS = frozenset({None, 'corrections', 'question_offices', 'topic_offices', 'reader_offices'})
 
 START_CMD = '''@echo off
 chcp 65001 >nul
@@ -114,8 +114,8 @@ README = '''# ШМТК-ийн ухаалаг туслах — чат
 
 1. Асуултыг бичнэ эсвэл микрофоноор хэлнэ. Яриаг Gemini 3.5 Transcribe үйлчилгээ текст болгоно.
 2. Асуултыг ойлгоно: нийлмэл асуултыг хэсэглэнэ, «Сэлмаа багш», «Компьютерын 2-р курс» гэх мэт нэрийг
-   хүснэгтийн бүтэн нэртэй нь холбоно (`question_planner.py`). Дүрмээр сайн ойлгоогүй асуултыг Google-ийн Gemini загвар
-   бүтэн асуулт болгож бичнэ. Загвар хариулт зохиохгүй (`question_reader.py`; унтраах: `config/question-reader.json`).
+   хүснэгтийн бүтэн нэртэй нь холбоно (`question_planner.py`). Хүснэгтээс хариулагдаагүй эхний асуулт, мөн ярианы
+   дундах мессежийг Google-ийн Gemini загвар бүтэн асуулт болгож, аль алба хариуцахыг жагсаалтаас сонгоно. Загвар хариулт зохиохгүй (`question_reader.py`; унтраах: `config/question-reader.json`).
 3. Хариултыг гурван газраас хайна (`rag_runtime.py`):
    - сургуулиас өгсөн хүснэгт — өрөө, ажилтан, анги, хичээлийн хуваарь (`reception_tables.py`);
    - хадгалсан асуулт, хариулт (`question_router.py`);

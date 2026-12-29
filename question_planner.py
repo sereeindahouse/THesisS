@@ -235,9 +235,30 @@ SCHOOL_HISTORY_QUESTION = 'Сургууль хэзээ байгуулагдса�
 ADMISSION_QUESTION = 'Элсэхэд ямар шаардлагатай вэ?'
 # 12/23: what the software programme teaches, not the department's partners («Программ хангамжийн хөтөлбөр»).
 COMPUTER_PROGRAMME_QUESTION = 'Компьютерын ухааны мэргэжлээр юу сурдаг вэ?'
+LESSON_HOURS_QUESTION = 'Хичээл хэдэн цагт эхэлдэг вэ?'
 _THIS = r'(?:(?:энэ|танай|танайх|манай|энд|ер\s+нь)\s+)?'
 _END = r'(?:\s+(?:вэ|бэ|юм|юм\s+бэ|юм\s+вэ|уу|юу|үү))?'
+_OFFICE_NAME = r'((?:[а-яөүё,-]+\s+){0,4}?(?:алба|төв|сан))'
+_ALBAN = {'н': 'гийн', 'а': 'ны', 'в': 'ийн'}
 EVERYDAY_QUESTIONS = tuple((re.compile(pattern), question) for pattern, question in (
+    # 12/28 (questions of the trial talks, said whole): the timetable, the offices' hours and the posts were known, these wordings were not.
+    (r'(?:(?:танай|сургуулийн|коллежийн)\s+)*(?:(?:эхний|өглөөний|өдрийн)\s+(?:цагийн\s+)?)?хичээл(?:ийн|үүд)?(?:\s+(?:нь|чинь))?(?:\s+эхний\s+цаг)?'
+     r'(?:\s+(?:өглөө|өглөөний|өдөр\s+бүр|өдөрт|ер\s+нь|ихэвчлэн))*\s+(?:хэдэн\s+цагт|хэдэн\s+цагаас|хэдээс|хэдэд)\s+(?:эхэл|эхл)\w*'
+     r'(?:\s+(?:бас\s+)?(?:хэдэн\s+цагт|хэдэд|хэдэн\s+цаг\s+хүртэл|хэд\s+хүртэл)\s+(?:тар|дуус|үргэлж|ордог|явагд)\w*)?' + _END, LESSON_HOURS_QUESTION),
+    (_OFFICE_NAME + r'(?:\s+(?:нь|чинь))?\s+хэдэд\s+(?:хаа|нээ|онгой|тар|ажил)\w*' + _END, lambda one: one.group(1) + ' хэдэн цагт ажилладаг вэ?'),
+    (_OFFICE_NAME + r'(?:\s+(?:нь|чинь))?\s+(?:хэдэн\s+цагаас|хэдээс)\s+(?:хэд|хэдэн\s+цаг)\s+хүртэл' + _END, lambda one: one.group(1) + ' хэдэн цагт ажилладаг вэ?'),
+    (_OFFICE_NAME + r'(?:ны|гийн|ийн)\s+(?:(?:ажилтн\w*|ажилчд\w*)\s+)?цайны\s+цаг(?:\s+нь)?\s+(?:хэдээс\s+хэд(?:\s+хүртэл)?|хэзээ|хэдэд|хэдэн\s+цагт|хэдэн\s+цагаас)(?:\s+(?:байдаг|эхэлдэг))?' + _END,
+     lambda one: one.group(1) + ' цайны цагаар ажилладаг уу?'),
+    (r'(?:одоо\s+)?' + _OFFICE_NAME + r'(?:нд|д)\s+(?:яг\s+)?(?:одоо\s+)?(?:хүн|ажилтан|хэн\s+нэгэн)\s+(?:байгаа|байна|бий|сууж\s+байгаа)(?:\s+(?:болов|бол))?' + _END,
+     lambda one: one.group(1) + ' одоо ажиллаж байгаа юу?'),
+    (_OFFICE_NAME + r'(?:тай|той|тэй|ны|гийн|ийн|руу|рүү)\s+(?:холбогдох|холбоо\s+барих|залгах|ярих)\s+(?:утас|утасны\s+дугаар|дугаар)(?:\s+(?:нь|хэд|хэдэн|юу))*' + _END,
+     lambda one: one.group(1) + _ALBAN[one.group(1)[-1]] + ' утас хэд вэ?'),
+    (_OFFICE_NAME + r'(?:ны|гийн|ийн)\s+(?:холбогдох\s+)?(?:(?:утас|утасны\s+дугаар|дугаар)\s+(?:(?:болон|ба|эсвэл|бас)\s+)?(?:и-?мэйл|мэйл|цахим\s+шуудан)(?:\s+хаяг)?|(?:и-?мэйл|мэйл|цахим\s+шуудан)(?:\s+хаяг)?\s+(?:(?:болон|ба|эсвэл|бас)\s+)?(?:утас|утасны\s+дугаар|дугаар))(?:\s+(?:нь|хэд|хэдэн|юу))*' + _END,
+     lambda one: one.group(1) + _ALBAN[one.group(1)[-1]] + ' утас хэд вэ?'),
+    (r'((?:[а-яөүё,-]+\s+){1,4}?)хөтөлбөр\s+тэнхимийг\s+хэн\s+(?:хариуц|удирд)\w*' + _END, lambda one: one.group(1) + 'тэнхимийг хэн хариуцдаг вэ?'),
+    (r'(?=.*(?:цаг|яаж|хэрхэн|хэнээр))(?:(?:танай|сургуулийн|коллежийн)\s+)*захиралтай\s+уулз\w*(?:\s+(?:цаг\w*|боломж\w*|болох|хүсэлт\w*|юу|уу|яаж|хэрхэн|хэнээр|дамжуулан|авах|товл\w+|тохир\w+|гэсэн|юм|байна|бол|нь))+' + _END,
+     'Захиралтай яаж уулзах вэ?'),
+    (r'өвлийн\s+амралт(?:\s+(?:нь|чинь))?\s+(?:хэзээнээс|хэзээ|хэдний\s+өдөр|хэдэнд)\s+(?:эхэл|эхл)\w*(?:\s+хэзээ(?:\s+хүртэл)?\s+\w+)?' + _END, 'Өвлийн амралт хэзээ эхлэх вэ?'),
     # 12/25: «Би багш болмоор байна», «Шинээр багш авах уу?», «Багшаар ажилд орох боломж байна уу?»: a job, not a teacher.
     (r'(?:(?:би|та\s+нар|танайд|танай|танай\s+сургууль|сургууль|сургуульд|шинээр|шинэ|одоо|энд)\s+)*'
      r'(?:багш\s+(?:болмоор\s+байна|болох\s+гэсэн\s+юм|авах\s+уу|авч\s+байгаа\s+юу|авдаг\s+уу)|'
@@ -296,7 +317,7 @@ EVERYDAY_QUESTIONS = tuple((re.compile(pattern), question) for pattern, question
     (r'(?:нэг\s+)?(?:хичээл|цаг)\s+хэдэн\s+минут(?:\s+(?:ордог|үргэлжилдэг|байдаг))?' + _END,
      'Нэг хичээл хэдэн минут үргэлжилдэг вэ?'),
     (r'(?:эхний|1-р|нэгдүгээр)\s+(?:цаг|хичээл)\s+хэд(?:эн\s+цаг)?(?:ээс|т|аас)?(?:\s+(?:эхэлдэг|ордог))?' + _END
-     + r'|хичээл\s+хэдээс\s+(?:эхэлдэг|ордог)' + _END, 'Хичээл хэдэн цагт эхэлдэг вэ?'),
+     + r'|хичээл\s+хэдээс\s+(?:эхэлдэг|ордог)' + _END, LESSON_HOURS_QUESTION),
     (r'(?:даваа|мягмар|лхагва|пүрэв|баасан)\s+гараг(?:т)?\s+(?:сургууль\s+)?(?:ажиллах|ажилладаг|нээлттэй)' + _END,
      'Сургууль хэдэн цагт ажилладаг вэ?'),
     (r'(?:(?:коосэн|сургуулиа|сургууль|энд|шмтк)\s+)?төгсөөд\s+юу\s+(?:болох|болдог|хийх|хийдэг)' + _END
@@ -442,7 +463,7 @@ TOPIC_WORDS = {
     'мэргэжлүүд': 'Ямар мэргэжлээр сургадаг вэ?', 'хөтөлбөр': 'Ямар мэргэжлээр сургадаг вэ?',
     'тэнхим': 'Сургууль хэдэн тэнхимтэй вэ?', 'тэнхимүүд': 'Сургууль хэдэн тэнхимтэй вэ?', 'дотуур байр': 'Дотуур байр байдаг уу?',
     'хоолны газар': 'Сургуульд хоолны газар бий юу?', 'гуанз': 'Сургуульд хоолны газар бий юу?',
-    'спорт заал': 'Сургуульд спорт заал бий юу?', 'хичээлийн хуваарь': 'Хичээл хэдэн цагт эхэлдэг вэ?',
+    'спорт заал': 'Сургуульд спорт заал бий юу?', 'хичээлийн хуваарь': LESSON_HOURS_QUESTION,
     'цайны цаг': 'Цайны цаг хэзээ вэ?', 'ажлын цаг': 'Сургууль хэдэн цагт ажилладаг вэ?', 'түүх': SCHOOL_HISTORY_QUESTION,
     'сургуулийн түүх': SCHOOL_HISTORY_QUESTION, 'эрхэм зорилго': 'Сургуулийн эрхэм зорилго юу вэ?',
     'карьерын төв': 'Карьерын төв юу хийдэг вэ?', 'оюутны зөвлөл': 'Оюутны зөвлөл юу хийдэг вэ?',
@@ -1077,7 +1098,7 @@ class QuestionPlanner:
         if room:
             return room.group(1) + ' тоот хаана вэ?', dict(rule='desk_wording', text=text, value='room')
         head = re.fullmatch(r'(.{2,60}?тэнхимийн\s+эрхлэгч)\s+(?:нь\s+)?(?:хаана\s+(?:суудаг|байдаг|байна|байрладаг)|'
-                            r'(?:хэдэн|хэддүгээр|аль)\s+(?:давхар|өрөө|тоот)\w*(?:\s+(?:суудаг|байдаг|байна))?)\s*(?:вэ|бэ)?\s*\??',
+                            r'(?:хэдэн|хэддүгээр|аль)\s+(?:давхар|өрөө|тоот)\w*(?:\s+(?:суудаг|сууж\s+байдаг|байдаг|байрладаг|байна))?)\s*(?:вэ|бэ)?\s*\??',
                             stripped, re.I)
         if head:
             return head.group(1) + 'тэй яаж уулзах вэ?', dict(rule='desk_wording', text=text, value='department_head')
@@ -1155,8 +1176,9 @@ class QuestionPlanner:
             if topic in TOPIC_WORDS:
                 return TOPIC_WORDS[topic]
         for pattern, question in EVERYDAY_QUESTIONS:
-            if pattern.fullmatch(plain):
-                return question
+            said = pattern.fullmatch(plain)
+            if said:
+                return question if isinstance(question, str) else question(said)
         if sentences_only:
             return None
         about = DEPARTMENT_ABOUT.fullmatch(plain)
@@ -1545,9 +1567,12 @@ class QuestionPlanner:
                 or (not them and any(keyword in lowered for keyword in self.topic_keywords if keyword not in FOLLOWUP_ATTRIBUTES)
                     and not OWN_ATTRIBUTE.match(lowered))):
             return None
-        if not them and self._own_thing(text):
+        # «хичээл өглөө хэдэд эхлэх вэ» after a class's timetable or a teacher is about them, not the whole school (12/29 review).
+        of_class = self._class_code(previous.strip())[0]
+        if not them and self._own_thing(text) and not (self._everyday(text, sentences_only=True) == LESSON_HOURS_QUESTION
+                                                       and (self._known_group(of_class) or self._class_group(of_class)[1] or self._person(of_class))):
             return None
-        previous = self._class_code(previous.strip())[0]
+        previous = of_class
         entity = self._named(previous)
         if entity is None:
             subject = self._subject(previous)
@@ -1682,7 +1707,7 @@ class QuestionPlanner:
             if self.class_lesson(coded):
                 return dict(enabled=True, compound=False, changed=coded.strip() != (query or '').strip(),
                             parts=[dict(original=(query or '').strip(), query=coded, rewrites=[])])
-        if re.search(r'(?<!\w)(?:хувийн|улсын|төрийн)(?!\w)', stripped, re.I) and self._everyday(stripped, sentences_only=True):
+        if re.search(r'(?<!\w)(?:хувийн|улсын|төрийн|захиралтай)(?!\w)', stripped, re.I) and self._everyday(stripped, sentences_only=True):
             stripped = self._everyday(stripped, sentences_only=True)     # «хувийн юм уу, улсын юм уу» is one question, not two
         # The previous question's opening is no subject either («Сайн байна уу, сэтгэл зүйч хаана суудаг вэ?»), review.
         previous = spoken_form(_without_courtesy(strip_fillers(previous))[0]) if previous else previous
@@ -1919,6 +1944,10 @@ def compose(query, plan, results):
     if referral:
         base['referral'] = referral
         # Nothing answered: say so before where to ask (11/23, check set Q22, Q24).
+        # The office stands with the part already; under the reply only the school's own phone is left to say (12/29).
+        said = 'Лавлах газар: ' + str(referral.get('office') or '') + '.'
+        if any(answered) and referral.get('office') and said in base['answer'] and str(referral.get('text') or '').startswith(said):
+            referral = base['referral'] = dict(referral, text=referral['text'][len(said):].strip())
         base['message'] = (('' if any(answered) else 'Энэ талаар мэдээлэл олдсонгүй. ') + referral.get('text', '')).strip()
     else:
         base.pop('referral', None)

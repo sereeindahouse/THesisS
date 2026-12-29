@@ -643,8 +643,13 @@ class Talk:
         # A page tells again in its own lines what the stored answer has said in others (12/26: «цааш нь» gave the same three
         # programmes as crumbs): a part whose words are nearly all known already is no more.
         known = _keys(seen)
-        left = [(text, citations) for text, citations in self.parts(entry) if _new_share(text, seen) > 0.3 and not text.rstrip().endswith('?')
-                and (is_document_url(citations) or _new_words(text, known) > 0.35)]
+        # The answer's own text, of which the reply showed only a part, is not told again by anything: its end may be a few lines (12/29:
+        # «Бүтнээр нь» under a text cut near its end said that there was no more).
+        def is_new(text, citations):
+            if entry.whole and citations is entry.citations:
+                return _new_share(text, seen) > 0.1
+            return _new_share(text, seen) > 0.3 and (is_document_url(citations) or _new_words(text, known) > 0.35)
+        left = [(text, citations) for text, citations in self.parts(entry) if not text.rstrip().endswith('?') and is_new(text, citations)]
         return (*left[0], len(left) - 1) if left else None
 
     # -- carrying out a message about an answer
@@ -1035,6 +1040,11 @@ class Talk:
                 header = (entry.whole or entry.text).split('\n')[0].strip()
                 # «монбушо яаж авах вэ»: what the scholarship is, with no word on how it is got.
                 how = re.search(r'(?<!\w)(?:яаж|хэрхэн)(?!\w)', question.casefold()) and not verbs and not STEPS.search(' '.join(best[1]).casefold())
+                # «бүх оюутан явдаг уу»: the line on all of them is the answer («Бүх хүүхдүүд явахгүй», 12/29).
+                everyone = re.compile(r'(?<!\w)(?:бүх|бүгд)')
+                if everyone.search(question.casefold()) and not any(everyone.search(line.casefold()) for line in best[1]):
+                    told = [_bare_line(line.strip()) for line in (entry.whole or entry.text).split('\n') if everyone.search(line.casefold()) and not _ASIDE.match(line)]
+                    best = (best[0], told[:1] + list(best[1]), *best[2:])
                 return dict(lines=best[1], entry=entry, citations=best[2], header=header if header.endswith(':') and not best[3] else '',
                             note='Яаж гэдгийг нь сургуулийн мэдээлэлд бичээгүй байна.' if how else '')
         return None
