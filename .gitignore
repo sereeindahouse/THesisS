@@ -810,6 +810,7 @@ thesis/archive-*/
 !/tests/test_near_answer.py
 !/papers/90-talk-remembers-its-answers-20261226.mn.md
 !/papers/91-question-reading-model-20261227.mn.md
+!/papers/92-when-nothing-is-found-20261229.mn.md
 # 2026-12-27: a message read as a story and its questions, Mongolian in Latin letters, repeated work remembered.
 !/latin_words.py
 !/question_reader.py

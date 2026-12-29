@@ -29,6 +29,6 @@
       "statusBar.foreground": "#FFFFFF",
       "activityBar.activeBorder": "#88D4BB"
     },
-    "window.title": "[THesisS · I] I · Хэлний загвар (Gemini) зочны асуултыг ойлгодог болсон, хариулт бичихгүй (12/27); ши… ${separator} ${dirty}${activeEditorShort}"
+    "window.title": "[THesisS · I] I · Хариулт олдоогүй үед хамаагүй мэдээлэл харуулахгүй, хариуцах албыг хэлдэг болсон (1… ${separator} ${dirty}${activeEditorShort}"
   }
 }
