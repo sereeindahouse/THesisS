@@ -182,6 +182,26 @@ class WhatIsAcceptedTests(unittest.TestCase):
         self.assertIsNone(self.one('Шалгалт хэзээ болдог вэ?', 'би 3-р курст сурдаг, шалгалт хэзээ вэ'))
         self.assertIsNone(self.one('Ямар хичээл үздэг вэ?', 'би 2-р курст сурдаг, ямар хичээл үзэх вэ'))
 
+    def test_a_programme_is_no_fee(self):
+        """«Хөтөлбөр» holds the letters of «төлбөр»: a story about a daughter in grade 10 threw away the reading of a question on a programme (12/29)."""
+        self.assertIsNotNone(self.one('Химийн инженерийн хөтөлбөрт охид хэр суралцдаг вэ?', 'манай охин 10-р ангид сурдаг, химийн ангид охид хэр сурдаг вэ'))
+        self.assertIsNone(self.one('Сургалтын төлбөр хэд вэ?', 'манай охин 10-р ангид сурдаг, төлбөр нь хэд вэ'))
+
+    def test_who_somebody_is_stays_the_question(self):
+        """«Билгүүн багш хэн бэ» came back as what they teach (12/29)."""
+        for message, given, taken in (('бат багш хэн бэ хаана байдаг вэ', 'Бат багш ямар хичээл заадаг вэ?', 'Бат багш гэж хэн бэ?'),
+                                      ('бат багш хэн бэ, юу заадаг вэ', 'Бат багш ямар хичээл заадаг вэ?', 'Бат багш ямар хичээл заадаг вэ?')):
+            self.assertEqual(question_reader.who_it_is(given, message), taken)
+
+    def test_a_year_only_the_model_added_is_taken_out(self):
+        read = self.one('10-р анги төгсөөд 2-р курст элсвэл хэдэн жил суралцах вэ?', '10-р ангиасаа орвол хэдэн жил сурах вэ')
+        self.assertEqual(read.questions[0].text, '10-р анги төгсөөд элсвэл хэдэн жил суралцах вэ?')
+        self.assertIsNone(self.one('10-р анги төгсөөд элсэж болох уу?', '9-р анги төгсөөд орж болох уу'))       # another grade is another question
+        self.assertIsNone(self.one('3-р курст ямар хичээл үздэг вэ?', '2-р курст юу үздэг вэ'))
+        for wrong, message in (('3-р курс рүү шилжиж орж болох уу?', 'шилжиж орж болох уу'), ('5-р курсийн оюутнууд дадлага хэзээ хийх вэ?', 'дадлага хэзээ хийх вэ'),
+                               ('5-р курст дадлага хэзээ хийх вэ?', 'төгсөх ангийнхан дадлага хэзээ хийх вэ'), ('Ямар хөтөлбөрүүд байдаг вэ?', '12-р анги төгссөн хүнд ямар хөтөлбөр байдаг вэ')):
+            self.assertIsNone(self.one(wrong, message), wrong)
+
     def test_the_kind_of_question_stays(self):
         self.assertIsNone(self.one('Япон хэлний клуб байдаг уу?', 'япон хэлнийх нь хэнд байдаг юм'))
         self.assertIsNotNone(self.one('Клубийн талаар аль албанд, хаана хандах вэ?', 'хэнд хандах вэ'))
@@ -467,6 +487,11 @@ class InTheChatTests(ServerCase):
         self.assertEqual(reply['reason_code'], 'referral_office')
         self.assertTrue(reply['answer'].startswith('Энэ асуудлаар хандах газар:\nСанхүүгийн алба (8-р давхар, 804 тоот).'))
 
+    def test_who_is_in_charge_is_answered_with_the_office(self):
+        self.reader.readings['hen hariutsdag ve'] = Reading('question', questions=(Asked('Олимпиадад бэлтгэх ажлыг хэн хариуцдаг вэ?', '', (), 'finance'),))
+        with self.with_offices():
+            self.assertEqual(self.say('hen hariutsdag ve')['reason_code'], 'referral_office')
+
     def test_whom_to_see_in_other_words(self):
         for asked in ('Төлбөрийн талаар хэнтэй уулзаж, ярилцах вэ?', 'Төлбөрийн талаар Санхүүгийн албаны хэн гэдэг ажилтантай уулзаж ярилцах вэ?', 'Төлбөрийн талаар аль ажилтантай холбогдох вэ?'):
             self.assertTrue(chat_server.WHOM_TO_SEE.search(asked), asked)
@@ -509,10 +534,10 @@ class InTheChatTests(ServerCase):
         self.assertIn('10-р давхарт', reply['answer'])
         self.assertNotIn('олдсонгүй', reply['answer'])
 
-    def rules_say(self, message, *parts):
+    def rules_say(self, message, *parts, reason='official_website_answer'):
         """The rules answered both parts of a message: [(what was asked, the answer), …]."""
         told = dict(answer='\n\n'.join(answer for _, answer in parts), reason_code='compound_parts_all_answered', answer_kind='compound_parts', message='', parts=[
-            dict(original=asked, answered=True, answer=answer, reason_code='official_website_answer', source_urls=[]) for asked, answer in parts])
+            dict(original=asked, answered=True, answer=answer, reason_code=reason, source_urls=[]) for asked, answer in parts])
         real = KnowingRAG.route
         return mock.patch.object(KnowingRAG, 'route', lambda rag, database, query, **more: dict(real(rag, database, query, **more), **(told if query == message else {})))
 
@@ -568,6 +593,120 @@ class InTheChatTests(ServerCase):
         reply = self.say('ойлгомжгүй зүйл')
         self.assertIn('олдсонгүй', reply['message'])
         self.assertNotIn('understood_by', reply)
+
+    def in_a_talk(self, message, answer, stored_id, *questions, **more):
+        """The reply in a talk to a message the rules answered with a stored answer, when the model read ``questions``."""
+        first = self.say('Сургалтын төлбөр хэд вэ?')
+        told = dict(dict(answer=answer, reason_code='official_website_stored_answer', message='', answer_faq_id=stored_id), **more)
+        self.reader.readings[message] = Reading('question', questions=questions)
+        real = KnowingRAG.route
+        with self.with_offices(), mock.patch.multiple(
+                KnowingRAG, create=True, route=lambda rag, database, query, **options: dict(real(rag, database, query, **options), **(told if query == message else {})),
+                unsaid=lambda rag, database, faq_id, asked, picked=False: near_answer.unsaid(asked, dict(question='', answer=answer), picked), stored_answer=lambda *_, **__: None):
+            return self.say(message, talk=[first['turn_id']], context_query=first['context_query'])
+
+    ROOMS = 'Сургуулийн орчин: 25 анги танхим, 13 лаборатори, номын сантай цогц орон зай.'
+
+    def test_a_stored_answer_the_model_did_not_name_gives_way(self):
+        """«Номын хугацаа хэтэрсэн бол» got the list of the school's rooms, for the library in it (12/29)."""
+        meant = Asked('Номын санд номын хугацаа хэтэрсэн бол яах вэ?', '', (), 'finance')
+        reply = self.in_a_talk('ном хэтэрсэн бол', self.ROOMS, 'faq.rooms', meant)
+        self.assertFalse(reply['answer'])
+        self.assertIn('Лавлах газар: Санхүүгийн алба', reply['message'])
+        self.assertEqual(reply['read_as'], meant.text)
+
+    def test_a_stored_answer_that_says_every_word_stays_without_the_model(self):
+        """The model named no stored question and its wording found nothing: a right answer is not lost for that (12/29 review)."""
+        reply = self.in_a_talk('лаборатори хэд вэ', self.ROOMS, 'faq.rooms', Asked('Лаборатори хэд байдаг вэ?', '', (), 'finance'))
+        self.assertEqual(reply['answer'], self.ROOMS)
+
+    def test_a_near_answer_the_model_named_goes_before_one_it_did_not(self):
+        """«Ажилд зуучилдаг юм байдаг уу»: the career centre the model named helps more than the graduates' numbers (12/29)."""
+        numbers = dict(question='Төгсөгчдийн ажил', question_aliases=[], answer='Төгсөгчдийн 31 хувь дотоодын компанид ажилд зуучлагдсан.')
+        centre = dict(question='Карьерын төв ажилд зуучилдаг уу?', question_aliases=[], answer='Карьерын төв төгсөх оюутныг компанийн ажилд зуучилна.')
+        held, plain_route = {'faq.numbers': numbers, 'faq.centre': centre}, KnowingRAG.route
+
+        def route(rag, database, query, **options):
+            made = plain_route(rag, database, query, **options)
+            if query == 'ажилд зуучилдаг юм байдаг уу':
+                made.update(answer=numbers['answer'], reason_code='official_website_stored_answer', message='', answer_faq_id='faq.numbers')
+            return made
+        for near, shown in ((('faq.centre',), centre), ((), numbers)):
+            self.reader.readings['ажилд зуучилдаг юм байдаг уу'] = Reading('question', questions=(Asked('Төгсөөд ажилд зуучилдаг уу?', '', near, 'finance'),))
+            with self.with_offices(), mock.patch.multiple(
+                    KnowingRAG, create=True, route=route, _stored_faqs=lambda rag, database, package: held, nearest_stored=lambda *_: None,
+                    unsaid=lambda rag, database, faq_id, text, picked=False: [] if faq_id == 'faq.numbers' else ['зуучил'],
+                    stored_answer=lambda rag, database, faq_id, text: dict(query=text, answer=held[faq_id]['answer'], answer_faq_id=faq_id, citations=[], unsaid=['зуучил'])):
+                self.assertIn(shown['answer'], self.say('ажилд зуучилдаг юм байдаг уу')['answer'])
+
+    def test_a_stored_answer_the_model_named_stays(self):
+        reply = self.in_a_talk('ямар орчинтой вэ', self.ROOMS, 'faq.rooms', Asked('Сургууль хэдэн анги танхимтай вэ?', 'faq.rooms', (), 'finance'))
+        self.assertEqual((reply['answer'], reply['answer_faq_id']), (self.ROOMS, 'faq.rooms'))
+
+    def test_the_office_that_was_asked_for_is_not_lost(self):
+        """«Эмч байдаг уу, толгой өвдөөд байна»: the doctor's room gave way to «олдсонгүй» because the model named the same office (12/29)."""
+        card = 'Санхүүгийн алба: 8-р давхар, 804 тоот.'
+        for message, meant, kept in (('санхүү байдаг уу', 'Санхүүгийн алба байдаг уу, мөнгөө төлөх гэсэн юм?', True), ('хэзээ вэ', 'Төлбөрөө хэзээ төлөх вэ?', False)):
+            reply = self.in_a_talk(message, card, None, Asked(meant, '', (), 'finance'), reason_code='reception_service_lookup')
+            self.assertEqual(reply['answer'] == card, kept, message)
+
+    def test_a_part_of_a_talk_is_held_against_what_was_meant(self):
+        """«Хоцорвол яадаг юм» after the fee: the rule on coming late to a meeting stood in place of the office for the fee (12/29)."""
+        first = self.say('Сургалтын төлбөр хэд вэ?')
+        questions = (Asked('Сургалтын төлбөрөө хоцроож төлвөл яах вэ?', '', (), 'finance'), Asked('Төлбөрөө төлөөгүй бол шалгалтад оруулахгүй юү?', '', (), 'finance'))
+        self.reader.readings['хоцорвол яадаг юм, шалгалт яах вэ'] = Reading('question', questions=questions)
+        with self.with_offices(), self.rules_say('хоцорвол яадаг юм, шалгалт яах вэ', ('хоцорвол яадаг юм', 'Хуралд 5 удаа хоцорвол анхааруулга өгнө.')):
+            reply = self.say('хоцорвол яадаг юм, шалгалт яах вэ', talk=[first['turn_id']], context_query=first['context_query'])
+        self.assertNotIn('анхааруулга', str(reply['answer']) + reply['message'])
+        self.assertIn('Санхүүгийн алба', str(reply['answer']) + reply['message'])
+
+    def test_the_words_of_a_listed_question_are_read_with_the_talk(self):
+        """«Номын сан хаана байдаг вэ?» typed in a talk is read by the model too, unless it was offered there and pressed."""
+        first = self.say('Сургалтын төлбөр хэд вэ?')
+        self.say('Номын сан хаана байдаг вэ?', talk=[first['turn_id']], context_query=first['context_query'])
+        self.assertEqual([one[0] for one in self.reader.asked], ['Номын сан хаана байдаг вэ?'])
+
+    def test_two_programmes_side_by_side(self):
+        held = {'faq.cs.program': dict(question='КУ', answer='Компьютерын ухааны хөтөлбөрт программчлал, сүлжээ үзнэ. Дэлгэрэнгүй: https://nmct.edu.mn/x'),
+                'faq.chemical.department': dict(question='Хими', answer='Химийн инженерийн тэнхим (эрхлэгч Д.Алтанзул):\n• Хөтөлбөр: 55 төрлийн хичээл үзнэ.\n• Багш: 5 үндсэн багш.')}
+        text, used = near_answer.compared('компьютер, хими 2ын ялгаа юу вэ', held)
+        self.assertEqual(used, ('faq.cs.program', 'faq.chemical.department'))
+        self.assertIn('харьцуулсан мэдээллийг сургууль нийтлээгүй', text)
+        self.assertIn('программчлал, сүлжээ үзнэ.\n\nХимийн инженер:\n• Хөтөлбөр: 55 төрлийн хичээл үзнэ.', text)
+        self.assertNotIn('https', text)
+        for other in ('Компьютерын ухаан юу заадаг вэ?', 'Шинэ Монгол сургуулиас юугаараа ялгаатай вэ?', 'химийн анги юугаараа ялгаатай вэ',
+                      'Компьютер, химийн дотуур байрны төлбөрт ялгаа бий юу?', 'компьютер, химиас өөр юу байдаг вэ', 'компьютер хими аль нь ч ялгаагүй',
+                      'Компьютер, химийн элсэлтийн онооны ялгаа хэд вэ?', 'ШУТИС-ийн компьютер танай хими хоёрын ялгаа юу вэ'):
+            self.assertEqual(near_answer.compared(other, held), ('', ()), other)
+
+    def test_the_advantages_are_told_by_the_schools_introduction(self):
+        """«Энд сурснаар ямар давуу талтай вэ» (the user's own question) got news of a partner company, for «давуу тал» in it (12/29)."""
+        meant = 'Шинэ Монгол технологийн коллежид суралцахын давуу тал юу вэ?'
+        self.reader.readings['энд сурах ямар сайхан юм бэ'] = Reading('question', questions=(Asked(meant),))
+        with mock.patch.dict(KnowingRAG.held, {chat_server.SCHOOL_OVERVIEW_QUESTION: 'Японы коосэн тогтолцоотой сургууль.', meant: 'Компанитай санамж бичиг байгуулав.'}):
+            reply = self.say('энд сурах ямар сайхан юм бэ')
+        self.assertEqual(reply['answer'], 'Японы коосэн тогтолцоотой сургууль.')
+
+    def test_where_a_teacher_sits_is_the_room_not_todays_timetable(self):
+        """The model writes «… багш хаана суудаг вэ?»; the tables took that for today and began with the end of the term (12/29)."""
+        meant, room = 'Б.Болд багш хаана суудаг вэ?', 'Б.Болд багшийн өрөө хаана вэ?'
+        self.reader.readings['болд гуайг олмоор байна аа'] = Reading('question', questions=(Asked(meant),))
+        told = {room: dict(answer='Б.Болд — ажлын өрөө: 604.', reason_code='reception_teacher_office'),
+                meant: dict(answer='Өнөөдөр улирлаас гадуур.', reason_code='reception_outside_term')}
+        plan, route = chat_server.QuestionPlanner.plan, KnowingRAG.route
+        with mock.patch.object(chat_server.QuestionPlanner, 'plan', lambda planner, query, previous=None: dict(
+                enabled=True, compound=False, changed=True, parts=[dict(original=query, query=room, rewrites=[])]) if query == meant else plan(planner, query, previous)), \
+                mock.patch.object(KnowingRAG, 'route', lambda rag, database, query, **more: dict(route(rag, database, query, **more), **told.get(query, {}))):
+            self.assertEqual(self.say('болд гуайг олмоор байна аа')['answer'], 'Б.Болд — ажлын өрөө: 604.')
+
+    def test_parts_the_tables_answered_stay(self):
+        """«Соронзонболд багш гэж хэн бэ хаана байдаг вэ» (the user's own example): the model's «ямар хичээл заадаг вэ» took the place of who it is (12/29)."""
+        message = 'бас нэг хүний тухай, өрөө нь'
+        room, fee = Asked('Номын сан хаана байдаг вэ?', '', (), 'finance'), Asked('Сургалтын төлбөр хэд вэ?', '', (), 'finance')
+        for questions, kept in (((room, fee), True), ((room, fee, room), False)):       # a question the rules missed is still asked
+            self.reader.readings[message] = Reading('question', questions=questions)
+            with self.with_offices(), self.rules_say(message, ('хэн бэ', 'Б.Болд — багш.'), ('хаана байдаг вэ', 'Б.Болд: 604 тоот.'), reason='reception_person'):
+                self.assertEqual('604 тоот' in self.say(message)['answer'], kept)
 
     def test_a_cry_for_help_is_never_read_by_the_model(self):
         self.say('би амиа хорлохыг хүсэж байна')
@@ -652,6 +791,13 @@ class NearOnlyTests(unittest.TestCase):
         crumb = 'Ингэснээр манай хоёр сургуулийн багш, оюутнууд сургалтын материал хамтран боловсруулах, судалгааны ажилд оролцоно.'
         self.assertTrue(near_answer.no_act('Багшийн ажилд ороход ямар материал бүрдүүлэх вэ?', crumb))
         self.assertFalse(near_answer.no_act('Багш, оюутнууд судалгааны ажилд оролцдог уу?', crumb))
+
+    def test_a_list_weighs_nothing(self):
+        codes = 'Дараах хөтөлбөрүүдэд оюутан элсүүлнэ: 071309 Цахилгааны инженер, 061301 Компьютерын ухаан'
+        self.assertTrue(near_answer.weighs_nothing('Охин хүүхдэд компьютер, цахилгааны аль мэргэжил нь дээр вэ?', codes))
+        self.assertFalse(near_answer.weighs_nothing('Аль мэргэжил нь дээр вэ?', 'Цахилгаан электроникийн мэргэжил илүү эрэлттэй.'))
+        for other in ('Аль мэргэжлүүдээр элсэлт авдаг вэ?', 'Номын сан аль давхар дээр байдаг вэ?', 'Аль сайт дээр бүртгүүлэх вэ?', 'Аль клуб сайн дурын ажил хийдэг вэ?'):
+            self.assertFalse(near_answer.weighs_nothing(other, codes), other)
 
     def test_a_list_helps_whoever_asks_for_one_of_its_kind(self):
         clubs = dict(question='Ямар клуб, дугуйлан байдаг вэ?', answer='Волейбол, сагсан бөмбөг, япон хэлний клуб.')

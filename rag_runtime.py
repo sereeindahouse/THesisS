@@ -2353,7 +2353,7 @@ class ChatRAG:
             return self._remember(result,allow_draft)
         if result.get("answer"):
             return result       # kept for recall at the end of _route_question (12/09 code review #8)
-        if self.policy.enabled and self.ADMISSION.search(query) and not re.search(r'төлбөр|хураамж|олимпиад', query, re.I) \
+        if self.policy.enabled and self.ADMISSION.search(query) and not re.search(r'(?<!хө)төлбөр|хураамж|олимпиад', query, re.I) \
                 and self._next_round(query) and re.search(r'хэзээ|хэддүгээр\s+сар|эхл|огноо|авах\s+уу|болох|нээгд', query, re.I):
             # 12/26: «2027 оны элсэлт хэзээ эхлэх вэ» got the 2026 registration day. What is known of the next round is said.
             told = self._stored_faqs(database, result['package_id']).get(self.NEXT_ROUND_FAQ) if database is not None else None
@@ -2363,7 +2363,7 @@ class ChatRAG:
         if self.policy.enabled and self.NEXT_YEAR.search(query) and self.ADMISSION.search(query) and not re.search(r'хасагд|муудв|муудс|буурв|буурс', query, re.I):
             result.update(route='E', answer=None, citations=[], candidates=[], clarification=None, related_sources=[],
                           suggestions=[], exact_matches=[], reason_code='future_admission_round_not_published',
-                          message=('Ирэх жилийн төлбөрийн мэдээлэл олдсонгүй.' if re.search(r'төлбөр', query, re.I)
+                          message=('Ирэх жилийн төлбөрийн мэдээлэл олдсонгүй.' if re.search(r'(?<!хө)төлбөр', query, re.I)
                                   else 'Ирэх жилийн элсэлтийн мэдээлэл олдсонгүй.'))
             return self._remember(result, allow_draft)
         if (self.policy.enabled and self.FOREIGN_APPLICANT.search(query) and self.ENROL.search(query)

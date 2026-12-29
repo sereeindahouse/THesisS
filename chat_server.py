@@ -32,7 +32,7 @@ from privacy_filter import hide_mobiles
 from project_policy import ContentUsePolicy
 from question_log import QuestionLog
 from dialogue_focus import DialogueFocus
-from question_planner import QuestionPlanner, compose as compose_parts, context_for
+from question_planner import SCHOOL_OVERVIEW_QUESTION, QuestionPlanner, compose as compose_parts, context_for
 from question_router import credential_value_request, personal_record_request
 from rag_runtime import ChatRAG
 from referral import attach_referral, reader_offices
@@ -69,7 +69,7 @@ NEAR_CHARS = 420             # of a stored answer that only helps
 # «… хэнтэй холбогдож ярих вэ», «… хаана өгөх вэ»: the office that handles the matter is the answer.
 WHOM_TO_SEE = re.compile(r'(?<!\w)(?:хэнтэй|хэнд|хэнээс|хаана|хаашаа|хаанаас|(?:аль|ямар)\s+(?:алба|албан|өрөө|хэлтэс|газар|ажилтан|ажилтн|хүн|хүмүүс)\w*|хэн\s+гэдэг\s+\w+)'
                          r'(?:[\s,]+\w+){0,3}?[\s,]+(?:уулз|ханд|өгөх|өгдөг|өгч|явуул|асуу|ярих|ярилц|холбогд|холбоо|очих|очиж|төлөх|төлдөг|бүртгүүл|авах|авдаг|гуйх|илгээх|мэдэгд|'
-                         r'хүлээлгэ|хүргэ|тавих|хүсэх|гаргуул|үлдээ|хэлэх)\w*(?:[\s,]+\w+){0,4}\s*[?？.!]*$', re.I)
+                         r'хүлээлгэ|хүргэ|тавих|хүсэх|гаргуул|үлдээ|хэлэх)\w*(?:[\s,]+\w+){0,4}\s*[?？.!]*$|(?<!\w)хэн\s+хариуц\w+(?:\s+\w+){0,2}\s*[?？.!]*$', re.I)
 # A day or a class a question names, that the tables' general wording of it does not hold («КУ-2 анги маргааш хэдэн цагт тардаг вэ»).
 OWN_DAY = re.compile(r'(?<!\w)(?:өнөөдөр|маргааш|нөгөөдөр|өчигдөр|одоо|даваа|мягмар|лхагва|пүрэв|баасан|бямба|ням)', re.I)
 # A holiday or an evening class is not what the tables' opening hours and timetable are about (12/29 review).
@@ -223,7 +223,8 @@ def beside_the_point(question, result, understood):
     """Whether sentences found on the site say too little of what was asked to be its answer. ``understood``: a whole question the model gave."""
     return (bool(result.get('answer')) and result.get('answer_kind') in EXTRACTS and result.get('reason_code') not in ROSTERS
             and (near_answer.thin(question, result['answer'])
-                 or (understood or bool(CRUMB.match(result['answer']))) and near_answer.no_act(question, result['answer'])))
+                 or (understood or bool(CRUMB.match(result['answer']))) and near_answer.no_act(question, result['answer'])
+                 or near_answer.weighs_nothing(question, result['answer'])))
 
 
 def tells_why(result):
@@ -574,6 +575,21 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             if whole:
                 result['talk_whole'] = whole
                 result['more'] = 'Бүтнээр нь' if told.get('answer') else 'Цааш нь' if len(whole) > len(answer) else None
+            return rag._remember(result, False)
+
+        def two_programmes(self, query):
+            """What the school says of each of two programmes, for «… хоёрын ялгаа юу вэ» (near_answer.compared); None for another question."""
+            try:
+                stored = rag._stored_faqs(database, None)
+            except (AttributeError, sqlite3.Error, OSError, ValueError, KeyError):
+                return None
+            text, used = near_answer.compared(query, stored)
+            told = [rag.stored_answer(database, faq_id, query) for faq_id in used]
+            if not text or not all(told):
+                return None
+            result = dict(told[0], answer=text, answer_faq_id=None, reason_code='programmes_compared',
+                          citations=[citation for one in told for citation in one.get('citations') or ()])
+            result.pop('unsaid', None)
             return rag._remember(result, False)
 
         def talk_reply(self, query, done, said):
@@ -1097,13 +1113,16 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             if not reader.enabled or not isinstance(query, str) or not re.search(r'[^\W\d_]{2}', query) or len(query) > 1000 or 'clarification_id' in body \
                     or crisis_question(query) or isinstance(before, str) and crisis_question(before) or talk_memory.plain(query) in QUICK_ACTS:
                 return None
+            ids = body.get('talk')
+            entries = talks.talk(ids) if isinstance(ids, list) and len(ids) <= 60 else []
+            # In a talk only a question that was offered and pressed is surely the listed one: «япон хэл заавал мэдэх ёстой юу» of somebody
+            # who wants to teach here got what a pupil is told (12/29).
+            pressed = {talk_memory.plain(str(one)) for entry in entries for one in entry.offers}
             try:
-                if rag.faq_intents.written(query, rag._stored_faqs(database, None)):
+                if (not entries or talk_memory.plain(query) in pressed) and rag.faq_intents.written(query, rag._stored_faqs(database, None)):
                     return None                 # an offered question that was pressed, or its own words
             except (AttributeError, sqlite3.Error, OSError, ValueError, KeyError, TypeError):
                 pass
-            ids = body.get('talk')
-            entries = talks.talk(ids) if isinstance(ids, list) and len(ids) <= 60 else []
             turns, made = [(entry.asked, entry.text) for entry in entries], []
             plain = self.latin_reading(query, bool(turns)) if re.search(r'[A-Za-z]{2}', query) else None
             thread = threading.Thread(target=lambda: made.append(reader.read(query, turns, plain or '')), daemon=True)
@@ -1186,7 +1205,11 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             # What the tables told of the message, alone or in one of its parts, is not dropped for a question that finds nothing.
             by_table = answered and (reason.startswith('reception_') or any(
                 part.get('answered') and str(part.get('reason_code') or '').startswith('reception_') for part in result.get('parts') or ()))
-            if by_table and len(read.questions) < len(result.get('parts') or ()):
+            asked = result.get('parts') or ()
+            # Each part found in the tables («соронзонболд багш гэж хэн бэ хаана байдаг вэ» was read as «… ямар хичээл заадаг вэ», 12/29).
+            whole = bool(asked) and all(part.get('answered') and str(part.get('reason_code') or '').startswith('reception_')
+                                        and (said is None or part.get('reason_code') not in OFFICE_LOOKUPS) for part in asked)
+            if by_table and len(read.questions) < len(asked) + whole:
                 return None                     # a question the tables answered is not dropped
             heard = [*(entry.asked for entry in said.entries), body['query']] if said is not None else [body['query']]
             read = dataclasses.replace(read, questions=tuple(dataclasses.replace(one, text=said, office=one.office or ('career' if near_answer.asks_as_firm(said) else ''))
@@ -1195,22 +1218,39 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             if any(reply.get('reason_code') == 'safety_support' for reply in replies):
                 return None
             found = sum(bool(reply.get('answer')) for reply in replies)
+            # The model has seen every stored question. One it took for none of this and named as no help either is not what was asked unless
+            # it says every word of it and nothing else was found: «номын хугацаа хэтэрсэн бол» got the school's rooms, for the library among them (12/29).
+            named = {one.known for one in read.questions} | {faq_id for one in read.questions for faq_id in one.near}
             if len(replies) > 1:
-                # As many answers as the rules gave to their own parts, when those speak of what the parts asked.
-                told = sum(self.says_all(part, str(part.get('original') or '')) for part in result.get('parts') or () if part.get('answered') and part.get('answer'))
+                # As many answers as the rules gave to their own parts, when those speak of what the parts asked. In a talk a part's bare
+                # words («хоцорвол яадаг юм» after the fee) say too little: there it is held against the questions the model read.
+                parts = [part for part in result.get('parts') or () if part.get('answered') and part.get('answer')]
+                bare = said is not None and len(read.questions) >= len(result.get('parts') or ())
+
+                def told_part(part):
+                    faq_id = part.get('answer_faq_id')
+                    if faq_id and faq_id not in named:
+                        return not found and not all(rag.unsaid(database, faq_id, asked) for asked in [one.text for one in read.questions] + ([] if bare else [str(part.get('original') or '')]))
+                    return any(self.says_all(part, one.text) for one in read.questions) or (
+                        (not bare or bool(faq_id) or str(part.get('reason_code') or '').startswith('reception_')) and self.says_all(part, str(part.get('original') or '')))
+                told = sum(map(told_part, parts))
                 if not found and by_table or sum(bool(reply.get('answer')) and reply.get('reason_code') != 'related_answer' for reply in replies) < told:
                     return None
                 return self.composed(body['query'].strip(), [one.text for one in read.questions], replies, body.get('talk') or [])
             reply, text = replies[0], read.questions[0].text
-            if (not found or reply.get('reason_code') == 'related_answer') and answered and result.get('answer_faq_id') \
-                    and self.says_all(result, text):
+            faq_id = result.get('answer_faq_id')
+            if (not found or reply.get('reason_code') == 'related_answer') and answered and (faq_id in named or faq_id and not found) and self.says_all(result, text) \
+                    and (faq_id == read.questions[0].known or not rag.unsaid(database, faq_id, text)):
                 return None                     # the rules' stored answer speaks of all that the model understood
             if not found:
                 # What a rule says of a missing thing («… сургууль нийтлээгүй»), a table's own reply, or a line of the talk stays;
-                # an office's hours only when the reading is of no other office's matter («хэзээ» after the retake).
+                # an office's hours only when the reading is of no other office's matter («хэзээ» after the retake) or asks for that very
+                # office («манай сургуульд эмч байдаг уу, толгой өвдөөд байна» lost the doctor's room, 12/29).
+                place = talk_memory.plain(str((reply.get('referral') or {}).get('office') or '').split(' (')[0])
+                asks_for_it = bool(place) and place in talk_memory.plain(text) and place in talk_memory.plain(str(result.get('answer') or ''))
                 kept = (reason in ('grading_rule', 'school_rule_text') or answered and (reason == 'referral_office' or reason in SURE_ANSWERS and not result.get('answer_faq_id')
-                                                                                         and self.says_all(result, text)) or tells_why(result) and not reason.startswith('reception_') or written['acted'] and answered
-                        or reason.startswith('reception_') and not (answered and reason in OFFICE_LOOKUPS and read.questions[0].office)
+                                                                                         and self.says_all(result, text)) or tells_why(result) and not reason.startswith('reception_') or written['acted'] and answered and not faq_id
+                        or reason.startswith('reception_') and not (answered and reason in OFFICE_LOOKUPS and read.questions[0].office and not asks_for_it)
                         or reason.startswith('compound_parts') and by_table)
                 return None if kept else dict(reply, read_as=text)       # the visitor sees what was looked for, and may take it to the office
             if answered and talk_memory.same_text(result['answer'], reply['answer']):
@@ -1218,9 +1258,9 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             again = next((one for one in reversed(said.answered[-3:]) if talk_memory.same_text(one.whole or one.text, reply['answer'])), None) if said else None
             if again is not None and talk_memory.plain(text) != talk_memory.plain(again.asked):
                 hit = said.point(text, sources=False)       # the lines that say it, not the same long text a second time
-                if hit is not None:
-                    lines = hit['lines']
-                    reply = self.talk_reply(text, dict(answer='\n'.join(([hit['header']] if hit['header'] else []) + (lines if len(lines) == 1 else ['• ' + line for line in lines])),
+                if hit is not None and not str(hit['lines'][-1]).rstrip().endswith(':'):     # «… гурван чиглэлээр дэмждэг:» alone says nothing
+                    lines, where = hit['lines'], str((reply.get('referral') or {}).get('text') or '') if reply.get('reason_code') == 'related_answer' else ''
+                    reply = self.talk_reply(text, dict(answer='\n'.join(([hit['header']] if hit['header'] else []) + (lines if len(lines) == 1 else ['• ' + line for line in lines]) + (['', where] if where else [])),
                                                        citations=hit['citations'], of=hit['entry'], note=hit['note']), said)
                     about = reply.pop('talk_about', None)
                     reply['context_query'], reply['focus'] = text[:300], about.focus if about is not None else {}
@@ -1440,6 +1480,18 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                 named = rag.stored_answer(database, stored, text) if stored and safe else None
                 if named is not None and not named['unsaid']:
                     return named
+                if safe and planner.enabled and re.search(r'давуу\s+тал|ашиг\s*тус|ашигтай|онцлог', text, re.I) \
+                        and [part['query'] for part in planner.plan(text)['parts']] == [SCHOOL_OVERVIEW_QUESTION]:
+                    # What the school is like is told by its own introduction; the search found «давуу тал» in news of a partner (12/29).
+                    told = answer_plain(SCHOOL_OVERVIEW_QUESTION)
+                    if told.get('answer'):
+                        return told
+                room = planner.plan(text)['parts'][0]['query'] if safe and planner.enabled and not OWN_DAY.search(text) else ''
+                if room.endswith(' багшийн өрөө хаана вэ?') and room != text:
+                    # «… багш хаана суудаг вэ» asks for the room; as it stands the tables take it for today's timetable (all 76 of the staff, 12/29).
+                    told = answer_plain(room)
+                    if told.get('answer') and str(told.get('reason_code') or '').startswith('reception_teacher_office'):
+                        return told
                 one = answer_plain(text)
                 beside = bool(one.get('answer_faq_id')) and bool(rag.unsaid(database, one['answer_faq_id'], text))      # the school's phone for an office's
                 if (not one.get('answer') or beside) and safe and planner.enabled:
@@ -1507,6 +1559,9 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                 ruled = None if crisis_question(text) else self.rule_answer(text, said)
                 if ruled is not None:
                     return ruled
+                both = None if crisis_question(text) else self.two_programmes(text)
+                if both is not None:
+                    return both
                 gap = None if crisis_question(text) else self.not_recorded(text, before_topic)
                 if gap is not None:
                     return gap

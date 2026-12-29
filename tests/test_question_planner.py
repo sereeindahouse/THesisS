@@ -637,8 +637,14 @@ class SchoolGeneralWordingTests(unittest.TestCase):
             'энэ сургуульд сурвал ямар ямар даавуу талуудтай вэ хичээлийн онцлог нь юу вэ, лаборторын өрөөнүүд хэр олон бэ')['parts']]
         self.assertEqual(parts[:2], [SCHOOL_OVERVIEW_QUESTION, SCHOOL_OVERVIEW_QUESTION])
         self.assertEqual(len(parts), 3)
-        for said in ('энд сурах ямар ашигтай вэ', 'шмткийн онцлог юу вэ', 'сургалт нь ямар байдаг вэ', 'ямар хичээлүүд ордог вэ'):
+        for said in ('энд сурах ямар ашигтай вэ', 'шмткийн онцлог юу вэ', 'сургалт нь ямар байдаг вэ', 'ямар хичээлүүд ордог вэ',
+                     # 12/29: the wordings the model gives
+                     'Шинэ Монгол технологийн коллежид сурснаар ямар давуу талтай вэ?', 'ШМТК-д суралцахын давуу тал юу вэ?'):
             self.assertEqual([part['query'] for part in planner().plan(said)['parts']], [SCHOOL_OVERVIEW_QUESTION], said)
+
+    def test_the_advantages_of_another_place_are_not_the_schools(self):
+        for said in ('Японд суралцахын давуу тал юу вэ?', 'ШУТИС-д сурснаар ямар давуу талтай вэ?'):
+            self.assertEqual([part['query'] for part in planner().plan(said)['parts']], [said], said)
 
     def test_training_feature_has_the_training_office_answer(self):
         # 12/04: one of the training office's 30 questions; its stored answer starts with the office's own sentence.

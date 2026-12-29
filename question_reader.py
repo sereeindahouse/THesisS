@@ -319,6 +319,31 @@ def _codes(text):
     return found
 
 
+# Only «2-р курст», «2-р курсээс» goes out: «5-р курсийн оюутнууд» without its year would be about everybody, «курс рүү» would be left broken.
+_ADDED_YEAR = re.compile(r'(?<!\d)([1-5])\s?-?\s?(?:р|дугаар|дүгээр)\s+курс(?:т|эд|ээс)\s+(?!(?:хойш|өмнө|эхл\w*|дээш|доош)(?!\w))')
+_YEAR_IN_WORDS = re.compile(r'(?<!\w)(?:төгсөх|төгсөлтийн|ахлах|шинэ|шинээр|эхний|сүүлийн|эцсийн|дунд\s+курс|бага\s+курс|нэг|хоёр|гурав|дөрөв|тав)(?:д[уү]г[аэ][аэ]р)?(?!\w)', re.I)
+
+
+def without_added_year(text, said, talk):
+    """(question without a year of study that only the model put in, those numbers). «10-р ангиасаа орвол хэдэн жил сурах вэ» was read as
+    «10-р анги төгсөөд 2-р курст элсвэл …»: true of the school's rule, but nobody said it, and the whole reading was thrown away (12/29).
+    The grade somebody comes from is never taken out: another one than the visitor's is a wrong reading."""
+    known = _numbers(_figures(said)) | {number for _, number in _codes(talk)}
+    added = {number for number in _ADDED_YEAR.findall(text) if number not in known} if not _YEAR_IN_WORDS.search(said) else set()
+    return _ADDED_YEAR.sub(lambda level: '' if level.group(1) in added else level.group(0), text), added
+
+
+# «Билгүүн багш хэн бэ» came back as «… багш ямар хичээл заадаг вэ?»: who somebody is has an answer of its own (12/29).
+_TEACHES = re.compile(r'(.{2,60}?(?<!\w)багш)\s+(?:нь\s+)?ямар\s+(?:ямар\s+)?хичээл(?:үүд)?\s+заадаг\s+(?:вэ|бэ)\s*\??', re.I)
+_WHO_IS = re.compile(r'(?<!\w)хэн\s+(?:бэ|вэ|юм|болох)(?!\w)', re.I)
+
+
+def who_it_is(text, message):
+    """The question on who a person is, when that was asked and the model wrote what they teach, though nobody spoke of lessons."""
+    taught = _TEACHES.fullmatch(text)
+    return taught.group(1) + ' гэж хэн бэ?' if taught and _WHO_IS.search(message) and not re.search(r'хичээл|заа', message, re.I) else text
+
+
 def fits(text, message, said, talk, stored=''):
     """Whether a question holds what the visitor said and nothing else that matters. ``message``: the new message, ``said``: all the
     visitor has written, ``talk``: also what was answered, ``stored``: the stored question it was read as."""
@@ -344,12 +369,14 @@ _TIME = {'when', 'count'}
 
 
 # What depends on the grade or the year of study.
+# «Хөтөлбөр» (a programme) is meant here too: «12-р анги төгссөн хүнд ямар хөтөлбөр байдаг вэ» hangs on the grade.
 _ON_LEVEL = re.compile(r'элс|шалгалт|төлбөр|хөнгөлөлт|тэтгэлэг|хичээл|хуваарь|дадлаг|бүртг|шаардлаг|бичиг|кредит|анги|курс|орж\s+бол|болох\s+уу', re.I)
 
 
 # «Манай хүү одоо 9-р ангид сурдаг юм, …»: told about the child; only a question of who may enter, or of a class's own lessons, hangs on it.
 _STORY_LEVEL = re.compile(r'(?<!\d)\d{1,2}\s?-?\s?(?:р|r|дугаар|дүгээр|dugaar|dugeer)?\s*-?\s*(?:анги|курс|angi|kurs)\w*\s+(?:сурдаг|сурч\s+бай\w*|явдаг|surdag|surj\s+bai\w*)', re.I)
-_WHO_MAY = re.compile(r'элсэж|элсэх|элсэлт\s+ав|элсэ\w*.*боломжтой|бүртгүүл|элсүүл|элсэн|орж\s+бол|болох\s+уу|шилж|шаардлаг|хуваарь|дадлаг|төлбөр|ямар\s+хичээл(?!ээр)|хичээл\s+(?:хэзээ|хэдэн|хаана|үз|ор|суд)|'
+# «Хөтөлбөр» holds the letters of «төлбөр» (a fee): a question on a programme was taken for one on money (12/29).
+_WHO_MAY = re.compile(r'элсэж|элсэх|элсэлт\s+ав|элсэ\w*.*боломжтой|бүртгүүл|элсүүл|элсэн|орж\s+бол|болох\s+уу|шилж|шаардлаг|хуваарь|дадлаг|(?<!хө)төлбөр|ямар\s+хичээл(?!ээр)|хичээл\s+(?:хэзээ|хэдэн|хаана|үз|ор|суд)|'
                       r'(?<!элсэлтийн\s)(?<!бичгийн\s)(?<!ярилцлагын\s)шалгалт', re.I)
 
 
@@ -382,8 +409,16 @@ def checked(value, known, names, message, said='', talk='', offices=()):
         stored = listed(one.get('known')) if isinstance(one, dict) else None
         if not 4 <= len(text) <= QUESTION_CHARS or not re.search(r'[а-яөүё]{2}', text, re.I) or re.search(r'https?:|\[[^\]]*\]|@', text):
             continue
+        text = text if stored else who_it_is(text, message)
+        if not fits(text, message, said, said + ' ' + talk, stored[1] if stored else ''):
+            text, added = without_added_year(text, said, talk)
+            text = text[:1].upper() + text[1:]
+            if stored and added & set(_LEVEL.findall(_figures(stored[1]))):
+                stored = None               # a listed question about that very year is not what was asked
+            if not added or len(text.split()) < 3 or not fits(text, message, said, said + ' ' + talk, stored[1] if stored else ''):
+                continue
         shown = names.show(text)
-        if shown is None or not fits(text, message, said, said + ' ' + talk, stored[1] if stored else ''):
+        if shown is None:
             continue
         wordings += [shown] + ([stored[1]] if stored else [])
         near = one.get('near') if not stored and isinstance(one.get('near'), list) else ()

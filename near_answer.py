@@ -352,6 +352,40 @@ def same_kind(question, faq):
     return _same_kind(question, (faq.get('question') or '').casefold(), faq.get('answer') or '')
 
 
+_DIFFER = re.compile(r'(?<!\w)(?:ялгаа(?!гүй)|харьцуул|юугаараа\s+(?:өөр|онцлог))')
+# Nothing else may be asked about the two: «… дотуур байрны төлбөрт ялгаа бий юу», the points, the pay or another school is another question.
+_ONLY_THEM = re.compile(r'(?:компь?ютер|механик|барилг|цахилгаан|электрон|хими|инженер|ухаан|мэргэж|анги|хөтөлбөр|тэнхим|чиглэл|ялга|харьцуул|онцлог|заа|үзэ|үздэг|суда|сура|сурда|хичээл|хооронд|хоёр|гурв|юугаар|тайлбарла)\w*'
+                        r'|\d+(?:ын|ийн)?|өөр|өөрөөр|юу|юун|ямар|вэ|бэ|нь|юм|бол|гэж|гэдэг|байна|байдаг|бий|ба|болон|мөн|талаар|хэлээд|хэлж|өгөөч|өгнө|үү|уу')
+# Each programme: how it is named and the stored answers that say what is learnt there, the fuller first.
+_PROGRAMMES = (('Компьютерын ухаан', r'компь?ютер', ('faq.cs.program', 'faq.cs.department')), ('Механик инженер', 'механик', ('faq.mechanical.department',)),
+               ('Барилгын инженер', 'барилг', ('faq.civil.department',)), ('Цахилгаан электроникийн инженер', 'цахилгаан|электрон', ('faq.electrical.department',)),
+               ('Химийн инженер', 'хими', ('faq.chemical.department',)))
+_LEARNT = re.compile(r'\s*•\s*(?:Хөтөлбөр|Онцлог)\s*:')
+
+
+def compared(question, faqs):
+    """(text, ids of the stored answers it is made of) when somebody asks how two or three programmes differ, else ('', ()). The school has
+    published no comparison, but it tells what each one teaches: «олдсонгүй» stood there (12/29). Only the stored answers' own lines."""
+    asked = question.casefold()
+    if not _DIFFER.search(asked) or not all(_ONLY_THEM.fullmatch(word) for word in re.findall(r'\w+', asked)):
+        return '', ()
+    lines, used = [], []
+    for name, pattern, ids in _PROGRAMMES:
+        held = next((one for one in ids if one in faqs), None) if re.search(r'(?<!\w)(?:' + pattern + ')', asked) else None
+        if held is None:
+            continue
+        told = [line.strip() for line in str(faqs[held].get('answer') or '').split('\n') if line.strip()]
+        first = re.split(r'\s*Дэлгэрэнгүй\s*:', told[0])[0].strip() if told else ''
+        if first and not first.endswith(':'):
+            lines.append(first if re.match(pattern, first.casefold()) else f'{name}: {first}')
+        lines += ([f'{name}:'] if not first or first.endswith(':') else []) + [line for line in told[1:] if _LEARNT.match(line)]
+        lines.append('')
+        used.append(held)
+    if not 2 <= len(used) <= 3:
+        return '', ()
+    return 'Эдгээр мэргэжлийг харьцуулсан мэдээллийг сургууль нийтлээгүй. Тус бүрийг нь ингэж тайлбарласан:\n\n' + '\n'.join(lines).strip(), tuple(used)
+
+
 def asks_whom_or_where(question):
     return bool(_asks(question) & {'who', 'where'})
 
@@ -373,6 +407,16 @@ def no_act(question, answer):
     textbooks made together with another school (12/29)."""
     acts = [word for word in words_of(question)[1] if not (_held(word, _GENERAL) or _held(word, _WHO_ASKS) or _BEGINS.fullmatch(word))]
     return bool(acts) and not any(_does(word, answer) for word in acts)
+
+
+# «Аль давхар дээр» asks on which floor, and «сайн дурын» is a volunteer: only «аль нь дээр», «аль … нь дээр» weighs.
+_BETTER = re.compile(r'(?<!\w)аль(?:\s+\w+){0,2}\s+(?:(?:(?<=аль\s)|(?<=\sнь\s))дээр|сайн(?!\s+дур)|амар|амархан|хэцүү|тохиромжтой|тохирох|ашигтай)(?!\w)')
+_WEIGHS = re.compile(r'(?<!\w)(?:илүү|хамгийн|тохиром|тохирох|дээр\s+(?:нь|байдаг))')
+
+
+def weighs_nothing(question, answer):
+    """Whether sentences of the site only list what the question wants weighed: «охинд аль мэргэжил нь дээр вэ» got the programmes' codes (12/29)."""
+    return bool(_BETTER.search(question.casefold())) and not _WEIGHS.search(answer.casefold())
 
 
 def thin(question, answer):
