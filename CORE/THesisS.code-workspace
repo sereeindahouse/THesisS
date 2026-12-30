@@ -29,6 +29,6 @@
       "statusBar.foreground": "#FFFFFF",
       "activityBar.activeBorder": "#88D4BB"
     },
-    "window.title": "[THesisS · I] I · Сургалтын албаны 30 асуултыг дараалуулж асууж, хадгалсан 43 хариултыг шинээр найруу… ${separator} ${dirty}${activeEditorShort}"
+    "window.title": "[THesisS · I] I · Бодит байдлыг шалгасан: энгийн яриаг таньж хариулдаг болсон, олон хүн зэрэг асуухад… ${separator} ${dirty}${activeEditorShort}"
   }
 }
