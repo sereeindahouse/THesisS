@@ -1212,6 +1212,16 @@ class FaqIntentRouteTests(unittest.TestCase):
         self.assertEqual(self.router.asked[-1], 'Хоолны газар байдаг уу?')
         self.assertFalse(result['generated'])
 
+    def test_a_message_that_is_a_stored_wording_names_its_answer(self):
+        self.chat._stored_faqs = lambda database, package_id: {
+            'faq.graduates': dict(question='Төгсөгчид юу хийдэг вэ?', question_aliases=['Танай төгсөгчид төгсөөд голдуу яадаг юм бэ'], answer='Сурдаг, ажилладаг.'),
+            'faq.canteen': dict(question='Хоолны газар байдаг уу?', question_aliases=[], answer='Тийм.')}
+        asked = 'танай төгсөгчид төгсөөд голдуу яадаг юм бэ?'
+        self.assertEqual(self.chat.wording_of('db', asked), {'faq.graduates'})
+        self.assertTrue(self.chat.names_stored_answer('db', asked))
+        self.assertFalse(self.chat.names_stored_answer('db', 'Төгсөгчид хаана ажилладаг вэ?'))
+        self.assertEqual((self.chat.wording_of('db', '?'), self.chat.wording_of(None, asked)), (frozenset(), frozenset()))
+
     def test_only_after_no_match_and_only_the_same_faqs_answer(self):
         self.assertIsNone(self.mapped(database=None))
         self.assertIsNone(self.mapped(reason='unsupported_year'))        # a hard stop of the router is kept

@@ -645,6 +645,7 @@ __pycache__/
 !/answer_presentation.py
 !/tests/test_answer_presentation.py
 !/tests/test_content_v13.py
+!/tests/test_content_v20.py
 !/tools/answer_text_lint.py
 !/tools/build_content_v3.py
 !/tools/rebuild_reading_table.py

@@ -1,7 +1,7 @@
 """What the chat remembers of its own answers (2026-12-26): «харуул», «2 дахь нь», «тийм үү» and short follow-ups."""
 import unittest
 
-from talk_memory import _held, _keys, Act, Entry, Talk, TalkMemory, act_of, same_text
+from talk_memory import _held, _keys, Act, Entry, Talk, TalkMemory, act_of, asks_if_possible, it_is_possible, same_text
 from website_sections import Section, SectionIndex
 
 LIST = ('Элсэлтэд бүрдүүлэх зүйл:\n• Цээж зураг — сүүлийн 6 сарын дотор авхуулсан.\n• Эссэ — бичгийн шалгалтын өдөр биечлэн авчирна.\n'
@@ -187,6 +187,17 @@ class PointTests(unittest.TestCase):
         self.assertTrue(made.strange('тэр нь хэдэн төгрөг өгдөг вэ', 'Сургалтын төлбөр 1,000 төгрөг.'))
         self.assertFalse(made.strange('тэр нь хэдэн төгрөг өгдөг вэ', 'Сарнай тэтгэлэг 1,000 төгрөг.'))
         self.assertFalse(made.strange('номын сан хэдэн цагт хаадаг вэ', 'Номын сан 18:00.'))
+
+    def test_is_that_possible_gets_a_short_yes(self):
+        # The office's questions 12 and 25: «Тийм боломж байгаа юу» got the whole answer a second time (12/30).
+        self.assertTrue(all(asks_if_possible(text) for text in ('Тийм боломж байгаа юу', 'тийм боломж бий юу?', 'Тэгэх боломжтой юу')))
+        self.assertFalse(any(asks_if_possible(text) for text in ('Япон явах боломж байгаа юу?', 'тийм үү', 'боломж')))
+        told = 'Бүх сурагч явахгүй. Харин аяллаар явна; 2-р курсээс нээгдэнэ.\n• Аялал — 7 хоног.\n• Зөвлөгөө авах газар: Сарны алба.\n(Эх сурвалж: сайт.)'
+        self.assertEqual(it_is_possible(told), 'Тийм. Аяллаар явна; 2-р курсээс нээгдэнэ.\n• Зөвлөгөө авах газар: Сарны алба.')
+        self.assertEqual(it_is_possible('Тийм боломж байгаа. 18 нас хүрэхээр нээгдэнэ.\n• Нэг.'), 'Тийм боломж байгаа. 18 нас хүрэхээр нээгдэнэ.')
+        for text in ('Энэ тоог сургууль нийтлээгүй.', 'Төлбөр жилд 5 төгрөг.', '', 'Лавлах газар: Сарны алба.'):
+            with self.subTest(text=text):
+                self.assertIsNone(it_is_possible(text))
 
     def test_the_same_text(self):
         self.assertTrue(same_text(LIST, LIST + '\n'))

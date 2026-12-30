@@ -652,7 +652,7 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             if answer and again is None and not weak:
                 return result
             if again is not None and (talk_memory.plain(question) in (talk_memory.plain(again.asked), talk_memory.plain(again.read))
-                                      or re.fullmatch(r'(?:тийм|ийм|тэгэх)\s+боломж\w*(?:\s+(?:байгаа|байдаг|байна|бий))?\s+(?:юу|уу|үү)', talk_memory.plain(question) + ('' if question.rstrip(' ?').endswith(('юу', 'уу', 'үү')) else ' уу'))
+                                      or talk_memory.asks_if_possible(question)
                                       or result.get('answer_faq_id') and getattr(rag, 'names_stored_answer', lambda *_: False)(database, question)):
                 return result                   # «Ижил хөтөлбөртэй юу» is a wording of that very answer
             hit = said.point(question)
@@ -692,6 +692,9 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             if last is None or not last.answered or len(plain.split()) > 9:
                 return None
             body = last.whole or last.text
+            possible = talk_memory.it_is_possible(body) if talk_memory.asks_if_possible(question) and not last.table else None
+            if possible:                        # «Япон руу бүх хүүхдээ явуулдаг уу» → «тийм боломж байгаа юу»
+                return dict(self.talk_reply(question, dict(answer=possible, citations=last.citations, of=last), said), talk_whole=body)
             grade = re.search(r'(?<!\w)(\d{1,2})\s*-?\s*(?:р|дугаар|дүгээр)?\s*анги', plain)
             if grade and not last.table and re.search(r'(?<!\w)(?:оролц|орж|орох|болох)', plain) and last.focus.get('topic') == 'olympiad':
                 lines = [talk_memory._bare_line(line) for line in body.split('\n') if re.search(r'\d{1,2}\s*-?\s*р\s+анг\w+\s+сурагч', line.casefold())]
@@ -1157,7 +1160,9 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                     return result
                 reply = self.wordless(body['query'].strip(), 'Юуны тухай асууж байгаагаа нэмж бичнэ үү. Жишээ нь: «Номын сан хэдэн цагт ажилладаг вэ?»')
             elif read.kind == 'about_answer':
-                if said is None or written['acted'] and answered:
+                # «хэрхэн төлдөг вэ» after «яаж төлдөг вэ» was read as «дахиад хэлээч»: the lines that say it, not the whole text again (12/30)
+                if said is None or answered and (written['acted'] or self.of_its_own(result, body['query'].strip())
+                                                 or reason == 'talk_answer' and talk_memory.act_of(read.act) == talk_memory.act_of('Дахиад хэлээч')):
                     return result
                 reply, _ = self.one_message({**{key: body[key] for key in ('talk', 'context_query', 'focus') if key in body}, 'query': read.act, 'no_log': True})
                 if not reply.get('answer') and str(reply.get('reason_code')) != 'talk_message':
@@ -1185,6 +1190,21 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             left = rag.unsaid(database, faq_id, question) if faq_id else near_answer.unsaid(question, told)
             # «Номын сан хэзээ хаадаг вэ» is not answered by the floor it is on, though only the verb is left (12/29 review).
             return not near_answer.names_something(left, question) and (bool(faq_id) and not left or near_answer.same_kind(question, told))
+
+        @staticmethod
+        def of_its_own(result, asked):
+            """Whether the rules' reply is to these very words: the short yes to «тийм боломж байгаа юу», or the stored answer they name.
+            Read as «тийм үү» or «дахиад хэлээч», both got the long text before them a second time (the office's questions 3, 12, 13, 25; 12/30)."""
+            if result.get('reason_code') == 'talk_answer':
+                return talk_memory.asks_if_possible(asked)
+            return bool(result.get('answer_faq_id')) and getattr(rag, 'names_stored_answer', lambda *_: False)(database, asked)
+
+        @staticmethod
+        def in_stored_words(result):
+            """Whether every part of a message got the stored answer whose very wording it is."""
+            parts = result.get('parts') or ()
+            return bool(parts) and all(part.get('answered') and part.get('answer_faq_id') and rag.names_stored_answer(database, str(part.get('original') or ''))
+                                       for part in parts)
 
         def told_before(self, result, replies, questions):
             """The replies, with a part the rules had answered in place of one that found nothing about the same question."""
@@ -1239,6 +1259,13 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                 return self.composed(body['query'].strip(), [one.text for one in read.questions], replies, body.get('talk') or [])
             reply, text = replies[0], read.questions[0].text
             faq_id = result.get('answer_faq_id')
+            if answered and faq_id and faq_id != reply.get('answer_faq_id') and len(body['query'].split()) > 4 \
+                    and faq_id in getattr(rag, 'wording_of', lambda *_: ())(database, body['query']) and self.says_all(result, text):
+                return None                     # word for word the stored question, and its answer speaks of all that was read («… сургууль ямар оролцоотой вэ», 12/30)
+            if (reply.get('reason_code') == 'related_answer' or len(result.get('parts') or ()) > 1) and self.in_stored_words(result):
+                # «Төлбөрөө яаж төлдөг вэ, Хэрхэн төлдөг вэ» read as «ямар аргаар төлөх вэ» found nothing; «… ямар оролцоотой вэ, дэмжлэг байгаа болов уу»
+                # read as one question lost the first (12/30)
+                return None
             if (not found or reply.get('reason_code') == 'related_answer') and answered and (faq_id in named or faq_id and not found) and self.says_all(result, text) \
                     and (faq_id == read.questions[0].known or not rag.unsaid(database, faq_id, text)):
                 return None                     # the rules' stored answer speaks of all that the model understood
@@ -1256,6 +1283,9 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             if answered and talk_memory.same_text(result['answer'], reply['answer']):
                 return None
             again = next((one for one in reversed(said.answered[-3:]) if talk_memory.same_text(one.whole or one.text, reply['answer'])), None) if said else None
+            if again is not None and answered and faq_id != reply.get('answer_faq_id') and self.of_its_own(result, body['query'].strip()) \
+                    and not any(talk_memory.same_text(one.whole or one.text, result['answer']) for one in said.answered[-3:]):
+                return None                     # the short yes, or another stored answer in the visitor's own words, not the text just shown
             if again is not None and talk_memory.plain(text) != talk_memory.plain(again.asked):
                 hit = said.point(text, sources=False)       # the lines that say it, not the same long text a second time
                 if hit is not None and not str(hit['lines'][-1]).rstrip().endswith(':'):     # «… гурван чиглэлээр дэмждэг:» alone says nothing
@@ -1640,13 +1670,20 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                     plan['followup'] = dict(rule='conversation_focus', previous=context_query, rewritten=read['question'])
             else:
                 plan = own or (planner.plan(conversation['resolved_query'], previous=context_query) if readable else None)
-                if (own is None and plan is not None and (plan.get('followup') or {}).get('rule') == 'followup_context'
-                        and topic_talk.stands_alone(conversation['resolved_query'], before_topic, context_query)
+                if (own is None and plan is not None and ((plan.get('followup') or {}).get('rule') == 'followup_context' or plan.get('inherited'))
+                        and topic_talk.stands_alone(conversation['resolved_query'], before_topic, context_query, owner=bool((focus or {}).get('main')))
                         and getattr(rag, 'names_stored_answer', lambda *_: False)(database, conversation['resolved_query'])):
                     plan = planner.plan(conversation['resolved_query'])     # a question of its own, not about the thing before
             if read is None and own is None and plan is not None and (plan.get('followup') or {}).get('rule') == 'followup_context' \
                     and not crisis_question(asked) and self.not_recorded(asked, before_topic) is not None:
                 plan = None                     # «буруу байвал яах вэ» after one's own marks: joined with them it found the entrance papers
+            for place, part in enumerate(plan['parts'] if plan is not None and plan['compound'] else ()):
+                # «… сургууль ямар оролцоотой вэ, сургуулийн дэмжлэг байгаа болов уу»: a stored question of its own does not take the words before it (12/30)
+                said_part, first = part['original'].strip(), plan['parts'][0]['original']
+                if place and len(said_part.split()) > 3 and part['query'].strip() != said_part and part['query'].strip().casefold().endswith(said_part.casefold()) \
+                        and getattr(rag, 'wording_of', lambda *_: ())(database, said_part) \
+                        and topic_talk.stands_alone(said_part, topic_talk.topic_of(first), first, owner=bool((focus or {}).get('main'))):
+                    part['query'] = said_part
             if fresh and plan is not None and admin.answers.find(asked):
                 plan = read = None              # the staff's answer is to the question as asked, not to a reading of it
                 conversation['resolved_query'] = asked

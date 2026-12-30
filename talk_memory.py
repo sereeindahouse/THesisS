@@ -515,6 +515,30 @@ def _seen(entries):
     return '\n'.join(' '.join(_tokens(line)) for entry in entries for text in [entry.text, *entry.shown] for line in text.split('\n'))
 
 
+_IF_POSSIBLE = re.compile(r'(?:тийм|ийм|тэгэх)\s+боломж\w*(?:\s+(?:байгаа|байдаг|байна|бий))?(?:\s+(?:юу|уу|үү|болов\s+уу|юм\s+уу))?')
+_CAN = re.compile(r'(?<!\w)(?:боломж|болно|болдог|нээгд|явна|явдаг|хамрагд|авдаг|өгдөг|байгаа|байдаг)')
+_NOT_SO = re.compile(r'гүй(?!\w)|(?<!\w)(?:үгүй|алга)(?!\w)')
+
+
+def asks_if_possible(question):
+    return _IF_POSSIBLE.fullmatch(plain(question)) is not None
+
+
+def it_is_possible(text):
+    """«Тийм боломж байгаа юу» after an answer: what its first line says can be done, as a yes, and where to ask; None when that line
+    says of nothing that it can. The whole answer was shown a second time (the office's questions 12 and 25, 12/30)."""
+    lines = [line.strip() for line in str(text or '').split('\n') if line.strip() and not line.strip().endswith(':')]
+    if not lines or _ASIDE.match(lines[0]):
+        return None
+    told = [one for one in re.split(r'(?<=[а-яөүё)»%][.!])\s+', _bare_line(lines[0])) if not _NOT_SO.search(one.casefold())]
+    if not told or not any(_CAN.search(one.casefold()) for one in told):
+        return None
+    said = re.sub(r'^(?:харин|мөн)\s+', '', ' '.join(told), flags=re.I)
+    said = said if re.match(r'(?:тийм|болно)(?!\w)', said, re.I) else 'Тийм. ' + said[:1].upper() + said[1:]
+    where = [line for line in lines[1:] if re.match(r'•\s*Зөвлөгөө авах газар', line)]
+    return '\n'.join([said, *where[:1]])
+
+
 def _first_sentence(line, longest=160):
     """A line as it stands, a long one up to the end of its first sentence."""
     line = line.strip()

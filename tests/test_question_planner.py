@@ -465,6 +465,16 @@ class ComposeWordingTests(unittest.TestCase):
         result = compose('Сургалтын төлбөр хэд вэ, хэсэгчлэн төлж болох уу?', plan, [dict(same), dict(same)])
         self.assertEqual(result['answer'], 'Сургалтын төлбөр хэд вэ? Хэсэгчлэн төлж болох уу?\nЖилд 8,280,000 ₮.')
 
+    def test_the_line_that_answers_a_stored_question_is_not_dropped_as_said(self):
+        # The office's question 6: «Ямар хичээлүүдээр … шалгалт авдаг вэ» was left with the subjects of the essay alone (12/30).
+        plan, points = planner().plan('Сургалтын төлбөр хэд вэ, хэсэгчлэн төлж болох уу?'), '• Оноо: Математик 40, Физик 20.'
+        parts = [dict(answer='Шалгалт:\n• Бичиг, ярилцлага.\n' + points, answer_faq_id='faq.a', route='B', reason_code='x', citations=[], llm_calls=0),
+                 dict(answer='Хичээл:\n' + points + '\n• Эссэний сэдэв: сонирхол.', answer_faq_id='faq.b', route='B', reason_code='x', citations=[], llm_calls=0)]
+        self.assertEqual(compose('?', plan, [dict(part) for part in parts])['answer'].count(points), 2)
+        # a table's line, and an answer that adds nothing of its own, are still said once
+        self.assertEqual(compose('?', plan, [dict(part, answer_faq_id=None) for part in parts])['answer'].count(points), 1)
+        self.assertEqual(compose('?', plan, [dict(parts[0]), dict(parts[1], answer='Хичээл:\n' + points)])['answer'].count(points), 1)
+
     def test_the_office_of_a_part_is_not_said_again_under_the_reply(self):
         plan = planner().plan('Сургалтын төлбөр хэд вэ, хэсэгчлэн төлж болох уу?')
         found = dict(answer='Жилд 8,280,000 ₮.', route='B', reason_code='x', citations=[], llm_calls=0)

@@ -197,7 +197,7 @@ def best(question, faqs, close, talk=''):
 # Who asks («9-р анги төгссөн сурагч …»; the grade itself is checked with the numbers) and «гитар тоглох дугуйлан».
 _WHO_ASKS = frozenset(map(_key, 'анги төгссөн төгсөөд төгсөх төгсвөл төгсөж сурагч хүүхэд тоглох одоо ирэх танай манай сурагчид хүүхдүүд оюутнууд'.split()))
 # Words that name nothing a stored answer could speak of: «төгсөхийн тулд», «таван удаа», «… инженерийн тэнхим» beside the field itself.
-_NAMES_NOTHING = re.compile(r'(?:тулд|цааш|цаашид|ёстой|буй|буюу|хамаатай|инженер\w*|тэнхим\w*|нэг|хоёр|гурван?|дөрөв|дөрвөн|таван?|зургаан?|долоон?|найман?|есөн|арав|арван)')
+_NAMES_NOTHING = re.compile(r'(?:тулд|алх[аа]?м\w*|цааш|цаашид|ёстой|буй|буюу|хамаатай|инженер\w*|тэнхим\w*|нэг|хоёр|гурван?|дөрөв|дөрвөн|таван?|зургаан?|долоон?|найман?|есөн|арав|арван)')
 
 
 # These make it another case with another rule: «шилжин орох сурагч», «дахин өгөх».

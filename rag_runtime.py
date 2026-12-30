@@ -2060,7 +2060,19 @@ class ChatRAG:
             faqs = self._stored_faqs(database, None)
         except (OSError, ValueError, KeyError):
             return False
-        return self.faq_intents.written(query, faqs) or self.faq_intents.match(query, faqs) is not None
+        return self.faq_intents.written(query, faqs) or self.faq_intents.match(query, faqs) is not None or bool(self.wording_of(database, query))
+
+    def wording_of(self, database, query):
+        """The stored answers whose question, or another wording of it, a message is word for word (12/30: «Танай төгсөгчид төгсөөд голдуу
+        яадаг юм бэ» after a question on Japan was joined with it and got the programmes there)."""
+        try:
+            faqs = self._stored_faqs(database, None) if database is not None else {}
+        except (OSError, ValueError, KeyError):
+            return frozenset()
+        said = lambda text: ' '.join(re.findall(r'\w+', str(text).casefold()))
+        asked = said(query)
+        return frozenset(faq_id for faq_id, faq in faqs.items()
+                         if asked and any(said(one) == asked for one in [faq.get('question') or '', *(faq.get('question_aliases') or ())]))
 
     def _faq_intent_answer(self, database, query, result, allow_draft):
         """The stored FAQ a visitor's own wording names, answered through the router with all its guards, or None."""

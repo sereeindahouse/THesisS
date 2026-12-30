@@ -32,7 +32,7 @@ class SubjectTests(unittest.TestCase):
                 (None, 'бүртгэл хэзээ эхлэх вэ?', 'Элсэлтийн бүртгэл хэзээ эхлэх вэ?'), (ADMISSION, 'шалгалт нь юу вэ', EXAM_QUESTION),
                 (ADMISSION, '10-р анги төгссөн бол болох уу', SECOND_COURSE), (None, '2-р курст шилжиж орж болох уу', SECOND_COURSE),
                 (OLYMPIAD, 'хэдэн хувь', DISCOUNT), (SCHOLARSHIP, 'яаж авах вэ', SCHOLARSHIP_HOW),
-                (CANTEEN, 'үдийн цайны цаг хэзээ', 'Үдийн цайны цаг хэзээ вэ?'), (ADMISSION, 'төлбөр нь хэд вэ', FEE_QUESTION + ' Бүртгэлийн хураамж хэд вэ?'),
+                (CANTEEN, 'үдийн цайны цаг хэзээ', 'Үдийн цайны цаг хэзээ вэ?'), (ADMISSION, 'төлбөр нь хэд вэ', FEE_QUESTION),
                 (ADMISSION, 'хэзээ бүртгүүлэх вэ', 'Элсэлтийн бүртгэл хэзээ эхлэх вэ?'), (ADMISSION, 'байр байгаа юу', 'Дотуур байр байдаг уу?'),
                 (FEE, 'хэнтэй уулзах вэ', 'Сургалтын төлбөрийн талаар хэнд хандах вэ?'),
                 (SCHOLARSHIP, 'хэнд хандах вэ', 'Тэтгэлгийн талаар хэнд хандах вэ?'), (CLUB, 'хэн хариуцдаг вэ', 'Клубийн талаар хэнд хандах вэ?'),
@@ -159,6 +159,22 @@ class ServerTests(TalkServer):
         second = self.ask('Ямар ямар мэргэжлээр сургадаг вэ?', context_query='Сургалтын төлбөр хэд вэ?')
         self.assertEqual(self.rag.asked[-1], 'Ямар ямар мэргэжлээр сургадаг вэ?')
         self.assertNotIn('followup', second.get('question_plan') or {})
+        # Longer than a follow-up, and the thing before is put in front of it all the same (12/30).
+        self.rag.names_stored_answer = lambda database, query: True
+        self.ask('Танай төгсөгчид төгсөөд голдуу яадаг юм бэ', context_query='Япон руу бүх хүүхдэдээ явуулдаг уу')
+        self.assertEqual(self.rag.asked[-1], 'Танай төгсөгчид төгсөөд голдуу яадаг юм бэ')
+        self.assertTrue(stands_alone('Холбоо барих утас хэд вэ', None, 'Сургалтын төлбөр хэд вэ?', owner=False))
+        self.assertTrue(stands_alone('Сургалт нь юугаараа онцлог вэ', None, 'Сургалтын төлбөр хэд вэ?'))
+        self.assertFalse(stands_alone('Холбоо барих утас хэд вэ', None, 'Санхүүгийн алба хаана байдаг вэ?'))
+        # The same between the parts of one message.
+        self.rag.wording_of = lambda database, query: {'faq.help'} if query.startswith('Сургуулийн дэмжлэг') else frozenset()
+        self.addCleanup(self.rag.__dict__.pop, 'wording_of', None)
+        self.ask('Дэвшин суралцах үед хүүхдүүдэд сургууль ямар оролцоотой вэ, Сургуулийн дэмжлэг байгаа болов уу')
+        self.assertIn('Сургуулийн дэмжлэг байгаа болов уу?', self.rag.asked)
+        self.rag.wording_of = lambda database, query: frozenset()
+        self.rag.asked.clear()
+        self.ask('Дэвшин суралцах үед хүүхдүүдэд сургууль ямар оролцоотой вэ, Сургуулийн дэмжлэг байгаа болов уу')
+        self.assertNotIn('Сургуулийн дэмжлэг байгаа болов уу?', self.rag.asked)
         # After the school's own address, the hours asked are the school's.
         self.ask('Хэдэн цагт ажилладаг вэ?', context_query='Танай имэйл хаяг юу вэ?')
         self.assertNotIn('имэйл', ' '.join(self.rag.asked[-1:]))

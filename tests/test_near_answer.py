@@ -49,6 +49,14 @@ class SpokenFormTests(unittest.TestCase):
             with self.subTest(said=said):
                 self.assertEqual(slang(said), full)
 
+    def test_which_steps_to_take_is_how(self):
+        # «Яаж явдаг вэ» of Japan, read as «… ямар алхам хийх ёстой вэ», got «Яг энэ асуултын хариу олдсонгүй» over the very answer (12/30).
+        how = dict(question='Япон руу яаж явдаг вэ?', question_aliases=[], answer='Дадлага эсвэл богино хугацааны хөтөлбөрөөр явна.')
+        for question in ('Япон руу явахын тулд ямар алхам хийх ёстой вэ?', 'Япон руу явахад ямар алхмууд хийх вэ?'):
+            with self.subTest(question=question):
+                self.assertEqual(near_answer.unsaid(question, how, True), [])
+        self.assertTrue(near_answer.unsaid('Япон руу явахад ямар бичиг баримт бүрдүүлэх вэ?', how, True))
+
     def test_who_asks_is_no_part_of_the_question(self):
         self.assertEqual(slang('Сайн уу, сэтгүүлч байна. Захирал нь хэн бэ нэг товч танилцуулаад өгөөч'), 'Захирал нь хэн бэ')
         self.assertEqual(slang('мэдээ бичих гэсэн юм, оюутнууд ямар амжилт гаргасан бэ'), 'оюутнууд ямар амжилт гаргасан бэ')

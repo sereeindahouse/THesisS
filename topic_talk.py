@@ -227,16 +227,19 @@ _THE_SCHOOLS = re.compile(r'(?<!\w)(?:танай|танайд|манай|сур�
 _PROGRAMME = re.compile(r'(?<!\w)' + _NAME)
 
 
-def stands_alone(text, before=None, previous=None):
+def stands_alone(text, before=None, previous=None, owner=True):
     """Whether a message that names a stored answer of its own is asked as typed, not with the thing before it (12/26):
     «Ямар ямар мэргэжлээр сургадаг вэ?» after the fee was read as «Сургалтын төлбөр ямар ямар мэргэжлээр …» and got the fee
     again; 54 of the 94 stored wordings joined this way lost their answer. What the thing before may have of its own stays
     with it: «имэйл хаяг» after a teacher, «ямар бичиг баримт» after a scholarship, «төгсөөд хаана ажиллах вэ» after a
-    programme. ``before``: the subject of the talk; ``previous``: the question just before."""
+    programme. ``before``: the subject of the talk; ``previous``: the question just before; ``owner``: whether the talk is about
+    somebody or some office, whose phone «холбоо барих утас хэд вэ» may ask (after the fee it is the school's, 12/30)."""
     plain = _plain(text)
     if _THE_SCHOOLS.search(plain):
         return True
-    if _POINTS_BACK.search(re.sub(r'^\S+\s+\S+\s+нь(?!\w)', '', plain)) or _ITS_ADDRESS.search(plain):
+    if not owner and re.match(r'холбоо\s+барих\s+утас', plain):
+        return True
+    if _POINTS_BACK.search(re.sub(r'^(?:сургалт|\S+\s+\S+)\s+нь(?!\w)', '', plain)) or _ITS_ADDRESS.search(plain):
         return False            # «сургалтын онцлог нь юу вэ» names its thing before «нь»; «онцлог нь юу вэ» does not
     if before in (OLYMPIAD, SCHOLARSHIP, CLUB, DORMITORY, PAPER, STUDY) and topic_of(text) in (None, FEE, before) and _ITS_CONDITIONS.search(plain):
         return False
@@ -260,8 +263,7 @@ def whole_question(text, topic=None, previous=None, talk=''):
     if (any(word.startswith('төлбөр') for word in words) and topic not in (STUDY, PAPER, DORMITORY, CLUB, LIBRARY)
             and all(word in FEE_WORDS or word.startswith('төлбөр') for word in words)
             and (len(words) > 1 or topic) and not {'төлөх', 'төлдөг'} & set(words)):
-        # Someone about to apply pays two things: the registration first, then the year's fee.
-        return FEE_QUESTION + ' Бүртгэлийн хураамж хэд вэ?' if topic == ADMISSION else FEE_QUESTION
+        return FEE_QUESTION     # its answer holds the registration fee too: that was shown as a question nobody asked (12/30)
     if topic == FEE and re.fullmatch(_THEN + r'(?:инженерийн|\w+\s+инженерийн|\w+)\s+анги(?:д|ийн)' + END, plain):
         return FEE_QUESTION
     for topics, pattern, question in WHOLE:

@@ -1842,6 +1842,8 @@ class QuestionPlanner:
                       changed=len(parts) > 1 or any(p['query'] != query.strip() for p in parts))
         if followup:
             result['followup'] = followup
+        elif seed and routed != originals:
+            result['inherited'] = seed          # read with the thing the previous question was about
         return result
 
 
@@ -1897,8 +1899,14 @@ def compose(query, plan, results):
         elif ok:
             # A line an earlier part already showed (the room, the e-mail, «Хуваарь өөрчлөгдөж болно.») is not
             # shown a second time under the next question (11/25); what is left is that part's own answer.
-            fresh = [line for line in result['answer'].strip().split('\n')
-                     if not (len(line.strip()) >= 12 and line.strip() in shown)]
+            body = result['answer'].strip().split('\n')
+            # The line that answers a stored question stays though it was just shown: «Ямар хичээлүүдээр шалгалт авдаг вэ» was left with
+            # the subjects of the essay alone (12/30).
+            first = next((line for line in body if not line.strip().endswith(':')), None) if result.get('answer_faq_id') else None
+            fresh = [line for line in body if line is first or not (len(line.strip()) >= 12 and line.strip() in shown)]
+            if first is not None and first.strip() in shown and all(
+                    line is first or line.strip().endswith(':') or line.strip().startswith('(Эх сурвалж') for line in fresh):
+                fresh = []                      # nothing of its own to add: the question joins the block above
             while fresh and not fresh[-1].strip():
                 fresh.pop()
             if any(line.strip() for line in fresh):

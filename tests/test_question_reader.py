@@ -425,6 +425,81 @@ class InTheChatTests(ServerCase):
         self.assertTrue(reply['answer'].startswith('Яг энэ асуултын хариу олдсонгүй.'))
         self.assertIn('фэйсбүүк', reply['answer'])
 
+    def test_is_that_possible_is_not_the_same_text_again(self):
+        asked, told = 'Сарны аялалд бүх хүүхэд явдаг уу?', 'Бүх хүүхэд явахгүй. Харин богино аяллаар явна; 2-р курсээс нээгдэнэ.\n• Аялал долоо хоног үргэлжилнэ, зардлыг нь сургууль даана.'
+        with mock.patch.dict(KnowingRAG.held, {asked: told}):
+            first = self.say(asked)
+            reply = self.say('Тийм боломж байгаа юу', talk=[first['turn_id']], context_query=first['context_query'])
+        self.assertEqual(reply['answer'], 'Тийм. Богино аяллаар явна; 2-р курсээс нээгдэнэ.')
+
+    def test_a_short_yes_and_an_own_stored_answer_are_not_replaced_by_the_text_before(self):
+        asked, told = 'Сарны аялалд бүх хүүхэд явдаг уу?', 'Бүх хүүхэд явахгүй. Харин богино аяллаар явна; 2-р курсээс нээгдэнэ.\n• Аялал долоо хоног үргэлжилнэ, зардлыг нь сургууль даана.'
+        self.reader.readings['Тийм боломж байгаа юу'] = Reading('about_answer', 'Тийм үү')
+        self.reader.readings['Номын сан хаана байдаг вэ?'] = Reading('about_answer', 'Дахиад хэлээч')
+        self.reader.readings['Тэгэх боломжтой юу'] = Reading('question', questions=(Asked(asked),))      # the same message, read another way
+        plain_route, library = KnowingRAG.route, 'Номын сан хаана байдаг вэ?'
+
+        def route(rag, database, query, **options):
+            made = plain_route(rag, database, query, **options)
+            return dict(made, answer_faq_id={library: 'faq.library', asked: 'faq.trip'}[query]) if query in (library, asked) else made
+        with mock.patch.dict(KnowingRAG.held, {asked: told}), mock.patch.multiple(
+                KnowingRAG, create=True, route=route, names_stored_answer=lambda rag, database, text: text == library, unsaid=lambda *_, **more: []):
+            first = self.say(asked)
+            reply = self.say('Тийм боломж байгаа юу', talk=[first['turn_id']], context_query=first['context_query'])
+            again = self.say('Тэгэх боломжтой юу', talk=[first['turn_id']], context_query=first['context_query'])
+            other = self.say('Номын сан хаана байдаг вэ?', talk=[first['turn_id']], context_query=first['context_query'])
+        self.assertEqual(reply['answer'], 'Тийм. Богино аяллаар явна; 2-р курсээс нээгдэнэ.')
+        self.assertEqual(again['answer'], reply['answer'])
+        self.assertEqual(other['answer'], '10-р давхарт.')
+
+    def test_a_stored_question_word_for_word_is_not_given_to_its_neighbour(self):
+        # «Дэвшин суралцах үед хүүхдүүдэд сургууль ямар оролцоотой вэ» got the short «Тийм. … дэмждэг» of the question beside it (12/30).
+        asked, meant = 'Аялалд явах үед сургууль ямар оролцоотой вэ', 'Аялалд цалинтай багш авахад сургууль дэмждэг үү?'
+        plain_route, ids = KnowingRAG.route, {asked: 'faq.part', meant: 'faq.help'}
+
+        def route(rag, database, query, **options):
+            made = plain_route(rag, database, query, **options)
+            return dict(made, answer_faq_id=ids[query]) if query in ids else made
+        self.reader.readings[asked] = Reading('question', questions=(Asked(meant),))
+        for left, told in (([], 'Замын зардлыг даана.'), (['цалинтай', 'багш'], 'Тийм.')):       # the reading may add what the stored answer never says
+            with self.subTest(left=left), mock.patch.dict(KnowingRAG.held, {asked: 'Замын зардлыг даана.', meant: 'Тийм.'}), mock.patch.multiple(
+                    KnowingRAG, create=True, route=route, wording_of=lambda rag, database, text: {ids.get(text)}, unsaid=lambda rag, database, faq_id, text, picked=False: left if faq_id == 'faq.part' else []):
+                first = self.say('Номын сан хаана байдаг вэ?')
+                self.assertEqual(self.say(asked, talk=[first['turn_id']], context_query=first['context_query'])['answer'], told)
+
+    def test_which_replies_are_to_the_very_words(self):
+        own = self.server.RequestHandlerClass.of_its_own
+        with mock.patch.object(KnowingRAG, 'names_stored_answer', lambda rag, database, text: text == 'Ажилладаг юм уу', create=True):
+            self.assertTrue(own(dict(reason_code='talk_answer'), 'Тийм боломж байгаа юу'))
+            self.assertFalse(own(dict(reason_code='talk_answer'), 'Яаж явдаг вэ'))
+            self.assertTrue(own(dict(reason_code='official_website_stored_answer', answer_faq_id='faq.work'), 'Ажилладаг юм уу'))
+            self.assertFalse(own(dict(reason_code='official_website_stored_answer', answer_faq_id='faq.work'), 'Өөр үг'))
+            self.assertFalse(own(dict(reason_code='website_section'), 'Ажилладаг юм уу'))
+
+    def test_an_answer_in_the_visitors_own_words_is_kept_when_the_reading_finds_nothing(self):
+        """The office's question 29: «Төлбөрөө яаж төлдөг вэ, Хэрхэн төлдөг вэ» was read as «ямар аргаар төлөх вэ» and got «олдсонгүй» (12/30)."""
+        made = self.server.RequestHandlerClass.in_stored_words
+        part = dict(answered=True, answer_faq_id='faq.pay', original='Төлбөрөө яаж төлдөг вэ?')
+        with mock.patch.object(KnowingRAG, 'names_stored_answer', lambda rag, database, text: text == part['original'], create=True):
+            self.assertTrue(made(dict(parts=[part, part])))
+            self.assertFalse(made(dict(parts=[part, dict(part, original='Хувааж болох уу?')])))
+            self.assertFalse(made(dict(parts=[part, dict(part, answered=False)])))
+            self.assertFalse(made(dict(parts=[])))
+
+    def test_two_stored_questions_read_as_one_keep_both_answers(self):
+        one, two = 'Сургалтын төлбөр хэд вэ?', 'Номын сан хаана байдаг вэ?'
+        plain_route = KnowingRAG.route
+
+        def route(rag, database, query, **options):
+            made = plain_route(rag, database, query, **options)
+            return dict(made, answer_faq_id='faq.' + str(len(query))) if query in KnowingRAG.held else made
+        self.reader.readings[f'{one} {two}'] = Reading('question', questions=(Asked(two),))
+        with mock.patch.multiple(KnowingRAG, create=True, route=route, names_stored_answer=lambda rag, database, text: text in KnowingRAG.held,
+                                 unsaid=lambda *_, **more: []):
+            reply = self.say(f'{one} {two}')
+        self.assertIn('8,280,000', reply['answer'])
+        self.assertIn('10-р давхарт', reply['answer'])
+
     def with_offices(self):
         """The rag of this test with a referral config and an office that has a place."""
         referral = dict(general=dict(text_mn='Утас 75777799.', with_office_mn='Утас 75777799.'), reader_offices=dict(offices=[
