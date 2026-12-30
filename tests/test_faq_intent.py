@@ -63,6 +63,27 @@ class ConceptWordTests(unittest.TestCase):
         self.assertEqual(intents.match('Хоолны газар байгаа юу', FAQS)['faq_id'], 'faq.canteen')
 
 
+class PreparedTests(unittest.TestCase):
+    """12/30: the first visitor nothing answered at once waited 35 s while every stored question was read into the search."""
+
+    def test_a_prepared_search_finds_the_same_without_reading_the_stored_questions_again(self):
+        ask = 'Сургалтын төлбөр хэд вэ?'
+        plain, ready = FaqIntents(INTENTS, encoder=FakeEncoder()), FaqIntents(INTENTS, encoder=FakeEncoder())
+        texts = [text for faq in FAQS.values() for text in [faq['question'], *(faq.get('question_aliases') or [])]]
+        self.assertEqual(ready.prepare(texts + texts, batch=2), len(set(texts)))
+        self.assertEqual(ready.prepare(texts), 0)
+        read = []
+        encode = ready.encoder.encode
+        ready.encoder.encode = lambda some, prefix: read.extend(some) or encode(some, prefix)
+        self.assertEqual(ready.closest(ask, FAQS), plain.closest(ask, FAQS))
+        self.assertEqual(ready.nearest(ask, FAQS), plain.nearest(ask, FAQS))
+        self.assertEqual(ready.match(ask, FAQS), plain.match(ask, FAQS))
+        self.assertFalse(set(read) & set(texts) - {ask})
+
+    def test_nothing_to_prepare_without_the_search_model(self):
+        self.assertEqual(FaqIntents(INTENTS).prepare(['Асуулт']), 0)
+
+
 class SeminarTests(unittest.TestCase):
     """12/15, the user's seminar chat."""
     PROGRAM = {'faq.cs.program': dict(question='Компьютерын ухааны хөтөлбөрт юу сурдаг вэ?', question_aliases=[],

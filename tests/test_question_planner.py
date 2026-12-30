@@ -475,6 +475,15 @@ class ComposeWordingTests(unittest.TestCase):
         self.assertEqual(compose('?', plan, [dict(part, answer_faq_id=None) for part in parts])['answer'].count(points), 1)
         self.assertEqual(compose('?', plan, [dict(parts[0]), dict(parts[1], answer='Хичээл:\n' + points)])['answer'].count(points), 1)
 
+    def test_a_repeated_answer_joins_the_block_that_shows_it(self):
+        # The third question was put over the second one's answer, which says nothing of it (12/30 review).
+        plan = dict(parts=[dict(original=text, query=text, rewrites=[]) for text in ('Нэг юу вэ', 'Хоёр юу вэ', 'Гурав юу вэ')])
+        line = 'Элсэлтийн хураамж 20,000 төгрөг.'
+        parts = [dict(answer=line + '\n• Мөн гэрээ байгуулна.', answer_faq_id='faq.a'), dict(answer='Номын сан 10-р давхарт.', answer_faq_id='faq.b'),
+                 dict(answer=line, answer_faq_id='faq.c')]
+        made = compose('?', plan, [dict(part, route='B', reason_code='x', citations=[], llm_calls=0) for part in parts])['answer']
+        self.assertEqual(made.split('\n\n'), ['Нэг юу вэ Гурав юу вэ\n' + parts[0]['answer'], 'Хоёр юу вэ\nНомын сан 10-р давхарт.'])
+
     def test_the_office_of_a_part_is_not_said_again_under_the_reply(self):
         plan = planner().plan('Сургалтын төлбөр хэд вэ, хэсэгчлэн төлж болох уу?')
         found = dict(answer='Жилд 8,280,000 ₮.', route='B', reason_code='x', citations=[], llm_calls=0)

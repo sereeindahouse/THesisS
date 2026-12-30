@@ -517,7 +517,8 @@ def _seen(entries):
 
 _IF_POSSIBLE = re.compile(r'(?:тийм|ийм|тэгэх)\s+боломж\w*(?:\s+(?:байгаа|байдаг|байна|бий))?(?:\s+(?:юу|уу|үү|болов\s+уу|юм\s+уу))?')
 _CAN = re.compile(r'(?<!\w)(?:боломж|болно|болдог|нээгд|явна|явдаг|хамрагд|авдаг|өгдөг|байгаа|байдаг)')
-_NOT_SO = re.compile(r'гүй(?!\w)|(?<!\w)(?:үгүй|алга)(?!\w)')
+_NOT_SO = re.compile(r'(?<!үнэ)(?<!төлбөр)(?<!тасралт)гүй(?!\w)|(?<!\w)(?:үгүй|алга)(?!\w)')
+_BUT = re.compile(r'(?:харин|гэхдээ)\s+', re.I)
 
 
 def asks_if_possible(question):
@@ -526,14 +527,20 @@ def asks_if_possible(question):
 
 def it_is_possible(text):
     """«Тийм боломж байгаа юу» after an answer: what its first line says can be done, as a yes, and where to ask; None when that line
-    says of nothing that it can. The whole answer was shown a second time (the office's questions 12 and 25, 12/30)."""
-    lines = [line.strip() for line in str(text or '').split('\n') if line.strip() and not line.strip().endswith(':')]
-    if not lines or _ASIDE.match(lines[0]):
+    says of nothing that it can. The whole answer was shown a second time (the office's questions 12 and 25, 12/30).
+
+    The line is given whole. Only a «no, but …» loses its «no» («Бүгд явахгүй. Харин аяллаар явна»): a refusal or a condition left out
+    made «Тийм» of an admission that is cancelled (12/30 review). A list, or a reply that begins with a question, says no single thing."""
+    lines = [line.strip() for line in str(text or '').split('\n') if line.strip()]
+    if not lines or lines[0].endswith((':', '?')) or _ASIDE.match(lines[0]):
         return None
-    told = [one for one in re.split(r'(?<=[а-яөүё)»%][.!])\s+', _bare_line(lines[0])) if not _NOT_SO.search(one.casefold())]
-    if not told or not any(_CAN.search(one.casefold()) for one in told):
-        return None
-    said = re.sub(r'^(?:харин|мөн)\s+', '', ' '.join(told), flags=re.I)
+    told = [one for one in re.split(r'(?<=[а-яөүё)»%][.!])\s+', _bare_line(lines[0])) if one]
+    first = next((index for index, one in enumerate(told) if not _NOT_SO.search(one.casefold())), None)
+    if first is None or first and not _BUT.match(told[first]) or not any(_CAN.search(one.casefold()) for one in told[first:]):
+        if not re.match(r'(?:тийм|болно|боломж\w*\s+(?:бий|байгаа|байдаг))(?!\w)', lines[0], re.I):
+            return None
+        first = 0
+    said = re.sub(r'^(?:харин|гэхдээ|мөн)\s+', '', ' '.join(told[first:]), flags=re.I)
     said = said if re.match(r'(?:тийм|болно)(?!\w)', said, re.I) else 'Тийм. ' + said[:1].upper() + said[1:]
     where = [line for line in lines[1:] if re.match(r'•\s*Зөвлөгөө авах газар', line)]
     return '\n'.join([said, *where[:1]])

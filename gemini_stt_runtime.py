@@ -11,6 +11,7 @@ from tools.compare_stt_candidate import CandidateError, GeminiTransport, MODEL, 
 from gemini_live_transport import GeminiLiveTransport, LIVE_MODEL, LIVE_CONFIG_SHA256
 
 VOCABULARY_PATH = 'config/stt-vocabulary.json'
+TURN_SECONDS = 12          # how long a recording waits while another one is being recognised
 
 
 class GeminiSTTError(ValueError):
@@ -132,8 +133,9 @@ class GeminiSTT:
     def transcribe(self, wav, *, consent, live=False):
         if consent is not True:
             raise GeminiSTTError('gemini_consent', 'Энэ бичлэгийг Google руу илгээх чагтыг сонгоно уу.')
-        if not self._lock.acquire(blocking=False):
-            raise GeminiSTTError('gemini_busy', 'Өмнөх Gemini хүсэлт дуусаагүй; давхар илгээхгүй.')
+        # Two people may speak at the same moment: the second waits for its turn instead of being refused at once (12/30).
+        if not self._lock.acquire(timeout=TURN_SECONDS):
+            raise GeminiSTTError('gemini_busy', 'Өөр хүний бичлэгийг таньж байна. Хэдэн секундын дараа дахин оролдох эсвэл асуултаа бичнэ үү.')
         try:
             expected_model = LIVE_MODEL if live else MODEL
             vocabulary = None if live else self._vocabulary

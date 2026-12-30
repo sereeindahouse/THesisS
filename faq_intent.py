@@ -24,6 +24,8 @@ import re
 import threading
 from pathlib import Path
 
+import numpy as np
+
 from answer_types import value_supported
 
 CONFIG_PATH = 'config/faq-intents.json'
@@ -95,6 +97,7 @@ class FaqIntents:
         self.enabled = bool(enabled) and bool(self.intents)
         self.encoder = encoder
         self._vectors = {}
+        self._ready = {}          # a stored wording -> its vector, made before anybody asked (prepare())
         self._stems = {}          # a stored question's wordings -> their topic stems (nearest())
         # The retriever's own lock when the encoder is the retriever's: one tokenizer must not run in two threads.
         self._lock = lock or threading.Lock()
@@ -174,8 +177,29 @@ class FaqIntents:
                    for asked, named in _ASKED_ASPECTS)
 
     def _embed(self, texts):
-        with self._lock:
-            return self.encoder.encode(list(texts), 'query: ')
+        texts = list(texts)
+        missing = [text for text in texts if text not in self._ready]
+        if len(missing) == len(texts):
+            with self._lock:
+                return self.encoder.encode(texts, 'query: ')
+        made = iter(())
+        if missing:
+            with self._lock:
+                made = iter(self.encoder.encode(missing, 'query: '))
+        return np.stack([self._ready[text] if text in self._ready else next(made) for text in texts])
+
+    def prepare(self, texts, *, batch=16):
+        """Reads the stored wordings into the search before a visitor needs them; how many were new. A few at a time, those of one
+        length together, so a question asked meanwhile waits for one small group and not for all of them (12/30)."""
+        if self.encoder is None:
+            return 0
+        new = sorted((text for text in dict.fromkeys(texts) if text and text not in self._ready), key=len)
+        for start in range(0, len(new), batch):
+            some = new[start:start + batch]
+            with self._lock:
+                made = self.encoder.encode(some, 'query: ')
+            self._ready.update(zip(some, made))
+        return len(new)
 
     def _similarity(self, query_vector, intent, faq):
         variants = [faq.get('question', '')] + list(faq.get('question_aliases') or []) + list(intent.get('examples', ()))

@@ -1984,21 +1984,35 @@ class ChatRAG:
                               'constraints_not_supported_together', 'requested_value_not_found', 'requested_attribute_not_supported',
                               'unmatched_named_entity', 'missing_entity', 'clarify_topic', 'reception_timetable_where'})
 
+    def _stored_wordings(self, database, allow_draft=False):
+        """The stored answers with every wording they are known by: their own and the examples of config/faq-intents.json."""
+        package_id = self.policy.route(database, 'асуулт', allow_draft=allow_draft).get('package_id')
+        stored = self._offerable_faqs(database, package_id, allow_draft)
+        if self._near_faqs[0] is not stored:
+            wordings = {}
+            for intent in self.faq_intents.intents:
+                wordings.setdefault(intent['faq_id'], []).extend(intent.get('examples', ()))
+            self._near_faqs = (stored, {faq_id: dict(faq, question_aliases=list(faq['question_aliases']) + wordings.get(faq_id, []))
+                                        for faq_id, faq in stored.items()})
+        return self._near_faqs[1]
+
+    def prepare_stored(self, database):
+        """Reads every stored wording into the search, so no visitor waits for it; how many. Never raises (12/30)."""
+        if not getattr(self.faq_intents, 'enabled', False) or self.faq_intents.encoder is None or database is None:
+            return 0
+        try:
+            return self.faq_intents.prepare(text for faq in self._stored_wordings(database).values()
+                                            for text in [faq['question'], *faq['question_aliases']])
+        except Exception:
+            return 0
+
     def nearest_stored(self, database, query, talk='', *, allow_draft=False):
         """The stored answer a message means that nothing else answered, with the wording it was read as, or None (12/26). Every
         word of the message and of that wording must be accounted for (near_answer.best); closeness alone decides nothing."""
         if not getattr(self.faq_intents, 'enabled', False) or self.faq_intents.encoder is None or database is None:
             return None
         try:
-            package_id = self.policy.route(database, 'асуулт', allow_draft=allow_draft).get('package_id')
-            stored = self._offerable_faqs(database, package_id, allow_draft)
-            if self._near_faqs[0] is not stored:
-                wordings = {}
-                for intent in self.faq_intents.intents:
-                    wordings.setdefault(intent['faq_id'], []).extend(intent.get('examples', ()))
-                self._near_faqs = (stored, {faq_id: dict(faq, question_aliases=list(faq['question_aliases']) + wordings.get(faq_id, []))
-                                            for faq_id, faq in stored.items()})
-            faqs = self._near_faqs[1]
+            faqs = self._stored_wordings(database, allow_draft)
             found = near_answer.best(query, faqs, self.faq_intents.closest(query, faqs), talk)
         except (OSError, ValueError, KeyError, RuntimeError):
             return None

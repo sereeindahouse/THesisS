@@ -199,6 +199,20 @@ class PointTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertIsNone(it_is_possible(text))
 
+    def test_no_yes_over_a_refusal_or_a_condition(self):
+        # The review of 12/30: the refusal, or the condition, was left out and «Тийм.» stood before the rest.
+        for text in ('Гэрээ байгуулаагүй бол элсэх эрхийг хүчингүй болгоно. Дараагийн хүнийг элсүүлж болно.',
+                     'Дотуур байр байхгүй. Ойролцоо түрээсийн байр байдаг.',
+                     'Гурван аялал бий:\n• Сарнай — явж болно.\n• Цацаг — 7 хоног.',
+                     'Дотуур байр байдаг уу?\nДотуур байр байхгүй.\n\nНомын сан хаана вэ?\n10-р давхарт.',
+                     'Яг энэ асуултын хариу олдсонгүй. Ойролцоо мэдээлэл:\nОюутнууд дадлагад явдаг.'):
+            with self.subTest(text=text):
+                self.assertIsNone(it_is_possible(text))
+        whole = 'Боломж бий: олимпиадад тасралтгүй амжилт үзүүлсэн бол ярилцлагад орно. Тэнцвэл элсэх эрх олгож болно.'
+        self.assertEqual(it_is_possible(whole), 'Тийм. ' + whole)
+        later = 'Болно. Нээлттэй өдөр 4-р сард болсон. Дараагийн өдөр зарлагдаагүй байна.'
+        self.assertEqual(it_is_possible(later), later)
+
     def test_the_same_text(self):
         self.assertTrue(same_text(LIST, LIST + '\n'))
         self.assertFalse(same_text(LIST, SECTIONS[0].text))

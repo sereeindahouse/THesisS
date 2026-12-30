@@ -432,6 +432,20 @@ class InTheChatTests(ServerCase):
             reply = self.say('Тийм боломж байгаа юу', talk=[first['turn_id']], context_query=first['context_query'])
         self.assertEqual(reply['answer'], 'Тийм. Богино аяллаар явна; 2-р курсээс нээгдэнэ.')
 
+    def test_no_short_yes_after_two_answers_or_a_near_one(self):
+        # A reply to two questions, or one that said the exact thing was not found, affirms nothing (12/30 review).
+        asked, told = 'Сарны аялалд бүх хүүхэд явдаг уу?', 'Аялалд бүх хүүхэд явдаг.'
+        for reason, short in (('official_website_stored_answer', True), ('compound_parts_all_answered', False), ('related_answer', False)):
+            plain_route = KnowingRAG.route
+
+            def route(rag, database, query, **options):
+                made = plain_route(rag, database, query, **options)
+                return dict(made, reason_code=reason) if query == asked else made
+            with self.subTest(reason=reason), mock.patch.dict(KnowingRAG.held, {asked: told}), mock.patch.object(KnowingRAG, 'route', route):
+                first = self.say(asked)
+                reply = self.say('Тийм боломж байгаа юу', talk=[first['turn_id']], context_query=first['context_query'])
+                self.assertEqual((reply.get('answer') or '').startswith('Тийм. Аялалд'), short)
+
     def test_a_short_yes_and_an_own_stored_answer_are_not_replaced_by_the_text_before(self):
         asked, told = 'Сарны аялалд бүх хүүхэд явдаг уу?', 'Бүх хүүхэд явахгүй. Харин богино аяллаар явна; 2-р курсээс нээгдэнэ.\n• Аялал долоо хоног үргэлжилнэ, зардлыг нь сургууль даана.'
         self.reader.readings['Тийм боломж байгаа юу'] = Reading('about_answer', 'Тийм үү')

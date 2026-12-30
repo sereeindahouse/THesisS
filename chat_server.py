@@ -692,7 +692,9 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             if last is None or not last.answered or len(plain.split()) > 9:
                 return None
             body = last.whole or last.text
-            possible = talk_memory.it_is_possible(body) if talk_memory.asks_if_possible(question) and not last.table else None
+            # A reply to two questions, or one that said the exact thing was not found, says no «Тийм» (12/30 review).
+            plainly = not last.table and not last.reason.startswith('compound_parts') and last.reason != 'related_answer'
+            possible = talk_memory.it_is_possible(body) if plainly and talk_memory.asks_if_possible(question) else None
             if possible:                        # «Япон руу бүх хүүхдээ явуулдаг уу» → «тийм боломж байгаа юу»
                 return dict(self.talk_reply(question, dict(answer=possible, citations=last.citations, of=last), said), talk_whole=body)
             grade = re.search(r'(?<!\w)(\d{1,2})\s*-?\s*(?:р|дугаар|дүгээр)?\s*анги', plain)
@@ -2056,7 +2058,9 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             self.error(405, 'Энэ сервер зөвхөн GET, POST дэмжинэ.')
         do_PATCH = do_TRACE = do_OPTIONS
 
-    return ChatHTTPServer(('127.0.0.1', port), Handler)
+    made = ChatHTTPServer(('127.0.0.1', port), Handler)
+    made.prepare = lambda: getattr(rag, 'prepare_stored', lambda *_: 0)(database)
+    return made
 
 
 def already_running(port):
@@ -2073,9 +2077,11 @@ def already_running(port):
 WARM_UP_QUESTIONS = ('Сургалтын төлбөр хэд вэ?', 'Номын сан хаана байдаг вэ?', 'Сургуулийн түүхийн талаар')
 
 
-def warm_up(url):
+def warm_up(url, prepare=None):
     """11/30, the user: the first question after a start took 21 s (the search models load on first use). Ask a few
-    ordinary questions in the background once the server listens, so a visitor's first question does not wait."""
+    ordinary questions in the background once the server listens, so a visitor's first question does not wait.
+    ``prepare``: the stored questions are read into the search too; the first visitor nothing answered at once waited 35 s for
+    that, and everybody behind them (12/30)."""
     import threading
     import urllib.request
 
@@ -2089,6 +2095,8 @@ def warm_up(url):
                     response.read()
             except Exception:
                 return
+        if prepare is not None:
+            prepare()
 
     threading.Thread(target=ask_all, name='warm-up', daemon=True).start()
 
@@ -2109,7 +2117,7 @@ def main():
         return
     with make_server(port=args.port) as server:
         print(f'ШМТК-ийн ухаалаг туслах: {url}  (зогсоох: Ctrl+C)', flush=True)
-        warm_up(url)
+        warm_up(url, server.prepare)
         if args.open:
             import webbrowser
             webbrowser.open(url)

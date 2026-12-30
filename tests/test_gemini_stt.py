@@ -93,13 +93,21 @@ class GeminiSessionTests(unittest.TestCase):
         self.cloud.configure(CONFIG)
         self.cloud._lock.acquire()
         try:
-            with self.assertRaises(GeminiSTTError):
+            with patch('gemini_stt_runtime.TURN_SECONDS', .05), self.assertRaises(GeminiSTTError) as busy:
                 self.cloud.transcribe(b'fixture', consent=True)
             with self.assertRaises(GeminiSTTError):
                 self.cloud.configure(CONFIG)
         finally:
             self.cloud._lock.release()
-        self.assertEqual(Transport.calls, [])
+        self.assertEqual((busy.exception.code, Transport.calls), ('gemini_busy', []))
+
+    def test_a_second_speaker_waits_for_a_turn(self):
+        # The second of two people speaking at the same moment got an error at once (12/30).
+        self.cloud.configure(CONFIG)
+        self.cloud._lock.acquire()
+        threading.Timer(.1, self.cloud._lock.release).start()
+        self.assertEqual(self.cloud.transcribe(b'fixture', consent=True)['text'], 'Constructed raw words')
+        self.assertEqual(len(Transport.calls), 1)
 
 
 class VocabularyTransport(Transport):

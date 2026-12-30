@@ -1888,7 +1888,7 @@ def compose(query, plan, results):
     answered = [bool((r.get('answer') or '').strip()) for r in results]
     base = deepcopy(results[answered.index(True)] if any(answered) else results[0])
     lines, citations, related, seen = [], [], [], set()
-    previous, shown = None, set()
+    previous, shown = None, {}              # a line that was shown -> the block that shows it
     for part, result, ok in zip(plan['parts'], results, answered):
         asked = part['original'].strip()
         asked = asked[:1].upper() + asked[1:]  # «…, хэсэгчлэн төлж болох уу?» was echoed in lower case
@@ -1911,12 +1911,16 @@ def compose(query, plan, results):
                 fresh.pop()
             if any(line.strip() for line in fresh):
                 lines.append(asked + '\n' + '\n'.join(fresh).strip())
-            elif previous is not None:      # everything was said just above: the question joins that block
-                header, _, body = lines[-1].partition('\n')
-                lines[-1] = header + ' ' + asked + '\n' + body
+            elif any(line.strip() and line.strip() in shown for line in body):
+                # Everything was said above: the question joins the block that says it, which need not be the last one (12/30 review).
+                own = first.strip() if first is not None and first.strip() in shown else next(
+                    line.strip() for line in body if line.strip() and line.strip() in shown)
+                header, _, said = lines[shown[own]].partition('\n')
+                lines[shown[own]] = header + ' ' + asked + '\n' + said
             else:
                 lines.append(asked + '\n' + result['answer'].strip())
-            shown.update(line.strip() for line in result['answer'].split('\n'))
+            for line in result['answer'].split('\n'):
+                shown.setdefault(line.strip(), len(lines) - 1)
         else:
             # The page shows no note under a compound answer, so where to ask goes with the part (11/22).
             # A part the system asks back about («Аль багштай …?») asks it here too (12/25: it said «олдсонгүй»).
