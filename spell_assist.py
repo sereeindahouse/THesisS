@@ -19,7 +19,7 @@ _WORD = re.compile(r'[а-яёөү]+', re.IGNORECASE)
 _SOURCES = ('runtime/website-sections.json', 'config/faq-intents.json', 'config/knowledge-topics.json')
 MIN_LENGTH = 4
 # 12/24: «түүнтэй уулзаж болох уу» was read as «түүхтэй …» and showed the history teacher. A pointing word is never a slip.
-_POINTING = re.compile(r'(?:түүн|тэрн|тэдн|тэдгээр|үүн|эдн|энэ|тэнд|энд|манай|танай)\w*')
+_POINTING = re.compile(r'(?:түүн|тэрн|тэдн|тэдгээр|үүн|эдн|энэ|тэнд|энд|манай|танай|дашрамд)\w*')
 
 
 def _texts(value):

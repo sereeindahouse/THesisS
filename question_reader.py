@@ -51,6 +51,8 @@ KINDS = ('question', 'about_answer', 'chat', 'unclear')
 # What a message about the shown answer asks for, said in words talk_memory.act_of reads.
 ACTS = dict(full='Бүтнээр нь харуул', next='Цааш нь', again='Дахиад хэлээч', short='Товчхон хэл', source='Хаанаас авсан бэ',
             sure='Тийм үү', first='Эхний асуулт руугаа буцъя')
+# What a message that asks nothing of the school is (12/31): small_talk.py holds the sentence each gets; the model writes none.
+CHATS = ('hello', 'thanks', 'bye', 'wish', 'wait', 'praise', 'complaint', 'robot', 'abilities', 'language', 'person', 'outside')
 TURNS, ANSWER_CHARS, EARLIER_CHARS, QUESTIONS, QUESTION_CHARS, HINT_CHARS, NEAR, MORE = 4, 700, 160, 4, 220, 140, 2, 2
 
 GUIDE = '''You read messages that visitors type to the information desk of a Mongolian engineering college (ШМТК, «Шинэ Монгол технологийн коллеж», a kosen). You never answer them. You only say which question the visitor means, so that a search in the school's own texts can answer it.
@@ -58,8 +60,8 @@ GUIDE = '''You read messages that visitors type to the information desk of a Mon
 Visitors are pupils, parents and students. They write short, with typing mistakes, slang, without vowels, in Latin letters (tulbur = төлбөр, hed ve = хэд вэ, bgaa = байгаа, 1r kurs = 1-р курс, ordog = ордог, IT / айти / программ хангамж = компьютерын ухаан), and they leave out what was already said in the talk.
 
 Give back JSON:
-- kind: "question" when something about the school is asked, also when it is only implied («би 9 төгсөх гэж байгаа» = may I enrol after grade 9); "about_answer" when the visitor wants the assistant's LAST answer itself shown whole, continued, repeated, shortened, its source, or asks «is that so», and names nothing else: going back to an earlier thing of the talk («нөгөө үнэмлэх, хаана очих вэ») is a question; "chat" for greetings, thanks, or talk with nothing asked; "unclear" when even the talk does not show what is meant.
-- act: only for about_answer: full, next, again, short, source, sure, nth (one item of the list just shown; put its number in nth), first (back to the first question of the talk). Otherwise "none".
+- kind: "question" when something about the school is asked, also when it is only implied («би 9 төгсөх гэж байгаа» = may I enrol after grade 9); "about_answer" when the visitor wants the assistant's LAST answer itself shown whole, continued, repeated, shortened, its source, or asks «is that so», and names nothing else: going back to an earlier thing of the talk («нөгөө үнэмлэх, хаана очих вэ») is a question; "chat" for greetings, thanks, or talk with nothing asked about the school, for questions about you yourself, and for what is outside the school (weather, a sum, homework, sport), but a question about the school beside such talk is a question («гадаа хүйтэн байна, өнөөдөр хичээл орох уу»); "unclear" when even the talk does not show what is meant.
+- act: only for about_answer: full, next, again, short, source, sure, nth (one item of the list just shown; put its number in nth), first (back to the first question of the talk). For chat, what it mostly is: hello (also «I have something to ask»), thanks, bye (also «I will come back later»), wish (a holiday or good luck), wait (a moment, I am looking), praise, complaint (about you), robot (who or what are you, your name), abilities (what can you do), language (which languages), person (wants a live person, nobody answers the phone), outside. Otherwise "none".
 - questions: for kind "question" 1 to 4 items, one per thing asked, in the visitor's order. Never more than the visitor asked: a story, a reason or a worry around the question is no question of its own. Each has:
   - text: a short, complete question in correct Cyrillic Mongolian that can be understood without the talk. Keep the kind of question: who stays who, when stays when, how much stays how much, where stays where. Put in the thing the talk is about (programme, person, office, class, exam, Japan …). Keep every condition the visitor gave: grade, year, programme, class, day, amount, level. Keep today, tomorrow, weekday words as they are.
   - known: the number of the question in the list KNOWN whose answer would answer exactly this. Look through the whole list, also for other words of the same thing: the stored answers are shown with their start and, after «also:», other questions they answer; the questions without one are answered from the school's tables (offices, rooms, hours, staff, lessons). 0 when none does. The same subject is not enough: «how much is one credit» is not «how much is the yearly fee», «when does the spring term start» is not «when does enrolment start», «sample exams» is not «which subjects are examined», a job in Mongolia is not a job in Japan, a company that wants to take students is not a student who looks for a company.
@@ -90,7 +92,7 @@ def schema(offices=()):
         one['office'] = dict(type='STRING', enum=list(offices))
     return dict(type='OBJECT', required=['kind', 'act', 'nth', 'questions'], propertyOrdering=['kind', 'act', 'nth', 'questions'], properties=dict(
         kind=dict(type='STRING', enum=list(KINDS)),
-        act=dict(type='STRING', enum=['none', *ACTS, 'nth']),
+        act=dict(type='STRING', enum=['none', *ACTS, 'nth', *CHATS]),
         nth=dict(type='INTEGER'),
         questions=dict(type='ARRAY', maxItems=QUESTIONS, items=dict(type='OBJECT', required=order, propertyOrdering=order, properties=one))))
 
@@ -106,7 +108,7 @@ class Asked:
 @dataclass(frozen=True)
 class Reading:
     kind: str
-    act: str = ''           # for about_answer: the words that ask for it
+    act: str = ''           # for about_answer: the words that ask for it; for chat: one of CHATS
     questions: tuple = ()
     seconds: float = 0.0
 
@@ -399,7 +401,7 @@ def checked(value, known, names, message, said='', talk='', offices=()):
             return Reading(kind, act=f'{number} дахь нь юу вэ')
         return Reading(kind, act=ACTS[act]) if act in ACTS else None
     if kind != 'question':
-        return Reading(kind)
+        return Reading(kind, act=value['act'] if kind == 'chat' and value.get('act') in CHATS else '')
     questions, wordings, said = [], [], message + ' ' + said
 
     def listed(number):

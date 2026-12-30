@@ -771,7 +771,7 @@ class DialogueFocus:
         of = short + ('ны' if last == 'алба' else 'гийн' if last == 'сан' else 'ийн')
         said = ' '.join((found or {}).get('raw') or [])
         weekend = re.search(r'(?<!\w)(?:бямба|ням(?!\w|\.)|амралтын\s+өд)', said)
-        if ask == 'open' or ask in ('hours', 'start', 'end', 'schedule') and (weekend or when in ('маргааш', 'нөгөөдөр')):
+        if ask == 'open' or weekend and ask in (None, 'where', 'about', 'free', 'meet', 'now') or ask in ('hours', 'start', 'end', 'schedule') and (weekend or when in ('маргааш', 'нөгөөдөр')):
             # «Бямба гарагт номын сан хэдэн цагт ажилладаг вэ?» lost its day and got the weekday's hours (12/25 review).
             return short + (' бямба гарагт' if weekend else ' ' + when if when else ' өнөөдөр') + ' ажилладаг уу?', slots
         if ask in ('hours', 'free', 'start', 'end', 'schedule', 'clock', 'now', 'nth'):

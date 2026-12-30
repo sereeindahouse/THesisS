@@ -228,7 +228,7 @@ _FIRM = re.compile(r'(?<!\w)(?:манай|манайх|бидний)\s+(?:(?!а�
 # Who asks of getting in or paying asks for themselves or a child, whoever sends them there (12/29 review).
 _STUDIES = re.compile(r'(?<!\w)(?:элс|намайг|суралц|сурах|сургалтын\s+төлбөр|бичиг\s+баримт|шалгалт)')
 # What a firm asks, said without the firm: «оюутнуудаас зуны дадлагад авах боломжтой юу».
-_TAKES = re.compile(r'(?<!\w)(?:дадлагад\s+ав|дадлага\w*\s+хийлгэ|оюутн\w*(?:аас|ыг)(?:\s+\S+){0,5}?\s+(?:ав(?:ах|ч|маар|ъя)(?!\w)|хийлгэ))')
+_TAKES = re.compile(r'(?<!\w)(?:дадлагад\s+ав|дадлагажигч\w*\s+(?:\S+\s+)?(?:ав|хүс)|дадлага\w*\s+хийлгэ|оюутн\w*(?:аас|ыг)(?:\s+\S+){0,5}?\s+(?:ав(?:ах|ч|маар|ъя)(?!\w)|хийлгэ))')
 # And how the model words it: «Барилгын компани сургуультай хамтран ажиллах хүсэлтэй бол …».
 _WISHES = re.compile(r'(?<!\w)(?:компани|байгууллага|үйлдвэр)\w*\s+(?:\S+\s+)?(?:сургууль|коллеж)\w*\s+хамтран')
 _TRANSFER = re.compile(r'(?<!\w)шилж\w*\s+(?:элс|суралц)|(?:сургуулиас|коллежоос|коллежээс)(?:\s+\S+){0,6}?\s+шилж')
@@ -237,8 +237,33 @@ _AWAY = re.compile(r'анги\w*\s+(?:руу|рүү)|(?:танай|манай|э
                    r'|их\s+сургуул(?:ьд|ь\s+(?:руу|рүү))\s+(?:\S+\s+)?шилж|мэргэжил\w*\s+(?:руу|рүү|солих)')
 
 
+_OURS = re.compile(r'(?<!\w)(?:цахилгаан|механик|барилг|хими|компь?ютер|програм+(?=\s+хангамж|члал|ч))')
+_NOT_OURS = re.compile(r'архитект|дизайн|эдийн\s+засаг|бизнес|менежмент|санхүү|нягтлан|анагаах|(?<!\w)эмч|хуульч|хуулийн|эм\s+зүй|уул\s+уурхай|геолог|(?<!\w)(?:зам|гүүр)|мехатроник|робот')
+_OFFERED = re.compile(r'(?:чиглэл|мэргэж|анги|хөтөлбөр|инженер)\w*(?:\s+(?:гэж|чинь|нь|танайд|танайх|сургууль\w*|коллеж\w*|ч|бас))*\s+(?:сургадаг|байдаг|байгаа|байна|бий|заадаг|элсүүлдэг|авдаг|бэлтгэдэг)(?:\s+(?:уу|үү|юу))(?:\s+(?:та\s+нар|танай\w*))?\W*$')
+
+
+def asks_if_offered(question):
+    """Whether one of the school's five programmes is asked for («барилгын чиглэлээр сургадаг уу»). The model took the stored «Үгүй. … зөвхөн
+    5 мэргэжлээр» for it, whose list names that very programme (12/31)."""
+    said = question.casefold()
+    return bool(_OURS.search(said) and _OFFERED.search(said)) and not _NOT_OURS.search(said) \
+        and not re.search(r'(?<!\w)(?:багш|хаана|хэдэн|ямар|төлбөр|өрөө|клуб|дугуйлан|эчнээ|орой(?!\w)|оройн|магистр|доктор|бакалавр|онлайн|цахим|зайн|англи|япон|түр|богино|курс|сургалт)', said)
+
+
+def offers(question, answer):
+    """Whether a stored answer shows that the asked programme is there: the list of the five, or a text that opens with that programme."""
+    first = answer.strip().split('\n')[0].casefold()
+    named = {one.group()[:5] for one in _OURS.finditer(question.casefold())}
+    return first.startswith('сургууль 5 мэргэжлээр сургадаг') or bool(re.match(r'(?:цахил|механ|барил|хими|компь)\w*(?:\s+\w+){0,3}\s+(?:тэнхим|хөтөлбөр)', first)) and any(first.startswith(one) for one in named)
+
+
 def asks_as_firm(question):
     return bool(_FIRM.search(question.casefold())) and not _STUDIES.search(question.casefold())
+
+
+def takes_trainees(question):
+    """«Манай компани … дадлагажигч авах сонирхолтой байна»: the career office's matter, not the students' own practice (12/31)."""
+    return asks_as_firm(question) and bool(_TAKES.search(question.casefold()))
 
 
 def for_firm(question, talk):
@@ -384,6 +409,25 @@ def compared(question, faqs):
     if not 2 <= len(used) <= 3:
         return '', ()
     return 'Эдгээр мэргэжлийг харьцуулсан мэдээллийг сургууль нийтлээгүй. Тус бүрийг нь ингэж тайлбарласан:\n\n' + '\n'.join(lines).strip(), tuple(used)
+
+
+# «аль мэргэжил нь тохирох бол», «ямар мэргэжил сонговол зүгээр вэ»: about the choice itself, not its fee, points or a contest.
+_WHICH_ONE = re.compile(r'(?<!\w)(?:аль|ямар)\s+(?:нэг\s+)?(?:мэргэж|анги|хөтөлбөр|чиглэл|инженер)\w*(?:\s+\w+){0,5}?\s+(?:тохир|таар|сонгох|сонговол|сонгосон\s+нь|зүгээр|дээр\s+(?:вэ|бол|юм))\w*|'
+                        r'(?<!\w)мэргэж\w*\s+(?:сонгоход|сонгоход\s+нь|сонголтод|сонгож\s+чадахгүй|сонгох\s+гээд)')
+_NOT_THE_CHOICE = re.compile(r'анги\w*\s+төгс|төгсөөд\s+ямар\s+анги|төлбөр|оноо|шалгалт|тэтгэлэг|солих|шилж|хэзээ|хаана|хэд(?!\w*\s+нь)|япон|дадлага|цалин|ажлын\s+байр|зөвлөгөө|зөвлөмж|хэцүү|байдаг\s+уу')
+# What somebody likes names one programme: «зам гүүр барих сонирхолтой», «программ зохиож сурмаар байна» are answered with that one.
+_LIKES = tuple(re.compile(pattern) for pattern in (r'компь?ютер|программ|код\s+бич|тоглоом\s+хийх', r'механик|машин|мотор', r'барилг|гүүр|зам(?!\w)|байшин', r'цахилгаан|электрон', r'хими|био'))
+CHOICE_NOTE = 'Аль нь тохирохыг би шийдэж өгөх боломжгүй. Мэргэжил бүр юу бэлтгэдгийг харьцуулаад сонгоорой:'
+
+
+def of_the_choice(question, answer):
+    """The programmes with the school's own line about each, for «аль мэргэжил тохирох вэ»; '' for another question. ``answer``: the
+    stored list of programmes (12/31: «олдсонгүй» stood there though every programme is described)."""
+    asked = str(question or '').casefold()
+    if not _WHICH_ONE.search(asked) or _NOT_THE_CHOICE.search(asked) or sum(bool(one.search(asked)) for one in _LIKES) == 1:
+        return ''
+    lines = [line.strip() for line in str(answer or '').split('\n') if line.strip().startswith('•')]
+    return CHOICE_NOTE + '\n' + '\n'.join(lines) if len(lines) > 2 else ''
 
 
 def asks_whom_or_where(question):

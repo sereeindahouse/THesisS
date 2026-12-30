@@ -736,6 +736,11 @@ class Talk:
     def _short(self, act, entry):
         if not entry.answered:
             return None
+        if entry.reason == 'programmes_compared' and '\n\n' in entry.text:
+            # «товчхон» after two programmes put side by side kept only one of them (12/31).
+            sides = [block.strip().split('\n')[0] for block in entry.text.split('\n\n')[1:] if block.strip()]
+            if len(sides) > 1:
+                return self._reply(entry, '\n'.join('• ' + _first_sentence(side) for side in sides))
         lines = [line for line in entry.text.split('\n') if line.strip() and not _ASIDE.match(line)] or entry.text.split('\n')
         hit = self.point(entry.read or entry.asked, [entry], sources=False)
         if hit:

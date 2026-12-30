@@ -862,6 +862,15 @@ class SchoolTimeTests(unittest.TestCase):
         self.assertIn('09:35-11:05 Физик', found['answer'])
         self.assertIn('2026-12-25-нд дууссан', found['answer'])
 
+    def test_a_day_the_law_makes_a_holiday(self):
+        # 12/31: «маргааш ажиллах уу» on New Year's Eve got the working hours of an ordinary day.
+        eve = datetime(2026, 12, 31, 10, 0)
+        for text in ('Маргааш ажиллах уу?', '1 сарын 1-нд ажиллах уу?', 'Маргааш амралт уу?'):
+            told = self.ask(text, now=eve)['answer']
+            self.assertIn('хуулиар нийтээр амрах баярын өдөр (Шинэ жил)', told, text)
+            self.assertNotIn('хичээлийн улирлаас', told, text)
+        self.assertNotIn('баярын өдөр', self.ask('Маргааш ажиллах уу?', now=datetime(2026, 12, 30, 10, 0))['answer'])
+
     def test_there_is_no_lesson_number_nought(self):
         self.path.answer('ЗХ-1 анги өнөөдөр 0-р цагт хичээлтэй юу?', now=datetime(2026, 12, 28, 10, 0))      # raised (review 12/27)
 

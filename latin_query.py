@@ -79,7 +79,7 @@ ENGLISH = frozenset('''where is the what when who how room teacher are you do do
 WEAK = frozenset(('be', 'end', 'too', 'hen', 'bol', 'ter', 'yum', 'tend'))
 # A message of only such words is Mongolian however short: «margaash», «za bayarlalaa».
 ALONE = {'margaash': 'маргааш', 'unuudur': 'өнөөдөр', 'onoodor': 'өнөөдөр', 'unuuder': 'өнөөдөр', 'nuguudur': 'нөгөөдөр',
-         'bayarlalaa': 'баярлалаа', 'bayrlalaa': 'баярлалаа', 'bayarllaa': 'баярлалаа', 'za': 'за', 'odoo': 'одоо', 'sain': 'сайн',
+         'bayarlalaa': 'баярлалаа', 'bayrlalaa': 'баярлалаа', 'bayrlaa': 'баярлалаа', 'bayartai': 'баяртай', 'bayarllaa': 'баярлалаа', 'za': 'за', 'odoo': 'одоо', 'sain': 'сайн',
          'baina': 'байна', 'daavaa': 'даваа', 'davaa': 'даваа', 'myagmar': 'мягмар', 'lhagva': 'лхагва', 'purev': 'пүрэв',
          'baasan': 'баасан', 'garagt': 'гарагт', 'garigt': 'гарагт', 'zahiral': 'захирал', 'huvaari': 'хуваарь'}
 # Latin letters that look like Cyrillic ones, typed or copied inside a Cyrillic word («Hучит», «КU-4», «нoмын»).

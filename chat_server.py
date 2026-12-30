@@ -41,6 +41,7 @@ from spell_assist import fix_names, for_root, has_staff_cue
 from sqlite_retrieval import ReadOnlyContentStore
 from teacher_media import TeacherMedia, TeacherMediaError
 import school_rules
+import small_talk
 import message_parts
 import near_answer
 import question_reader
@@ -252,6 +253,7 @@ def content_databases(root):
     return root / 'runtime/content.db', root / 'CORE/database/website.db', None
 
 
+PROGRAMMES_LIST = 'faq.admission.programs.2026'
 # Table replies that found nothing; any other without an «answer» says what is known (an office's e-mails for its phone).
 TABLES_FAILED = frozenset({'reception_lookup_missing', 'reception_timetable_where', 'reception_teacher_not_found', 'reception_room_not_found',
                            'reception_room_unknown', 'reception_group_required', 'reception_what_about', 'reception_data_unavailable'})
@@ -577,6 +579,43 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                 result['more'] = 'Бүтнээр нь' if told.get('answer') else 'Цааш нь' if len(whole) > len(answer) else None
             return rag._remember(result, False)
 
+        def small_reply(self, kind, query):
+            """The reply to a message that asks nothing of the school's texts (small_talk.py), with the school's own phone and hours."""
+            tables, clock = getattr(getattr(rag, 'reception', None), 'tables', None), getattr(rag, 'reception_clock', None)
+            hours = str(getattr(tables, 'school_hours', '') or '') if tables is not None else ''
+            now = rag.reception._hours_at((None, 'now', False), clock(), hours) if hours and clock is not None and hasattr(rag.reception, '_hours_at') else ''
+            general = (getattr(rag, 'referral', None) or {}).get('general') or {}
+            text = small_talk.reply(kind, contact=general.get('with_office_mn', ''), hours=hours, now=now, scope=ChatRAG.SCOPE_MESSAGE)
+            result = self.wordless(query, text)
+            result['reason_code'] = 'out_of_scope' if kind == 'outside' else 'conversation_help'
+            if kind in ('hello', 'abilities', 'robot_abilities', 'outside'):
+                result['suggestions'] = list(ChatRAG.SUGGESTIONS)
+            return rag._remember(result, False)
+
+        def named_place(self, result, question):
+            """The card of the office a message names itself, when it only asks whether there is one («хүүхэд өвдвөл эмч байдаг уу») or which
+            room it is («бичиг санхүүд өгөх ёстой, ямар өрөө вэ»): both got «олдсонгүй» with that very office behind it (12/31)."""
+            referral = result.get('referral') or {}
+            office = str(referral.get('office') or '')
+            if result.get('answer') or not office or referral.get('office_source') != 'question':
+                return None
+            named = r'(?<!\w)' + re.escape(office.split()[0][:5].casefold()) + r'\w*'
+            if not re.search(named + r'(?:\s+(?:алба|төв|сан|зүйч)\w*)?\s+(?:гэж\s+)?(?:байдаг|бий|байгаа)\s+(?:уу|юу)\s*[?.!]*$|'
+                             + named + r'.*(?<!\w)(?:ямар|аль|хэдэн|хэддүгээр)\s+(?:өрөө|давхар|тоот)\w*(?:\s+байдаг)?(?:\s+(?:вэ|бэ))?\s*[?.!]*$', question.casefold()):
+                return None
+            told, _ = self.one_message(dict(query=office.split(' (')[0] + ' хаана байдаг вэ?', no_log=True))
+            if not told.get('answer') or not str(told.get('reason_code')).startswith('reception_'):
+                return None
+            return rag._remember(dict(told, query=question), False)
+
+        def which_programme(self, query):
+            """The five programmes in the school's own words for «аль мэргэжил тохирох вэ» (near_answer.of_the_choice); None for another question."""
+            if not near_answer.of_the_choice(query, '• а\n• б\n• в'):
+                return None
+            told = rag.stored_answer(database, 'faq.admission.programs.2026', query)
+            text = near_answer.of_the_choice(query, (told or {}).get('answer'))
+            return rag._remember(dict(told, query=query, answer=text, reason_code='programmes_compared'), False) if text else None
+
         def two_programmes(self, query):
             """What the school says of each of two programmes, for «… хоёрын ялгаа юу вэ» (near_answer.compared); None for another question."""
             try:
@@ -834,7 +873,7 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             means (near_answer.py), read alone or with the subject of the talk."""
             if result.pop('settled', None):
                 return result
-            personal = self.of_a_person(result, question, said)
+            personal = self.of_a_person(result, question, said) or self.named_place(result, question)
             if personal is not None:
                 return personal
             reason, kind = str(result.get('reason_code') or ''), result.get('answer_kind')
@@ -1153,14 +1192,17 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                 return result
             said = self.talk_so_far(body.get('talk'))
             if read.kind == 'chat':
-                if answered and first:
-                    return result
-                reply = self.wordless(body['query'].strip(), 'За. Сургуулийн талаар асуух зүйл байвал бичээрэй.')
-                reply['reason_code'] = 'conversation_help'
+                if answered and (first or small_talk.asks_of_school(body['query'], str(result.get('query') or ''))) and result.get('answer_kind') not in EXTRACTS:
+                    return result       # «лавлах юм байна» got the exam's points out of a page (12/31)
+                kind = small_talk.kind_of(body['query'], str(result.get('query') or ''), sure=False) or read.act
+                reply = self.small_reply(kind, body['query'].strip()) if kind else self.wordless(body['query'].strip(), 'За. Сургуулийн талаар асуух зүйл байвал бичээрэй.')
+                reply['reason_code'] = reply['reason_code'] if kind else 'conversation_help'
             elif read.kind == 'unclear':
                 if answered or result.get('clarification') or reason.startswith('reception_') or reason in ('not_recorded', 'rule_not_published', 'talk_message'):
                     return result
-                reply = self.wordless(body['query'].strip(), 'Юуны тухай асууж байгаагаа нэмж бичнэ үү. Жишээ нь: «Номын сан хэдэн цагт ажилладаг вэ?»')
+                kind = small_talk.kind_of(body['query'], str(result.get('query') or ''), sure=False)
+                reply = self.small_reply(kind, body['query'].strip()) if kind else self.wordless(
+                    body['query'].strip(), 'Юуны тухай асууж байгаагаа нэмж бичнэ үү. Жишээ нь: «Номын сан хэдэн цагт ажилладаг вэ?»')
             elif read.kind == 'about_answer':
                 # «хэрхэн төлдөг вэ» after «яаж төлдөг вэ» was read as «дахиад хэлээч»: the lines that say it, not the whole text again (12/30)
                 if said is None or answered and (written['acted'] or self.of_its_own(result, body['query'].strip())
@@ -1413,6 +1455,8 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             ``meant``: the question as the model that reads messages gave it (question_reader.Asked), with the id of the stored
             answer it was read as, the ids that would help and the office; None for a visitor's own words."""
             stored = None if meant is None else meant.known
+            if meant is not None and near_answer.asks_if_offered(meant.text) and {'faq.admission.not_offered', PROGRAMMES_LIST} & {stored, *meant.near}:
+                stored = PROGRAMMES_LIST
             if set(body) - {'query', 'clarification_id', 'transcription_id', 'context_query', 'focus', 'talk', 'no_log'}:
                 raise ValueError('Зөвшөөрөөгүй талбар байна.')
             # 2026-12-09 (question log report 3.5 (a), 3.11): «Хадгалуулахгүй» — this question is not logged at all.
@@ -1591,7 +1635,7 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                 ruled = None if crisis_question(text) else self.rule_answer(text, said)
                 if ruled is not None:
                     return ruled
-                both = None if crisis_question(text) else self.two_programmes(text)
+                both = None if crisis_question(text) else self.two_programmes(text) or self.which_programme(text)
                 if both is not None:
                     return both
                 gap = None if crisis_question(text) else self.not_recorded(text, before_topic)
@@ -1789,7 +1833,13 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                                              '«Номын сан хэдэн цагт ажилладаг вэ?»')
                 return result
 
-            if done:
+            said_as = (body['query'], conversation['resolved_query'])
+            small = small_talk.kind_of(*said_as) if fresh and stored is None and not done and not any(map(question_reader.private, said_as)) else ''
+            if small:
+                read = plan = dated = None
+                hint = ''
+                result = dict(self.small_reply(small, conversation['resolved_query']), settled=True)
+            elif done:
                 read = plan = dated = None
                 hint = ''
                 result = self.talk_reply(conversation['resolved_query'], done, said)
@@ -1830,7 +1880,7 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                 if not result.get('answer') and not result.get('referral'):
                     result = attach_referral(result, rag.referral, rules=rag.topic_rules, locate=rag._office_place)
                 result = rag._remember(result, False)
-            if said is not None and not done:
+            if said is not None and not done and not small:
                 def apart(text):
                     """The message read without the talk; only a sure answer counts (a stored one, a table, a rule)."""
                     bare = planner.plan(text) if readable else None
@@ -1845,9 +1895,11 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                     result = self.within_talk(result, asked, said, apart)
             if not done and fresh and dated is None and (plan is None or not plan['compound']):
                 result = self.last_look(result, asked, said, meant)
-                if meant is None and near_answer.asks_as_firm(asked) and not question_reader.private(asked) and result.get('answer_faq_id') and rag.unsaid(database, result['answer_faq_id'], asked) == ['компани']:
+                if meant is None and near_answer.asks_as_firm(asked) and not question_reader.private(asked) and result.get('answer_faq_id') and (
+                        rag.unsaid(database, result['answer_faq_id'], asked) == ['компани'] or near_answer.takes_trainees(asked)
+                        or result['answer_faq_id'] == 'faq.contact' and WHOM_TO_SEE.search(asked)):
                     # «манай компани дээр хийлгэж болох уу» got the students' own practice as its answer when the model did not reply (12/29).
-                    result, _ = self.one_message(dict(query=asked, no_log=True), meant=question_reader.Asked(asked, '', (result['answer_faq_id'],), 'career'))
+                    result, _ = self.one_message(dict(query=asked, no_log=True), meant=question_reader.Asked(asked, '', () if near_answer.takes_trainees(asked) else (result['answer_faq_id'],), 'career'))
                 result = self.talk_office(result, said, topic_talk.topic_of(asked, before_topic))
                 if said is not None and not result.get('answer') and result.get('suggestions') and len(asked.split()) <= 6:
                     # Questions offered under «олдсонгүй» must be about the talk («чөлөө авах» got «Япон хэл хэдэн цаг үздэг вэ»).
@@ -1890,8 +1942,8 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                     result['focus']['topic'] = topic
             if result.get('follow_up_context'):
                 result['context_query'] = result['follow_up_context'][:300]
-            if result.get('reason_code') == 'no_words' and context_query:
-                # «👍», «???» between two questions: the talk goes on from where it was (12/25 review).
+            if (small or result.get('reason_code') == 'no_words') and context_query:
+                # «👍», «???», «чи робот уу» between two questions: the talk goes on from where it was (12/25 review).
                 result['context_query'] = context_query
                 if dialogue:
                     result['focus'] = dialogue.checked(focus)

@@ -23,6 +23,7 @@ the label order of a number card, and the source line «(Эх сурвалж: <p
 """
 import re
 
+import near_answer
 from privacy_filter import hide_mobiles
 
 _EMOJI = '\U0001F300-\U0001FAFF☀-➿⬀-⯿'
@@ -322,6 +323,11 @@ def direct_first(query, text):
         unit = re.match(r'(?P<head>[^\n]{3,160}эрхлэгч:\s*[^\n]+)\n\n(?P<mission>Эрхэм зорилго:[^\n]+)', text)
         if unit:
             return unit['mission'] + '\n\n' + unit['head'] + text[unit.end():]
+    # 12/31: «охин хүн сурахад хэцүү юу» opened with the classes one may enter from.
+    if re.search(r'(?<!\w)(?:охин|охид|эмэгтэй|эрэгтэй|хүйс)', q) and text.count(' Хүйсээр ялгасан шаардлага байхгүй.') == 1:
+        return 'Хүйсээр ялгасан шаардлага байхгүй. ' + text.replace(' Хүйсээр ялгасан шаардлага байхгүй.', '', 1)
+    if near_answer.asks_if_offered(query) and near_answer.offers(query, text):
+        return 'Тийм, байдаг. ' + text
     for asks, holds in _FIELDS:
         if asks.search(q):
             lines = text.split('\n')

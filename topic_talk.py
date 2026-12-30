@@ -157,6 +157,8 @@ WHOLE = tuple((topics, re.compile(_THEN + '(?:' + pattern + ')' + END), question
     ((FEE,), r'(?:' + _NAME + _KIND + r'|бусад|өөр)\S*(?:\s+мэргэж\w+)?\s+(?:харьцуул|жиш)\w*(?:\s+(?:хэл\w*|өг\w*|яаж|хэд|дээ))*|(?:төлбөр\w*\s+(?:нь\s+)?)?(?:бусад|өөр)\s+(?:анги|мэргэж)\w*\s+(?:өөр|ялгаатай|адил\w*|ижил\w*)', SAME_FEE),
     ((FEE,), r'(?:бүтэн\s+)?жил(?:ээр|д|дээ|ээр\s+нь)(?:\s+(?:бол|нь|хэд|хэдэн\s+төгрөг|болох))*|(?:дараагийн\s+)?улирл\w*\s+төлбөр\w*(?:\s+(?:нь|хэд|хэдэн|төгрөг))*', FEE_QUESTION),
     (None, r'(?:дараагийн\s+|энэ\s+)?улирл\w*\s+төлбөр\w*(?:\s+(?:нь|хэд|хэдэн|төгрөг))+', FEE_QUESTION),
+    # 12/31: every programme has the same entrance exam: «механик инженерийн ангид орохын тулд ямар шалгалт өгөх вэ».
+    (None, r'(?:' + _NAME + _KIND + r'\s+)(?:(?:анги|мэргэж|хөтөлбөр|чиглэл|тэнхим)\w*\s+)?(?:(?:орох|элсэх|сурах)\w*\s+)(?:(?:тулд|бол|гэвэл|гээд)\s+)?(?:ямар|юун|юуны)\s+шалгалт\w*(?:\s+(?:өгөх|авах|өгдөг|авдаг|ёстой|хэрэгтэй|байдаг))*', EXAM_QUESTION),
     ((ADMISSION,), r'шалгалт(?:\s+нь)?\s+(?:юу|ямар|өөр|юунаас)(?:\s+(?:юу|байдаг|хичээлээс))?', EXAM_QUESTION),
     (None, r'(?:\w+\s+){1,7}шалгалт\s+нь\s+өөр', EXAM_QUESTION),
     ((ADMISSION,), r'шалгалт(?:\s+нь)?\s+хэзээ(?:\s+(?:болох|болдог|авах))?', 'Элсэлтийн шалгалт хэзээ болдог вэ?'),
@@ -264,6 +266,10 @@ def whole_question(text, topic=None, previous=None, talk=''):
             and all(word in FEE_WORDS or word.startswith('төлбөр') for word in words)
             and (len(words) > 1 or topic) and not {'төлөх', 'төлдөг'} & set(words)):
         return FEE_QUESTION     # its answer holds the registration fee too: that was shown as a question nobody asked (12/30)
+    # 12/31: «төлбөрийг нь ч бас хэлчих, ээж шууд тэрнийг асууна» got how it is paid, or «олдсонгүй».
+    if (topic not in (STUDY, PAPER, DORMITORY, CLUB, LIBRARY) and not re.search(r'хуваа|яаж|хаана|хэзээ|хөнгөл|буцаа|байр|шалгалт|номын|хэлний|торгууль|торгуул|клуб|дугуйлан|хоол|диплом|тодорхойлолт|кредит|бүртгэл|япон|(?<!\w)(?:уу|үү|юу|хураамж)(?!\w)', plain) and re.fullmatch(
+            _THEN + r'(?:сургалтын\s+)?төлбөр(?:ийг|ийн)?(?:\s+нь)?(?:\s+(?:ч|бас|нэг|надад|талаар))*\s+(?:хэлчих|хэлээч|хэлээрэй|хэлж\s+өг|хэлээд\s+өг|мэдмээр)\w*(?:\s+\w+){0,6}', plain)):
+        return FEE_QUESTION
     if topic == FEE and re.fullmatch(_THEN + r'(?:инженерийн|\w+\s+инженерийн|\w+)\s+анги(?:д|ийн)' + END, plain):
         return FEE_QUESTION
     for topics, pattern, question in WHOLE:

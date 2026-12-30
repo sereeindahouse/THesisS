@@ -817,8 +817,10 @@ thesis/archive-*/
 !/question_reader.py
 !/message_parts.py
 !/quicker.py
+!/small_talk.py
 !/tests/test_message_parts.py
 !/tests/test_quicker.py
+!/tests/test_small_talk.py
 !/tests/test_question_reader.py
 !/table_questions.py
 !/tests/test_table_questions.py

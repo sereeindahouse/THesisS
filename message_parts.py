@@ -32,11 +32,16 @@ _CLOSED = re.compile(r'\w{2,}(?:даг|дэг|дог|дөг|сан|сэн|сон
 # «өө тийм үү», «за ойлголоо», «аан тэгвэл», «сайн байна уу»: said before the matter itself.
 _OPENING = re.compile(r'(?:(?:(?:за\s+)?(?:яахав|яах\s*вэ)(?=\s*,)|а+н?|аа+н?|өө+|оо+|за+|зза|ок|ok|okay|хм+|байз|сайн\s+(?:байна|байцгаана)\s+(?:уу|үү)|сайн\s*(?:уу|уу\s+та)|мэнд(?:\s+(?:үү|мэдье))?|'
                       r'ойлголоо|ойлгочихлоо|баярлалаа|гоё|зүгээр|тийм\s+(?:үү|юм\s+уу|байна|шүү)|нээрээ\s+юу|үнэхээр\s+(?:үү|юу)|итгэхгүй\s+байна|уучлаарай|'
+                      r'өөр\s+(?:нэг\s+)?(?:юм|зүйл|асуулт)\s+асуу(?:х\s+уу|я|маар\s+байна)(?=\s*[,.!])|дахиад\s+(?:нэг\s+)?(?:удаа\s+)?хэлээ(?:дэх|ч|рэй)(?=\s*[,.!]|\s+\S+\s+\S+\s+\S)|'
                       r'үгүй\s+ээ|үгүй\s+(?=би\s))(?:\s+(?:тэгвэл|тэгээд|тэгэхээр|харин))?[\s,.!]+)+', re.I)
+# 12/31: «… хэнтэй уулзах ёстой вэ дахиад хэлээч» is that question, not the last reply once more.
+_AGAIN = re.compile(r'(?<=\s(?:вэ|бэ|уу|үү|юу))[\s,.?!]+дахиад\s+(?:нэг\s+)?(?:удаа\s+)?хэл(?:ээч|ээдэх|ээрэй|ээд\s+өг\w*|ж\s+өг\w*)\s*[?.!]*$', re.I)
 # «богино хэлнэ үү», «товчхон хэлээч» before a question: how to answer, no matter of its own.
 _STYLE = re.compile(r'(?:(?:маш|илүү|жаахан|арай|надад)\s+)*(?:богино|товч|энгийн|ойлгомжтой|хялбар|тодорхой)\w*\s+(?:хэл|бич|хариул|тайлбарл)\w*(?:\s+(?:үү|уу|өг\w*))*', re.I)
 # «… манай хүү химид сайн»: told after the question, without a closing word.
 _ABOUT_US = re.compile(r'(?:манай|миний|би|бид)\s+\S+\s+\S+.*', re.I)
+# 12/31: «…, маргааш биечлэн очих санаатай», «…, баяр гээд тарчихсан байх вий дээ»: a plan or a worry beside the question.
+_PLANS = re.compile(r'(?:санаатай|бодолтой|төлөвлөгөөтэй)(?:\s+(?:байна|байгаа))?(?:\s+(?:юм|даа|дээ|л))*$|(?<!\w)вий(?:\s+дээ)?$')
 _BARE = re.compile(r'^[^\w]+|[^\w]+$')
 
 
@@ -113,7 +118,7 @@ def clauses(text):
         if not word:
             continue
         if re.search(r'[?？]\W*$', token):
-            close(index + 1, 'question')
+            close(index + 1, 'told' if found and not _has_wh(here) and _PLANS.search(' '.join(here)) else 'question')
             continue
         if re.search(r'[.!…]\W*$', token) and len(word) >= 3 and rest and not word.isdigit() and not re.fullmatch(r'[a-zа-яөүё]\.[a-zа-яөүё-]+', word):
             close(index + 1)
@@ -142,6 +147,8 @@ def clauses(text):
         ending = words[-1]
         wish = any(_WISH.fullmatch(one) for one in words[-3:])
         kind = 'request' if _REQUEST.fullmatch(ending) or wish else None
+        if found and not _has_wh(words) and _PLANS.search(' '.join(words)):
+            kind = 'told'
         if kind is None and not _has_wh(words) and ending not in _ASK and not (
                 ending in ('юм', 'байна', 'бна', 'байгаа', 'гэсэн', 'шүү', 'дээ', 'байсан') or _CLOSED.fullmatch(ending) and len(words) > 3):
             if found and found[-1][1] == 'question' and _ADDED.fullmatch(' '.join(words)) and (
@@ -163,7 +170,7 @@ def _asked(clause):
 
 def read(text):
     """The questions of a message, or None when it is one plain question already."""
-    written, text = str(text or ''), opening(text)
+    written, text = str(text or ''), _AGAIN.sub('', opening(text))
     if len(written.split()) < 5:
         return None
     parts = clauses(text)

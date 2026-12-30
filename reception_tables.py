@@ -385,6 +385,8 @@ def normalize_wording(text):
     text = re.sub(r'(?<!\w)хэддүгээр\s+давхар(?=\s+(?:вэ|бэ)\s*[?!.]*$|\s*[?!.]*$)', 'хэддүгээр давхарт', text, flags=re.I)
     text = re.sub(r'(?<!\w)((?:өрөө|алба|сан|төв|танхим|кабинет|лаборатори)\w*\s+)хэд(?:эн)?\s+давхар'
                   r'(?=\s+(?:вэ|бэ)\s*[?!.]*$|\s*[?!.]*$)', r'\1хэддүгээр давхарт', text, flags=re.I)
+    # 12/31: «физикийн багшийн кабинет хаана вэ» is where the teacher sits.
+    text = re.sub(r'(?<!\w)(багш(?:ийн|\s+нарын)?\s+)кабинет(?=\w*(?:\s|$))', r'\1өрөө', text, flags=re.I)
     text = re.sub(r'(?<!\w)хана(?=\s+(?:вэ|бэ|байдаг|байна|байрладаг)(?!\w)|\s*[?!.]*$)', 'хаана', text, flags=re.I)
     # 12/17 audit: «… ямар цагаар ажилладаг вэ», «… ажлын цаг?» said «not found» although the hours are recorded.
     text = re.sub(r'(?<!\w)ямар\s+цаг(?:аар|т)(?=\s+(?:' + _OPEN_VERB + r'))', 'хэдэн цагт', text, flags=re.I)
@@ -1209,6 +1211,10 @@ _LUNCH_BREAK = re.compile(
     r'(?: (?:байдаг|болдог|эхэлдэг))?(?: (?:вэ|бэ))?')
 
 
+# 12/31: «маргааш ажиллах уу» on New Year's Eve got the school's working hours. The days of the year that are always the same in the law
+# on public holidays, article 4 (https://legalinfo.mn/mn/detail?lawId=399, read 2026-12-31); those of the lunar calendar change every year.
+_PUBLIC_HOLIDAYS = {(1, 1): 'Шинэ жил', (3, 8): 'Олон улсын эмэгтэйчүүдийн өдөр', (6, 1): 'Хүүхдийн баяр', (11, 26): 'Бүгд Найрамдах Улс тунхагласан өдөр',
+                    (12, 29): 'Үндэсний эрх чөлөө, тусгаар тогтнолоо сэргээсний баярын өдөр', **{(7, day): 'Үндэсний их баяр наадам' for day in range(10, 16)}}
 _BREAK_HOURS = ' Хичээлийн улирлаас гадуурх өдөр тул ажиллах цаг өөр байж болно.'
 _OFFICE_NOTES = ('office_weekend', 'office_lunch', 'office_payment_hours')
 # A person named with the initial («Б.Сэлмаа», «А.Номин-Эрдэнэ»); question_planner.py reads the same pattern.
@@ -2307,6 +2313,12 @@ class ReceptionAnswerPath:
             return 'reception_holiday'
         return None
 
+    @staticmethod
+    def _public_holiday(day):
+        """« нь хуулиар нийтээр амрах баярын өдөр (Шинэ жил).» for such a day, or ''."""
+        name = _PUBLIC_HOLIDAYS.get((day.month, day.day))
+        return ' нь хуулиар нийтээр амрах баярын өдөр (' + name + ').' if name else ''
+
     def _relative_day(self, word, now):
         """«өнөөдөр»/«маргааш» -> (that date or None, the calendar reason or None)."""
         if not isinstance(now, datetime):
@@ -2476,6 +2488,8 @@ class ReceptionAnswerPath:
                              'батлахгүй. Лавлах газар: ' + office + '.', 'timetable', 'reception_school_open')
             label = self._day_label(day, now.date())
             label = label[:1].upper() + label[1:]
+            if reason == 'reception_outside_term' and self._public_holiday(day):
+                return reply(label + self._public_holiday(day) + ' Ажлын өдрүүдэд сургуулийн ажлын цаг ' + hours + '.', 'timetable', 'reception_school_open')
             if day.weekday() >= 5:
                 return reply(label + ' — бямба, ням гарагийн ажлын цагийн мэдээлэл алга. Ажлын өдрүүдэд сургуулийн ажлын цаг '
                              + hours + '.', 'timetable', 'reception_school_open')
@@ -3010,6 +3024,8 @@ class ReceptionAnswerPath:
         reason = self._calendar_reason(now, day)
         if reason or day.weekday() >= 5:
             contact = self.dated_contact(query)
+            if reason == 'reception_outside_term' and self._public_holiday(day):
+                return told(self._public_holiday(day), 'reception_holiday')
             if reason == 'reception_outside_term':
                 text = (' нь бүртгэсэн хичээлийн улирлаас (' + self.tables.term_start.isoformat() + ' – '
                         + self.tables.term_end.isoformat() + ') гадуур. Тэр өдрийн хуваарь алга.')
@@ -3263,6 +3279,8 @@ class ReceptionAnswerPath:
             return ''
         label = self._day_label(target, today)
         label = label[:1].upper() + label[1:]
+        if after and self._public_holiday(target):
+            return label + self._public_holiday(target) + ' Ажлын өдрүүдэд ' + whose + ' ажлын цаг ' + hours + '.'
         if reason == 'reception_holiday':
             following = self._next_school_day(target, now)
             return label + ' нь бүртгэсэн амралтын өдөр.' + (
@@ -4161,6 +4179,8 @@ class ReceptionAnswerPath:
             if reason == 'reception_holiday':
                 return reply(('Тийм. ' if holiday else 'Үгүй. ') + when + ' нь бүртгэсэн амралтын өдөр.', 'timetable',
                              'reception_holiday')
+            if reason == 'reception_outside_term' and self._public_holiday(target):
+                return reply(('Тийм. ' if holiday else 'Үгүй. ') + when + self._public_holiday(target), 'timetable', 'reception_holiday')
             if reason == 'reception_outside_term':
                 return reply(when + ' хичээлийн улирлаас гадуур (' + self.tables.term_start.isoformat() + ' – '
                              + self.tables.term_end.isoformat() + '); хуваарьт хичээл алга.', 'timetable', 'reception_outside_term')
