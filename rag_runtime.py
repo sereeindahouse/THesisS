@@ -2047,8 +2047,8 @@ class ChatRAG:
             return None
         if not answered.get('answer') or answered.get('answer_faq_id') != faq_id:
             return None
-        from answer_presentation import direct_first
-        answered.update(query=asked, answer=direct_first(asked, answered['answer']), related_sources=[], suggestions=[], message='',
+        from answer_presentation import asked_line_first, direct_first
+        answered.update(query=asked, answer=asked_line_first(asked, direct_first(asked, answered['answer'])), related_sources=[], suggestions=[], message='',
                         unsaid=self.unsaid(database, faq_id, asked, picked=True))
         return self._remember(answered, allow_draft)
 

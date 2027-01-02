@@ -959,6 +959,12 @@ class QuestionPlanner:
                 label = group if re.match(r'\s*анги', rest, re.I) else group + ' анги'
                 return text[:token.start()] + label + rest, dict(rule='class_group', text=text[token.start():course.end()],
                                                                value=group)
+        # «2-р курсийн механик анги»: the programme said after the year (1/2).
+        after = re.match(r'\s+([А-ЯӨҮЁа-яөүё]+)(?:\s+(?:инженер\w*|ухаан\w*|тэнхим\w*))*(?=\s+анги)', text[course.end():])
+        group = self.groups.get((_stem(after.group(1)), course.group(1))) if after else None
+        if group:
+            return text[:course.start()] + group + text[course.end() + after.end():], dict(
+                rule='class_group', text=text[course.start():course.end() + after.end()], value=group)
         return text, None
 
     def _known_group(self, text):
@@ -1100,7 +1106,7 @@ class QuestionPlanner:
             value = CLASS_ALIASES.get(match.group(1).upper(), match.group(1).upper()) + '-' + match.group(2)
             return value + ' анги' + {'т': 'д', '': ''}.get(match.group(3) or '', 'йн') if value in self.class_names else match.group(0)
         fixed = re.sub(r'(?<![\w-])(ку|ми|хи|ци|би(?=-))(?:-?(?:гийн|ийн))?\s*-?\s*([1-5])\s*-?\s*(?:р|дугаар|дүгээр)\s+курс(ийн|ын|т)?(?!\w)', year, text, flags=re.I)
-        fixed = re.sub(r'(?<![\w-])([А-ЯӨҮЁа-яөүё]{2,4})(?:-?(\d)(?![\w-])|\s+(\d)(?=\s+анги)|\s+(' + '|'.join(SPOKEN_DIGITS)
+        fixed = re.sub(r'(?<![\w-])([А-ЯӨҮЁа-яөүё]{2,4})(?:-?(\d)(?![\w-])|\s+(\d)(?=\s+(?:анги|(?:хичээл\s+)?хэдэн\s+цагт\s+(?:тар|дуус)))|\s+(' + '|'.join(SPOKEN_DIGITS)
                        + r')(?=\s+анги))', code, fixed, flags=re.I)
         return (fixed, dict(rule='class_code', text=text, value=fixed)) if fixed != text else (text, None)
 

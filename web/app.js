@@ -256,7 +256,7 @@ function renderTurn(turn, result) {
     sources.append(el("summary", "Эх сурвалж · " + unique.size), sourceList(result.citations)); target.append(sources);
     for (const said of target.querySelectorAll(".said-source")) sources.append(said);     // one place for the sources, not two
   } else if (result.answer_kind === "reception_table_lookup" && answer) {
-    target.append(el("p", "Эх сурвалж: сургуулиас өгсөн хүснэгт (өрөө, ажилтан, анги, хичээлийн хуваарь).", "hint"));
+    target.append(el("p", "Эх сурвалж: сургуулиас өгсөн хүснэгт (өрөө, ажилтан, анги, хичээлийн хуваарь)" + (result.reception?.given_on ? ", " + result.reception.given_on : "") + ".", "hint"));
   }
   if (result.knowledge && offered("knowledge_panel")) { target.append(placeLine(result.knowledge)); showPlace(result.knowledge); }
   if (result.speech_notice && offered("listen")) target.append(el("p", result.speech_notice, "hint"));

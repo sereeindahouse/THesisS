@@ -107,5 +107,17 @@ class TwoQuestionTests(unittest.TestCase):
         self.assertIn('Япон руу', self.parts('японы ямар сургуультай хамтардаг вэ, оюутан тийшээ явж болдог уу')[1])
 
 
+class OneProgramme(unittest.TestCase):
+    """«барилгын ангид зураг их зурдаг уу» got the list of all five programmes as the near answer (1/1)."""
+    def test_the_list_gives_way_to_the_named_programme(self):
+        ids = near_answer.of_programme('Барилгын ангид зураг их зурдаг уу?', ('faq.list', 'faq.exam'), 'faq.list')
+        self.assertEqual(ids, ('faq.civil.department', 'faq.exam'))
+
+    def test_the_list_stays_for_none_or_two_programmes(self):
+        for asked in ('Ямар мэргэжил байдаг вэ?', 'Барилга, механик хоёрын аль нь дээр вэ?'):
+            self.assertEqual(near_answer.of_programme(asked, ('faq.list',), 'faq.list'), ('faq.list',))
+        self.assertEqual(near_answer.of_programme('Барилгын анги', ('faq.exam',), 'faq.list'), ('faq.exam',))
+
+
 if __name__ == '__main__':
     unittest.main()

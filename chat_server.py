@@ -71,7 +71,9 @@ NEAR_CHARS = 420             # of a stored answer that only helps
 WHOM_TO_SEE = re.compile(r'(?<!\w)(?:хэнтэй|хэнд|хэнээс|хаана|хаашаа|хаанаас|(?:аль|ямар)\s+(?:алба|албан|өрөө|хэлтэс|газар|ажилтан|ажилтн|хүн|хүмүүс)\w*|хэн\s+гэдэг\s+\w+)'
                          r'(?:[\s,]+\w+){0,3}?[\s,]+(?:уулз|ханд|өгөх|өгдөг|өгч|явуул|асуу|ярих|ярилц|холбогд|холбоо|очих|очиж|төлөх|төлдөг|бүртгүүл|авах|авдаг|гуйх|илгээх|мэдэгд|'
                          r'хүлээлгэ|хүргэ|тавих|хүсэх|гаргуул|үлдээ|хэлэх)\w*(?:[\s,]+\w+){0,4}\s*[?？.!]*$|(?<!\w)хэн\s+хариуц\w+(?:\s+\w+){0,2}\s*[?？.!]*$', re.I)
+ASKS_MAIL = re.compile(r'(?<!\w)(?:и-?\s?мэйл|имэйл|мэйл|e-?mail|цахим\s+шуудан)', re.I)
 # A day or a class a question names, that the tables' general wording of it does not hold («КУ-2 анги маргааш хэдэн цагт тардаг вэ»).
+HOURS_TOLD = re.compile(r'(?:[Аа]жлын\s+цаг|цагийн\s+хооронд\s+ажилладаг)')
 OWN_DAY = re.compile(r'(?<!\w)(?:өнөөдөр|маргааш|нөгөөдөр|өчигдөр|одоо|даваа|мягмар|лхагва|пүрэв|баасан|бямба|ням)', re.I)
 # A holiday or an evening class is not what the tables' opening hours and timetable are about (12/29 review).
 OTHER_TIME = re.compile(r'(?<!\w)(?:амралт|шинэ\s+жил|цагаан\s+сар|наад[аа]?м|баяр(?:ын|аар)?(?!\w)|оройн\s+(?:анги|хичээл|сургалт)|хэлний\s+курс|эчнээ|дамжаа|зуны\s+(?:анги|хичээл|сургалт)|мартын\s*8)', re.I)
@@ -226,6 +228,27 @@ def beside_the_point(question, result, understood):
             and (near_answer.thin(question, result['answer'])
                  or (understood or bool(CRUMB.match(result['answer']))) and near_answer.no_act(question, result['answer'])
                  or near_answer.weighs_nothing(question, result['answer'])))
+
+
+SAY_AGAIN = re.compile(r'(?:дахи|давт|хэл|гэ(?:л|э|ж|сэн)|ойлго|түрүүн|нөгөө|одоо|тайлбарл|бич)\w*|\?')
+
+
+def of_another_matter(said, question, answer):
+    """Whether «… дахиад хэлээч» names something that the reply just before never spoke of: «нөгөө унасан хичээлийн талаар хэнтэй уулзах вэ
+    дахиад хэлээч» got the library's hours a second time (1/2)."""
+    left = near_answer.unsaid(said, dict(question=question, answer=answer))
+    return any(not SAY_AGAIN.fullmatch(word) for word in left)
+
+
+def with_holiday(result, said, rag):
+    """The opening hours told for a day that the law makes a holiday say so: «өнөөдөр сургууль хэдэн цаг хүртэл» on New Year's Day got
+    «08:00–17:00» alone (1/1), because the tables are asked without the day."""
+    told, answer = getattr(getattr(rag, 'reception', None), 'holiday_told', None), result.get('answer')
+    clock = getattr(rag, 'reception_clock', None)
+    if told is None or clock is None or not isinstance(answer, str) or 'баярын өдөр' in answer or not HOURS_TOLD.search(answer):
+        return result
+    holiday = told(said, clock())
+    return dict(result, answer=answer.rstrip() + '\n' + holiday) if holiday else result
 
 
 def tells_why(result):
@@ -840,6 +863,7 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             """(id, stored answer) of the first listed question that would help and says something about what was asked, or ('', None).
             Questions of the tables are only offered: an office's card is no answer to «хэдэн хоногт гардаг вэ» (12/29)."""
             stored = rag._stored_faqs(database, None) if ids else {}
+            ids = near_answer.of_programme(asked, ids, PROGRAMMES_LIST)
             for faq_id in near_answer.by_what_they_say(asked, [one for one in ids if one in stored], stored):
                 if near_answer.helps(asked, stored[faq_id]):
                     told = rag.stored_answer(database, faq_id, asked)
@@ -854,8 +878,9 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
 
         def whom_to_see(self, question, meant):
             """The office that handles the matter with its place and people, for a question that asks whom to see or where to go; None
-            when the reading names no office of the school's tables, or when a listed question answers it."""
-            if meant is None or not meant.office or not WHOM_TO_SEE.search(question):
+            when the reading names no office of the school's tables, or when a listed question answers it. Also for «баримтаа имэйлээр явуулж болох
+            уу»: the office's card holds its people's school e-mails (1/1)."""
+            if meant is None or not meant.office or not (WHOM_TO_SEE.search(question) or ASKS_MAIL.search(question)):
                 return None
             missing = self.nothing_found(question, meant=meant)
             office = str((missing.get('referral') or {}).get('office') or '')
@@ -1131,6 +1156,7 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                 result = self.in_turn(result, body, written['read'])
             if reading is not None:
                 result = self.as_understood(result, body, written, reading)
+            result = with_holiday(result, ' '.join(str(text or '') for text in (body['query'], result.get('read_as'))), rag)
             raw_query, no_log = body['query'].strip(), body.get('no_log', False)
             try:
                 question_log.record(raw_query, result, seconds=time.perf_counter() - started, input_kind=written['kind'],
@@ -1205,7 +1231,10 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                     body['query'].strip(), 'Юуны тухай асууж байгаагаа нэмж бичнэ үү. Жишээ нь: «Номын сан хэдэн цагт ажилладаг вэ?»')
             elif read.kind == 'about_answer':
                 # «хэрхэн төлдөг вэ» after «яаж төлдөг вэ» was read as «дахиад хэлээч»: the lines that say it, not the whole text again (12/30)
-                if said is None or answered and (written['acted'] or self.of_its_own(result, body['query'].strip())
+                last = said.entries[-1] if said is not None else None
+                if said is None or talk_memory.act_of(read.act) == talk_memory.act_of('Дахиад хэлээч') and of_another_matter(body['query'], last.read or last.asked, last.text):
+                    return result
+                if answered and (written['acted'] or self.of_its_own(result, body['query'].strip())
                                                  or reason == 'talk_answer' and talk_memory.act_of(read.act) == talk_memory.act_of('Дахиад хэлээч')):
                     return result
                 reply, _ = self.one_message({**{key: body[key] for key in ('talk', 'context_query', 'focus') if key in body}, 'query': read.act, 'no_log': True})
@@ -1870,8 +1899,10 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
                 if isinstance(result.get('answer'), str) and result.get('answer_kind') != 'rag_generated':
                     # 12/21: the planner's wording («Сургалтын орчин ямар вэ?» for «Сургуульд wifi байдаг уу?») lost the asked
                     # thing; the line that holds it (the wireless internet, an e-mail, a phone) comes first again.
-                    from answer_presentation import direct_first
+                    from answer_presentation import asked_line_first, direct_first
                     result['answer'] = direct_first(result['query'], result['answer'])
+                    if result.get('answer_faq_id'):
+                        result['answer'] = asked_line_first(result['query'], result['answer'])
                 # Stored again under the visitor's own wording, which the page sends back to be spoken.
                 result = rag._remember(result, False)
             else:

@@ -388,6 +388,15 @@ _PROGRAMMES = (('Компьютерын ухаан', r'компь?ютер', ('f
 _LEARNT = re.compile(r'\s*•\s*(?:Хөтөлбөр|Онцлог)\s*:')
 
 
+def of_programme(question, ids, programmes):
+    """The ids of answers that may help, with what the school says of one programme in place of the list of all five (``programmes``) when the
+    question names that one: «барилгын ангид зураг их зурдаг уу» got the five programmes' codes (1/1)."""
+    named = [own for _, pattern, own in _PROGRAMMES if re.search(r'(?<!\w)(?:' + pattern + ')', question.casefold())]
+    if len(named) != 1 or programmes not in ids:
+        return ids
+    return tuple(dict.fromkeys(other for one in ids for other in (named[0] if one == programmes else (one,))))
+
+
 def compared(question, faqs):
     """(text, ids of the stored answers it is made of) when somebody asks how two or three programmes differ, else ('', ()). The school has
     published no comparison, but it tells what each one teaches: «олдсонгүй» stood there (12/29). Only the stored answers' own lines."""

@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-from reception_tables import (CONFIG_PATH, MAX_BYTES, ReceptionAnswerPath, normalize_wording, strip_context_clause,
+from reception_tables import (ClassGroup, Lesson, ReceptionTables, CONFIG_PATH, MAX_BYTES, ReceptionAnswerPath, normalize_wording, strip_context_clause,
     ReceptionDataError, SCHEMA, load_tables, validate_table_rows)
 
 FIXTURE = Path(__file__).parent / 'fixtures' / 'reception_fake'
@@ -870,6 +870,37 @@ class SchoolTimeTests(unittest.TestCase):
             self.assertIn('хуулиар нийтээр амрах баярын өдөр (Шинэ жил)', told, text)
             self.assertNotIn('хичээлийн улирлаас', told, text)
         self.assertNotIn('баярын өдөр', self.ask('Маргааш ажиллах уу?', now=datetime(2026, 12, 30, 10, 0))['answer'])
+
+    def test_when_the_lessons_of_a_class_end(self):
+        """«Охиноо авах гэсэн юм, хичээл хэдэн цагт тардаг вэ» got «олдсонгүй» though the timetable holds it (1/2)."""
+        lessons = tuple(Lesson(day, time, 'КУ-1', '510', 'Б.Багш', 'Алгебр') for day, time in
+                        (('mon', '08:00-09:30'), ('mon', '13:20-14:50'), ('thu', '14:55-16:25')))
+        path = ReceptionAnswerPath(ReceptionTables(rooms=(), staff=(), classes=(ClassGroup('КУ-1', '510', '1', 'Компьютерын ухааны тэнхим', ''),),
+                                                   timetable=lessons, timetable_complete=True), enabled=True)
+        for text in ('КУ-1 анги хэдэн цагт тардаг вэ?', 'КУ-1 ангийн хичээл хэдэн цагт дуусдаг вэ?', 'КУ-1 хэдэн цагт тардаг вэ?'):
+            self.assertIn('даваа 08:00–14:50; пүрэв 14:55–16:25', path.answer(text)['answer'], text)
+        self.assertFalse((path.answer('КУ-9 анги хэдэн цагт тардаг вэ?') or {}).get('answer'))
+
+    def test_wordings_of_a_school_day(self):
+        for said, read in (('ШМТК-ийн хичээл хэдэн цагт тардаг вэ?', 'хичээл хэдэн цагт тардаг вэ?'),
+                           ('Манай сургуулийн хичээл хэдэн цагт эхэлдэг вэ?', 'хичээл хэдэн цагт эхэлдэг вэ?'),
+                           ('МИ-2 ангийн дараагийн хичээл юу вэ?', 'МИ-2 анги өнөөдөр хэдэн цагт хичээлтэй вэ?'),
+                           ('Сургууль баярын өмнөх өдөр маргааш ажиллах уу?', 'Сургууль маргааш ажиллах уу?')):
+            self.assertEqual(normalize_wording(said), read, said)
+
+    def test_the_hours_of_a_holiday_say_the_holiday(self):
+        # 1/1: «Сургууль өнөөдөр хэдэн цаг хүртэл ажилладаг вэ?» on New Year's Day got the hours alone.
+        told, text = self.path.holiday_told, 'Сургууль өнөөдөр хэдэн цаг хүртэл ажилладаг вэ?'
+        self.assertEqual(told(text, datetime(2027, 1, 1, 10, 0)), 'Өнөөдөр (баасан, 01/01) нь хуулиар нийтээр амрах баярын өдөр (Шинэ жил).')
+        self.assertIn('Маргааш (баасан, 01/01)', told('Сургалтын алба маргааш хэдээс ажиллах вэ?', datetime(2026, 12, 31, 10, 0)))
+        for other, now in ((text, datetime(2026, 12, 30, 10, 0)), (text, None), ('Сургууль хэдэн цагаас ажилладаг вэ?', datetime(2027, 1, 1, 10, 0))):
+            self.assertEqual(told(other, now), '', other)
+
+    def test_a_reply_from_the_tables_says_when_they_were_given(self):
+        path = ReceptionAnswerPath(self.path.tables, enabled=True, given_on='2026-11-12')
+        self.assertEqual(path.answer('ЗХ-1 анги мягмар гарагт 12:00 цагт хичээлтэй юу?', now=datetime(2026, 12, 21, 10, 0))['reception']['given_on'], '2026-11-12')
+        for wrong in (None, 'маргааш', 20261112):
+            self.assertIsNone(ReceptionAnswerPath(self.path.tables, enabled=True, given_on=wrong).given_on)
 
     def test_there_is_no_lesson_number_nought(self):
         self.path.answer('ЗХ-1 анги өнөөдөр 0-р цагт хичээлтэй юу?', now=datetime(2026, 12, 28, 10, 0))      # raised (review 12/27)

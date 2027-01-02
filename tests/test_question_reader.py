@@ -576,6 +576,16 @@ class InTheChatTests(ServerCase):
         self.assertEqual(reply['reason_code'], 'referral_office')
         self.assertTrue(reply['answer'].startswith('Энэ асуудлаар хандах газар:\nСанхүүгийн алба (8-р давхар, 804 тоот).'))
 
+    def test_sending_by_mail_gets_the_offices_card(self):
+        """«баримтаа имэйлээр явуулж болох уу» after the fee got «олдсонгүй» without the office's school e-mails (1/1)."""
+        self.reader.readings['barimtaa maileer'] = Reading('question', questions=(Asked('Төлбөрийн баримтыг имэйлээр илгээж болох уу?', '', (), 'finance'),))
+        with self.with_offices():
+            self.assertEqual(self.say('barimtaa maileer')['reason_code'], 'referral_office')
+
+    def test_what_is_asked_is_told_to_the_model_in_full(self):
+        for told in ('Two things asked in one message are two items', '«амралтаар» is the holiday between the terms', 'not a longer list with it'):
+            self.assertIn(told, question_reader.GUIDE)
+
     def test_who_is_in_charge_is_answered_with_the_office(self):
         self.reader.readings['hen hariutsdag ve'] = Reading('question', questions=(Asked('Олимпиадад бэлтгэх ажлыг хэн хариуцдаг вэ?', '', (), 'finance'),))
         with self.with_offices():
@@ -594,6 +604,22 @@ class InTheChatTests(ServerCase):
         self.reader.readings['margaash nom'] = Reading('question', questions=(Asked('Номын сан маргааш хаана байдаг вэ?', 'table:Номын сан хаана байдаг вэ?'),))
         self.assertFalse(self.say('margaash hed')['answer'])
         self.assertEqual(self.say('margaash nom')['answer'], '10-р давхарт.')       # a day alone: the tables' own wording when nothing else is found
+
+    def test_say_again_about_something_else_is_no_repeat(self):
+        last = ('Амралтаар номын сан ажиллах уу?', 'Номын сан 10-р давхарт.')
+        for said, other in (('нөгөө унасан хичээлийн талаар хэнтэй уулзах ёстой вэ дахиад хэлээч', True), ('шалгалтын өдрийг дахиад хэлээч', True),
+                            ('дахиад хэлээч', False), ('ойлгосонгүй ээ, дахиад хэлээд өгөөч', False), ('номын сангийн тухай дахиад хэлээч', False)):
+            self.assertEqual(chat_server.of_another_matter(said, *last), other, said)
+
+    def test_the_hours_of_a_holiday_say_the_holiday(self):
+        """«өнөөдөр сургууль хэдэн цаг хүртэл» on New Year's Day got the ordinary hours alone (1/1)."""
+        rag = mock.Mock(reception_clock=lambda: 'now')
+        rag.reception.holiday_told = lambda said, now: 'Өнөөдөр нь баярын өдөр.' if 'өнөөдөр' in said else ''
+        hours = dict(answer='Сургуулийн ажлын цаг: 08:00–17:00.')
+        self.assertEqual(chat_server.with_holiday(hours, 'өнөөдөр хэдэн цаг хүртэл вэ', rag)['answer'], 'Сургуулийн ажлын цаг: 08:00–17:00.\nӨнөөдөр нь баярын өдөр.')
+        for reply, said in ((hours, 'хэдэн цаг хүртэл вэ'), (dict(answer='Жилд 8,280,000 төгрөг.'), 'өнөөдөр төлбөр хэд вэ'), (dict(answer=None), 'өнөөдөр'),
+                            (dict(answer='Өнөөдөр баярын өдөр. Ажлын цаг 08:00–17:00.'), 'өнөөдөр')):
+            self.assertEqual(chat_server.with_holiday(reply, said, rag), reply, said)
 
     def test_a_holiday_is_not_lost_in_the_tables_wording(self):
         for name, asked in (('shine jil', 'Номын сан шинэ жилийн амралтаар хаана байдаг вэ?'), ('naadam', 'Наадмаар номын сан хаана байдаг вэ?')):

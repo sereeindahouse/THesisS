@@ -69,6 +69,7 @@ class QuestionPlannerTests(unittest.TestCase):
                                topic_keywords=['анги', 'багш'], offices=[], staff=[], class_names=['МИ-2'])
         transfer = 'Механик инженерт 2-р курст шилжин орвол хэдэн жил суралцах вэ?'
         self.assertEqual(plan.plan(transfer)['parts'][0]['query'], transfer)
+        self.assertIn('МИ-2', plan.plan('2-р курсийн механик ангийн багш хэн бэ?')['parts'][0]['query'])    # the programme after the year (1/2)
         self.assertEqual(plan.plan('Механик инженерийн 2-р курсийн ангийн багш хэн бэ?')['parts'][0]['query'],
                          'МИ-2 ангийн багш хэн бэ?')
 

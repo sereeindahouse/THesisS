@@ -333,6 +333,14 @@ _FRESH_WORDINGS = tuple((re.compile(pattern, re.I), replacement) for pattern, re
     (r'(?<!\w)(ямар\s+хамтын\s+ажиллагаа)\s+(?:байдаг|байна|бий)(?=\s+(?:вэ|бэ)(?!\w))', r'\1тай'),
     (r'(?<!\w)китами(?:гийн)?\s+(?:технологийн\s+)?(?:их\s+)?сургуультай(?!\w)', 'Китамигийн ТИС-тэй'),
     (r'(?<!\w)ирээдүйн\s+жил(?!\w)', 'ирэх жилийн'),
+    # 1/2: whose lessons end when, the school named («ШМТК-ийн хичээл хэдэн цагт тардаг вэ»), and a class's next lesson.
+    (r'^\s*(?:(?:шмтк(?:-?ийн)?|манай|танай|энэ|сургуулийн|коллежийн|[1-5]-р\s+курс(?:ийн|ын))\s+)+(?=хичээл\s+(?:хэдэн\s+цагт|хэдээс)\s+'
+     r'(?:тар|дуус|эхэл|эхл))', ''),
+    (r'(?<=-\d)(?:\s+анги(?:йн)?)?(?:\s+хичээл)?\s+(?:хэдэн\s+цагт|хэдэн\s+цаг\s+хүртэл)\s+(?:тардаг|тарна|тарах|дуусдаг|дуусна|дуусах|хичээллэдэг)'
+     r'(?=\s*(?:вэ|бэ)?\s*[?!.]*$)', ' ангийн хичээл хэдэн цагт дуусдаг'),
+    (r'(?<=-\d)\s+анги(?:йн)?\s+(?:дараагийн|дараачийн)\s+хичээл\s+(?:нь\s+)?(?:ямар(?:\s+хичээл)?|юу|хэзээ|хэдэн\s+цагт)(?:\s+(?:байгаа|байна|орох))?(?=\s*(?:вэ|бэ|ве|бе)?\s*[?!.]*$)',
+     ' анги өнөөдөр хэдэн цагт хичээлтэй'),
+    (r'(?<!\w)(?:баярын|амралтын)\s+өмнөх\s+өдөр\s+(?=(?:өнөөдөр|маргааш)(?!\w))|(?<=маргааш)\s+(?:баярын|амралтын)\s+өмнөх\s+өдөр(?!\w)', ''),
     # «Эмч байдаг уу танайд?»: the place said after the question.
     (r'(?<=\w)\s+(уу|үү|юу|вэ|бэ)\s+(?:танайд|танай\s+сургуульд|энд)(?=\s*[?!.]*$)', r' \1'),
 )) + (
@@ -1204,11 +1212,11 @@ _WEEKEND_HOURS = re.compile(
 # serves through the break was not said, so «… цайны цагаар ажилладаг уу?» is not matched.
 _LUNCH_BREAK = re.compile(
     r'(?:(?:(?:(?:манай|танай|энэ) )?(?:сургууль|сургуулийн|коллеж(?:ийн)?|шмтк(?:-?ийн)?)|танай|албадын|ажилчдын'
-    r'|ажилтнуудын|багш нарын|оюутны|оюутнуудын|хичээлийн) )?'
+    r'|ажилтнуудын|багш нарын|оюутны|оюутнуудын|хичээлийн) )?(?:одоо )?'
     r'(?:(?:(?:өдрийн|үдийн) )?(?:цайны цаг|хоолны цаг|цайны завсарлага|хоолны завсарлага)'
     r'|(?:өдрийн|үдийн) завсарлага|их завсарлага)'
     r'(?: (?:хэдээс хэд хүртэл|хэдээс хэд|хэдэн цагаас хэдэн цаг хүртэл|хэдэн цагт|хэдэн цагаас|хэдээс|хэзээ|хэд))?'
-    r'(?: (?:байдаг|болдог|эхэлдэг))?(?: (?:вэ|бэ))?')
+    r'(?: (?:байдаг|болдог|эхэлдэг|дуусдаг|болсон|эхэлсэн|дууссан|болж байгаа))?(?: (?:вэ|бэ|уу|үү|юу|юү))?')    # «одоо цайны цаг уу» (1/2)
 
 
 # 12/31: «маргааш ажиллах уу» on New Year's Eve got the school's working hours. The days of the year that are always the same in the law
@@ -1299,8 +1307,10 @@ def _corrected(tables, corrections):
 
 class ReceptionAnswerPath:
     """Exact-name, closed-intent reception lookup. Disabled unless configured."""
-    def __init__(self, tables=None, *, enabled=False, error=None, complete=False, caveats=True):
+    def __init__(self, tables=None, *, enabled=False, error=None, complete=False, caveats=True, given_on=None):
         self.tables, self.enabled, self.error = tables, enabled is True, error
+        # 1/1: the office asked that a reply says the date of its information; the page's replies did, the tables' did not.
+        self.given_on = given_on if isinstance(given_on, str) and re.fullmatch(r'20\d{2}-[01]\d-[0-3]\d', given_on) else None
         self._subjects = {}   # _subject_teachers by asked value: one timetable scan per question (review)
         # 11/25: an answer about a person, an office, a room or a class also says the other recorded facts a
         # visitor needs (post, room, school e-mail, lessons today): config ``complete_answers``.
@@ -1350,7 +1360,8 @@ class ReceptionAnswerPath:
             return cls(_corrected(load_tables(path, timetable_complete=value.get('timetable_complete', False),
                 dataset_label=value.get('dataset_label', 'Reception tables'),
                 is_fake=value.get('is_fake', False)), value.get('corrections')), enabled=True,
-                complete=value.get('complete_answers') is True, caveats=value.get('presence_caveats') is not False)
+                complete=value.get('complete_answers') is True, caveats=value.get('presence_caveats') is not False,
+                given_on=value.get('given_on'))
         except FileNotFoundError:
             return cls()
         except (OSError, ValueError, TypeError, AttributeError):
@@ -1383,7 +1394,7 @@ class ReceptionAnswerPath:
         return dict(query=query, answer=natural(answer), reason_code=reason, message=messages.get(reason, ''),
             reception=dict(dataset_label=self.tables.dataset_label if self.tables else None,
                 is_fake=self.tables.is_fake if self.tables else False,
-                physical_location_confirmed=False, **metadata))
+                physical_location_confirmed=False, **(dict(given_on=self.given_on) if self.given_on else {}), **metadata))
 
     @staticmethod
     def _match(query):
@@ -1422,8 +1433,8 @@ class ReceptionAnswerPath:
             ('office_weekend', r'(.{1,120}?) (?:бямба|ням|бямба,? ням|амралтын)(?: (?:гар[аи]гт|гар[аи]г|өдөр|өдөрт|өдрүүдэд))? '
                                r'(?:(?:хэдэн цагт|хэдэн цагаас|хэдэн цаг хүртэл) )?(?:ажилладаг|ажиллах|нээлттэй(?: байдаг)?|'
                                r'үйлчилдэг) (?:уу|юу|үү|вэ|бэ)'),
-            ('office_lunch', r'(.{1,120}?) (?:(?:өдрийн|үдийн) )?(?:цайны цаг(?:аар|т)|цайны завсарлагаар) '
-                             r'(?:ажилладаг|ажиллах|нээлттэй(?: байдаг)?|үйлчилдэг|үйлчлэх) (?:уу|юу|үү)'),
+            ('office_lunch', r'(.{1,120}?) (?:(?:өдрийн|үдийн) )?(?:цайны цаг(?:аар(?:аа)?|т(?:аа)?)|цайны завсарлагаар(?:аа)?) '
+                             r'(?:ажилладаг|ажиллах|ажиллаж байгаа|нээлттэй(?: байдаг)?|үйлчилдэг|үйлчлэх|хаадаг|хаалттай(?: байдаг)?|амардаг|завсарладаг) (?:уу|юу|үү)'),
             ('office_payment_hours', r'(.{1,120}?) (?:хэдэн цаг хүртэл|хэдэн цагаас(?: хэдэн цаг хүртэл)?|хэдэн цагт|'
                                      r'хэдээс хэд хүртэл) (?:төлбөр|мөнгө)(?: хүлээн)? (?:авдаг|авах|төлүүлдэг) (?:вэ|бэ)'),
             # 12/21 (board followup-6): «Т.Оюунжаргал багш хэдэн цагт ажилладаг вэ?» — the working hours of a person in the table.
@@ -2318,6 +2329,17 @@ class ReceptionAnswerPath:
         """« нь хуулиар нийтээр амрах баярын өдөр (Шинэ жил).» for such a day, or ''."""
         name = _PUBLIC_HOLIDAYS.get((day.month, day.day))
         return ' нь хуулиар нийтээр амрах баярын өдөр (' + name + ').' if name else ''
+
+    def holiday_told(self, query, now):
+        """«Өнөөдөр (баасан, 01/01) нь хуулиар нийтээр амрах баярын өдөр (Шинэ жил).» when the day that an hours question names
+        is one, else ''. «Сургууль өнөөдөр хэдэн цаг хүртэл ажилладаг вэ?» on New Year's Day got the hours alone (1/1)."""
+        named = re.search(r'(?<!\w)(?:өнөөдөр|өнөө\s+орой|одоо|маргааш|нөгөөдөр)(?!\w)', query.casefold())
+        if named is None or not isinstance(now, datetime):
+            return ''
+        day = now.date() + timedelta(days={'маргааш': 1, 'нөгөөдөр': 2}.get(named[0], 0))
+        told = self._public_holiday(day)
+        label = self._day_label(day, now.date())
+        return label[:1].upper() + label[1:] + told if told else ''
 
     def _relative_day(self, word, now):
         """«өнөөдөр»/«маргааш» -> (that date or None, the calendar reason or None)."""
@@ -4180,7 +4202,9 @@ class ReceptionAnswerPath:
                 return reply(('Тийм. ' if holiday else 'Үгүй. ') + when + ' нь бүртгэсэн амралтын өдөр.', 'timetable',
                              'reception_holiday')
             if reason == 'reception_outside_term' and self._public_holiday(target):
-                return reply(('Тийм. ' if holiday else 'Үгүй. ') + when + self._public_holiday(target), 'timetable', 'reception_holiday')
+                return reply(('Тийм. ' if holiday else 'Үгүй. ') + when + self._public_holiday(target)
+                             + (' Ажлын өдрүүдэд сургуулийн ажлын цаг ' + self.tables.school_hours + '.' if self.tables.school_hours else ''),
+                             'timetable', 'reception_holiday')
             if reason == 'reception_outside_term':
                 return reply(when + ' хичээлийн улирлаас гадуур (' + self.tables.term_start.isoformat() + ' – '
                              + self.tables.term_end.isoformat() + '); хуваарьт хичээл алга.', 'timetable', 'reception_outside_term')

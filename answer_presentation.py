@@ -435,6 +435,53 @@ def named_first(query, text):
     return lead + '\n\n' + '\n'.join(lines).strip('\n') + tail
 
 
+# Words that stand all over the school's answers and tell no line from another.
+_EVERYWHERE = re.compile(r'сургууль|сургуул|оюутан|оюутн|төгс|хөтөлбөр|мэргэж|хүүхэд|хүүхд|сурагч|коллеж|шмтк|курс|анги|жил|он|хүн|заавал|ямар|япон|суда|сура|хэл|боломж|талаар|танилц|шалга')
+_LIST_ITEM = re.compile(r'\s*[•▪–-]\s')
+
+
+def asked_line_first(query, text):
+    """A stored list whose heading does not name what was asked, when one line alone does: «Цэрэгжилтээр юу хийдэг вэ» opened with
+    «Амьдрах чадварын уламжлалт хоёр хөтөлбөр:», «Номын клуб байдаг уу» with the clubs' heading (1/1: the 12/31 judges marked such
+    replies down, the asked line stood in the middle). That line goes to the top, a list item is repeated above its
+    list; nothing is rewritten. When two lines name it, or the heading does, the answer stays as the school wrote it."""
+    if not isinstance(text, str) or not isinstance(query, str):
+        return text
+    from answer_types import expected_value, value_supported
+    from talk_memory import _held, _keys, _nouns
+    body, tail = _split_tail(text)
+    lines = body.split('\n')
+    filled = [index for index, line in enumerate(lines) if line.strip()]
+    if len(filled) < 3:
+        return text
+    opening = lines[filled[0]].strip()
+    label = re.match(r'[^\W\d_][^:.\n]{2,40}:\s+\S', opening)          # «Эрхэм зорилго: …», the other line is «Алсын хараа: …»
+    if not (opening.endswith(':') or label):
+        return text
+    opened = _keys(opening)
+    named = [word for word in _nouns(query)[0] if not _EVERYWHERE.match(word)]
+    nouns = [word for word in named if not _held(word, opened)]
+    if not nouns or label and len(nouns) < len(named):      # «эрхэм зорилго, алсын хараа» are both asked: the school's own order
+        return text
+    told = {index: {word for word in nouns if _held(word, _keys(lines[index]))} for index in filled[1:]
+            if not lines[index].strip().endswith(':') and not lines[index].strip().startswith('(')}
+    hits = [index for index, words in told.items() if words]
+    if len(hits) != 1 or told[hits[0]] != set(nouns):
+        return text
+    line = lines[hits[0]]
+    if label and not re.match(r'[^\W\d_][^:.\n]{2,40}:\s+\S', line.strip()):
+        return text
+    if expected_value(query) is not None and (value_supported(query, opening) or not value_supported(query, line)):
+        return text
+    yes = re.match(r'(?:Тийм|Болно)[^.\n]{0,20}\.\s+', opening)          # «Тийм, байдаг.» stays the first word
+    if yes:
+        lines[filled[0]] = opening[yes.end():]
+    lead = (yes.group().strip() + ' ' if yes else '') + line.lstrip('•▪–- ').rstrip()
+    if not _LIST_ITEM.match(line):
+        lines.pop(hits[0])
+    return lead + '\n\n' + '\n'.join(lines).strip('\n') + tail
+
+
 def _split_tail(text):
     tail = _SOURCE_TAIL.search(text)
     return (text[:tail.start()], tail.group(0)) if tail else (text, '')
@@ -834,6 +881,7 @@ def present(result, *, confirmed_school_hours=False):
         if result.get('answer_kind') == 'official_website_snapshot':
             # A stored answer under another wording of its question: no stray «Тийм.», the asked name first.
             shown = named_first(result.get('query'), drop_yes(result.get('query'), shown))
+            shown = asked_line_first(result.get('query'), shown)
         if result.get('faq_intent'):
             # 12/17 audit: a stored answer found by meaning may answer a neighbouring question; its «Тийм.» then
             # affirmed the visitor's own («дадлага үнэгүй юу» -> «Тийм. … дадлага хийнэ»).

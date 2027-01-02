@@ -415,5 +415,45 @@ class DropCrumbsTests(unittest.TestCase):
         self.assertTrue(direct_first('Сургуульд wifi байдаг уу?', text).startswith('• Анги танхимд утасгүй интернэт'))
 
 
+class AskedLineFirst(unittest.TestCase):
+    """1/1: the line that alone names what was asked opens a stored list; nothing is rewritten."""
+    SKILLS = ('Амьдрах чадварын уламжлалт хоёр хөтөлбөр:\n• Цэрэгжилтийн хөтөлбөр — 1-р курс. Цэргийн анхан шатны мэдлэг.\n'
+              '• Намрын ургац хураалт — 4-р курс. Жил бүр болдог.')
+    MISSION = 'Эрхэм зорилго: Инженер хүнийг бэлдэх.\nАлсын хараа: Бодит хувь нэмэр оруулсан сургууль болох.\nУриа: «Өөрийн гараар улсаа бүтээнэ».'
+    PROGRAMMES = ('Тийм, байдаг. Сургууль 5 мэргэжлээр сургадаг:\n• Барилгын инженер (073204) — барилгын инженер бэлтгэдэг.\n'
+                  '• Механик инженер (071501) — механик инженер бэлтгэдэг.')
+
+    def first(self, query, text):
+        from answer_presentation import asked_line_first
+        told = asked_line_first(query, text)
+        self.assertEqual(asked_line_first(query, told), told)      # shown twice, it stays as it is
+        return told.split('\n')[0]
+
+    def test_a_list_item_is_repeated_above_its_whole_list(self):
+        from answer_presentation import asked_line_first
+        told = asked_line_first('Намрын ургац хураалтад хэддүгээр курс явдаг вэ?', self.SKILLS)
+        self.assertEqual(told, 'Намрын ургац хураалт — 4-р курс. Жил бүр болдог.\n\n' + self.SKILLS)
+
+    def test_a_labelled_line_is_moved(self):
+        self.assertTrue(self.first('Сургуулийн алсын хараа юу вэ?', self.MISSION).startswith('Алсын хараа:'))
+        self.assertTrue(self.first('Сургуулийн уриа юу вэ?', self.MISSION).startswith('Уриа:'))
+        self.assertTrue(self.first('Сургуулийн эрхэм зорилго юу вэ?', self.MISSION).startswith('Эрхэм зорилго:'))
+        self.assertTrue(self.first('Сургуулийн эрхэм зорилго, алсын хараа юу вэ?', self.MISSION).startswith('Эрхэм зорилго:'))
+
+    def test_the_short_yes_stays_the_first_word(self):
+        self.assertTrue(self.first('Барилгын мэргэжил байна уу?', self.PROGRAMMES).startswith('Тийм, байдаг. Барилгын инженер (073204)'))
+
+    def test_nothing_moves_when_no_single_line_names_it(self):
+        for query, text in (('Амьдрах чадварын хөтөлбөр юу вэ?', self.SKILLS), ('Оюутны байр байдаг уу?', self.SKILLS),
+                            ('Инженерийн мэргэжил байдаг уу?', self.PROGRAMMES),
+                            ('Япон хэлийг хэддүгээр курсээс үздэг вэ?', '2-р курсээс үздэг: 2–5-р курст ордог.\nХаврын улиралд ордог эсэх мэдээлэлд алга.\nБагш нь тусдаа.')):
+            with self.subTest(query):
+                self.assertEqual(self.first(query, text), text.split('\n')[0])
+
+    def test_the_source_note_is_no_answer(self):
+        text = 'Сонгон шалгаруулалт:\n• Хоёр шаттай\n• Голч харна\n(Эх сурвалж: Карьерын албаны танилцуулга)'
+        self.assertEqual(self.first('Карьерын албаны сонгон шалгаруулалт яаж явагддаг вэ?', text), 'Сонгон шалгаруулалт:')
+
+
 if __name__ == '__main__':
     unittest.main()

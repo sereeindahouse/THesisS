@@ -1406,6 +1406,8 @@ class ReceptionWordingTests(unittest.TestCase):
                 ('Номын сан бямба гарагт ажилладаг уу?', 'Ажлын цагийн мэдээлэл алга.'),
                 ('Сургалтын алба цайны цагаар ажилладаг уу?', 'Сургалтын алба 08:00–17:00 цагийн хооронд ажилладаг '
                  '(4-р давхар, 406 тоот). Сургуулийн цайны цаг 12:40–13:20. Цайны цагаар ажилладаг эсэх мэдээлэл алга.'),
+                ('Сургалтын алба цайны цагтаа хаадаг уу?', 'Сургалтын алба 08:00–17:00 цагийн хооронд ажилладаг '
+                 '(4-р давхар, 406 тоот). Сургуулийн цайны цаг 12:40–13:20. Цайны цагаар ажилладаг эсэх мэдээлэл алга.'),
                 ('Санхүүгийн алба хэдэн цаг хүртэл төлбөр авдаг вэ?', 'Санхүүгийн алба 08:00–17:00 цагийн хооронд ажилладаг '
                  '(8-р давхар, 804 тоот). Төлбөр хүлээн авах цагийн тусгай мэдээлэл алга.')):
             with self.subTest(query=query):
@@ -1414,6 +1416,8 @@ class ReceptionWordingTests(unittest.TestCase):
                 self.assertEqual(result['reason_code'], 'reception_office_note')
                 self.assertEqual(result['message'], message)
                 self.assertTrue(fixed.recognizes(query))
+        for query in ('Цайны цаг хэдээс хэд хүртэл вэ?', 'Одоо цайны цаг уу?', 'Цайны цаг болсон уу?', 'Цайны цаг хэдэн цагт дуусдаг вэ?'):
+            self.assertIn('12:40–13:20', (fixed.answer(query) or {}).get('answer') or '', query)
         # An unrecorded place is not claimed; the school's own weekend question keeps its answer.
         self.assertFalse(fixed.recognizes('Цайны газар бямба гарагт ажилладаг уу?'))
         self.assertIsNone(fixed.answer('Цайны газар бямба гарагт ажилладаг уу?'))
