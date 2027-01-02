@@ -2,6 +2,7 @@
 % хүрээтэй зурвас, задгай үзүүртэй сум, харуулын нөхцөл [ ] дотор; замууд нийлэх цэгт бичээсгүй жижиг ромб (merge) —
 % UML-д нэг үйлдэлд хэд хэдэн сум шууд орвол «бүгдийг хүлээнэ» гэсэн утгатай. «Асуулт тодорхой юу?» шийдвэрийн цэг
 % болсон; таньсан бичвэрийг зочин шалгадаг (3.5) тул уг алхам «Зочин» зурваст.
+% 2027.01.01: 12/27-ноос зочны асуултыг Gemini Flash-Lite ойлгодог болсон тул уг алхмыг нэмэв (question_reader.py); «текст» → «бичвэр».
 \begin{tikzpicture}[
     font=\footnotesize,
     act/.style={draw=nmBlueD, fill=nmBlue, line width=0.7pt, rounded corners=6pt, align=center, text width=2.9cm,
@@ -34,6 +35,7 @@
 \node[ext] (stt) at (13.6,-1.4)  {Яриа таних\\{\scriptsize Gemini 3.5 Transcribe}};
 \node[act] (edit)  at (-2.4,-2.75) {Таньсан бичвэрийг шалгаж, засах};
 \node[mrg] (m2) at (5.0,-3.55) {};
+\node[ext] (llm) at (13.6,-3.55) {Асуултыг ойлгох\\{\scriptsize LLM: Gemini Flash-Lite}};
 \node[act] (route)  at (5.0,-4.45) {Асуултыг ангилах};
 \node[dec] (dclear) at (5.0,-5.95) {Асуулт тодорхой юу?};
 \node[act] (clar) at (-2.4,-5.95) {Асуултаа тодруулах};
@@ -54,7 +56,7 @@
 \node[dec] (dlisten) at (5.0,-21.90) {Дуугаар сонсох уу?};
 \node[circle, draw, minimum size=4.4mm, inner sep=0pt] (end) at (5.0,-23.30) {};
 \node[circle, fill=black, minimum size=2.6mm, inner sep=0pt] at (end) {};
-\node[ext] (tts) at (13.6,-21.90) {Текстийг яриа болгох\\{\scriptsize Edge TTS}};
+\node[ext] (tts) at (13.6,-21.90) {Бичвэрийг яриа болгох\\{\scriptsize Edge TTS}};
 
 \draw[arr] (start) -- (m1);
 \draw[arr] (m1) -- (ask);
@@ -63,7 +65,8 @@
 \draw[arr] (dvoice) -- node[g, right, pos=0.2] {[үгүй]} (m2);
 \draw[arr] (stt) |- (edit.east);
 \draw[arr] (edit) |- (m2);
-\draw[arr] (m2) -- (route);
+\draw[arr] (m2) -- (llm);
+\draw[arr] (llm.south) |- (route.east);
 \draw[arr] (route) -- (dclear);
 \draw[arr] (dclear) -- node[g, above, pos=0.35] {[үгүй]} (clar);
 \draw[arr] (clar.west) -- ++(-0.45,0) |- (m1.west);

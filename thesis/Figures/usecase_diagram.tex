@@ -5,6 +5,7 @@
 % тэмдэглэв (тасархай зууван UML-д collaboration гэсэн утгатай).
 % Багшийн 11/16-ны зөвлөгөө (тэгш өнцөгт + «actor» үг)-г 11/30-нд «actor» үгийг хасуулснаар UML-ийн тэмдэглэгээ
 % биш болсон тул номын хүний дүрсийг авав. Тэгш өнцөгттэй хувилбар: МИНИЙ-ДИПЛОМ/01_Диплом/Зургийн_ноорог_2026-12-24.
+% 2027.01.01: 12/27-ноос зочны асуултыг Gemini Flash-Lite ойлгодог болсон тул уг алхмыг нэмэв (question_reader.py); «текст» → «бичвэр».
 \begin{tikzpicture}[
     font=\footnotesize,
     uc/.style={draw=nmBlueD, fill=nmBlue, ellipse, align=center, text width=3.3cm,
@@ -32,25 +33,29 @@
 \node[uc] (answer) at (0,-3.8)   {Эх сурвалжтай\\хариулт авах};
 \node[ucref] (refer)  at (0,-5.7)  {Хандах алба,\\өрөөг олох};
 \node[uc] (listen) at (0,-7.6)   {Хариултыг дуугаар\\сонсох};
+\node[ucext] (und)    at (6.2,0) {Асуултыг ойлгох};
 \node[ucext] (stt)    at (6.2,-1.9) {Яриа таних};
 \node[ucstaff] (import)  at (6.2,-3.8)  {Сургуулийн хүснэгт\\оруулах {\scriptsize (төлөвлөсөн)}};
 \node[ucstaff] (publish) at (6.2,-5.7) {Мэдээллийг шалгаж\\шинэчлэх {\scriptsize (төлөвлөсөн)}};
-\node[ucext] (tts)    at (6.2,-7.6) {Текстийг яриа болгох};
+\node[ucext] (tts)    at (6.2,-7.6) {Бичвэрийг яриа болгох};
 
 \role{guest}{(-5.8,-2.6)}{nmBlueD}{nmBlueS}{Зочин}
 \role{daily}{(-7.4,-6.1)}{nmBlueD}{nmBlueS}{Өдөр тутмын зочин\\{\scriptsize оюутан, эцэг эх,}\\{\scriptsize ажил горилогч}}
 \role{open}{(-4.35,-6.1)}{nmBlueD}{nmBlueS}{Нээлттэй өдөрлөгийн зочин\\{\scriptsize элсэгч, эцэг эх}}
-\role{gemini}{(11.1,-1.95)}{nmOrangeD}{nmOrange}{Яриа таних үйлчилгээ\\{\scriptsize Gemini 3.5 Transcribe}}
+\role{gemini}{(11.1,-0.95)}{nmOrangeD}{nmOrange}{Яриа таних, асуулт ойлгох үйлчилгээ\\{\scriptsize Google Gemini}}
 \role{worker}{(11.1,-4.75)}{nmGreenD}{nmGreenS}{Сургуулийн ажилтан}
-\role{edge}{(11.1,-7.65)}{nmOrangeD}{nmOrange}{Текстийг яриа болгох үйлчилгээ\\{\scriptsize Edge TTS}}
+\role{edge}{(11.1,-7.65)}{nmOrangeD}{nmOrange}{Бичвэрийг яриа болгох үйлчилгээ\\{\scriptsize Edge TTS}}
 
 \foreach \u in {typed, voice, answer, refer, listen} \draw[line] (-5.35,-2.6) -- (\u.west);
 \draw[gen] (-5.8,-4.75) -- (guest.south);
 \draw[semithick] (-7.4,-5.2) |- (-5.8,-4.75) -| (-4.35,-5.2);
 \draw[dep] (voice) -- node[lab, above] {«include»} (stt);
+\draw[dep] (typed) -- node[lab, above] {«include»} (und);
+\draw[dep] (voice.north east) -- node[lab, sloped, above, pos=0.42] {«include»} (und.south west);
 \draw[dep] (listen) -- node[lab, above] {«include»} (tts);
 \draw[dep] (refer) -- node[lab, right=0.5mm] {«extend»} (answer);
-\draw[line] (stt.east) -- (10.65,-1.9);
+\draw[line] (und.east) -- (10.65,-0.9);
+\draw[line] (stt.east) -- (10.65,-0.9);
 \draw[line] (tts.east) -- (10.65,-7.6);
 \draw[line] (10.65,-4.75) -- (import.east);
 \draw[line] (10.65,-4.75) -- (publish.east);

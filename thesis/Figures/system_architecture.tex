@@ -15,6 +15,7 @@
 % «Сургуулийн хүснэгт» (CSV), «Өгөгдлийн сан» (SQLite: content.db-ийн хадгалсан хариулт, website.db-ийн хайлтын
 % хэсэг), «Вектор дүрслэлийн файл» (runtime/website-e5-*.npz). Ганц «хүрээ» нь модны түвшинд л хэрэглэгддэг тул
 % тайлбарыг «тасархай хайрцаг, сум» болгов.
+% 2027.01.01: 12/27-ноос зочны асуултыг Gemini Flash-Lite ойлгодог болсон тул уг алхмыг нэмэв (question_reader.py); «текст» → «бичвэр».
 \begin{tikzpicture}[
     font=\small,
     box/.style={draw=nmBlueD, fill=nmBlue, line width=0.7pt, rounded corners=2pt, align=center,
@@ -39,8 +40,9 @@
 \node[box] (chk) at (6.1,-3.2) {Шалгаж харуулах\\{\footnotesize эх сурвалжийн шалгалт, хандах алба}};
 
 % --- гадны үйлчилгээ
-\node[ext] (stt) at (12.3,-0.6) {Яриа таних\\{\footnotesize Gemini 3.5 Transcribe}};
-\node[ext] (tts) at (12.3,-2.6) {Текстийг яриа болгох\\{\footnotesize Edge TTS}};
+\node[ext] (stt) at (12.3,0) {Яриа таних\\{\footnotesize Gemini 3.5 Transcribe}};
+\node[ext] (llm) at (12.3,-1.6) {Асуултыг ойлгох\\{\footnotesize LLM: Gemini Flash-Lite}};
+\node[ext] (tts) at (12.3,-3.2) {Бичвэрийг яриа болгох\\{\footnotesize Edge TTS}};
 
 % --- мэдээлэл
 \node[data] (tab) at (0.9,-6.4)   {Сургуулийн хүснэгт\\{\footnotesize CSV файл: өрөө, ажилтан, анги бүлэг, хуваарь}};
@@ -52,7 +54,7 @@
 \node[zl] at (zu.north west) {Хэрэглэгчийн тал};
 \node[zone, fit=(und)(sel)(chk)] (zs) {};
 \node[zl] at (zs.north west) {Сервер (Python)};
-\node[zone, fit=(stt)(tts)] (ze) {};
+\node[zone, fit=(stt)(llm)(tts)] (ze) {};
 \node[zl] at (ze.north west) {Гадны үйлчилгээ};
 \node[zone, fit=(tab)(db)(vec)] (zd) {};
 \node[zl] at (zd.north west) {Мэдээллийн хадгалалт};
@@ -61,6 +63,7 @@
 \draw[arr] (web.east) -- node[lab, above, pos=0.62] {HTTP} (zs.west |- web.east);
 \draw[arr, plan] (phone.east) -- node[lab, above, pos=0.62] {HTTPS} (zs.west |- phone.east);
 \draw[arr] (zs.east |- stt.west) -- node[lab, above] {API} (stt.west);
+\draw[arr] (zs.east |- llm.west) -- node[lab, above] {API} (llm.west);
 \draw[arr] (zs.east |- tts.west) -- node[lab, above] {API} (tts.west);
 \draw[arr] (zs.south) -- node[lab, right] {хайх, унших} (zs.south |- zd.north);
 
