@@ -893,8 +893,34 @@ class SchoolTimeTests(unittest.TestCase):
         told, text = self.path.holiday_told, 'Сургууль өнөөдөр хэдэн цаг хүртэл ажилладаг вэ?'
         self.assertEqual(told(text, datetime(2027, 1, 1, 10, 0)), 'Өнөөдөр (баасан, 01/01) нь хуулиар нийтээр амрах баярын өдөр (Шинэ жил).')
         self.assertIn('Маргааш (баасан, 01/01)', told('Сургалтын алба маргааш хэдээс ажиллах вэ?', datetime(2026, 12, 31, 10, 0)))
+        self.assertEqual(told('Сургалтын албанд өнөөдөр хүн байгаа юу', datetime(2027, 1, 2, 20, 0)), 'Өнөөдөр (бямба, 01/02) — амралтын өдөр; бямба, ням гарагийн ажлын цагийн мэдээлэл алга.')
         for other, now in ((text, datetime(2026, 12, 30, 10, 0)), (text, None), ('Сургууль хэдэн цагаас ажилладаг вэ?', datetime(2027, 1, 1, 10, 0))):
             self.assertEqual(told(other, now), '', other)
+
+    def test_an_office_in_the_holidays_and_after_them(self):
+        """«Амралтын дараа хэзээ ажиллаж эхлэх вэ», «амралтаар ажиллах уу» were «олдсонгүй» though hours and public holidays are known (1/2)."""
+        now = datetime(2027, 1, 2, 20, 0)
+        for asked in ('Сургууль хэзээ ажиллаж эхлэх вэ?', 'Амралтын дараа сургууль хэдний өдрөөс ажиллах вэ?', 'Амралтаар сургууль ажиллах уу?',
+                      'Сургууль шинэ жилийн амралтаар нээлттэй юу?', 'Амралтын өдрүүд дуусаад хэдний өдрөөс ажиллах вэ?'):
+            reply = self.path.answer(asked, now=now)
+            self.assertEqual(reply['reason_code'], 'reception_break_hours', asked)
+            self.assertIn('даваа, 01/04', reply['answer'], asked)
+            self.assertIn('бүртгэгдээгүй', reply['answer'], asked)
+        self.assertIn('1-р сарын 1 нь хуулиар нийтээр амрах', self.path.answer('Сургууль шинэ жилийн амралтаар нээлттэй юу?', now=now)['answer'])
+        self.assertIn('Өнөөдөр (лхагва, 12/16) ажлын өдөр', self.path.answer('Сургууль хэзээ ажиллаж эхлэх вэ?', now=datetime(2026, 12, 16, 10, 0))['answer'])
+        for other in ('Гал тогоо амралтаар ажиллах уу?', 'Хичээл хэзээ эхлэх вэ?'):
+            self.assertNotEqual((self.path.answer(other, now=now) or {}).get('reason_code'), 'reception_break_hours', other)
+
+    def test_wordings_of_the_break_and_of_the_doctor(self):
+        for said, read in (('Сургуулийн амралт хэзээ болдог вэ?', 'улирлын амралт хэзээ болдог вэ?'), ('амралт нь хэзээ эхлэх вэ', 'улирлын амралт хэзээ эхлэх вэ'),
+                           ('Сургууль дээр сэтгэл зүйч ажилладаг уу?', 'сэтгэл зүйч байдаг уу?'), ('Бие өвдсөн үед эмчтэй яаж уулзах вэ?', 'эмчтэй хэрхэн холбогдох вэ?')):
+            self.assertEqual(normalize_wording(said).casefold(), read, said)
+        self.assertNotIn('улирлын', normalize_wording('Зуны амралт хэзээ эхлэх вэ?'))
+        self.assertEqual(normalize_wording('Япон багш байдаг уу?').casefold(), 'япон хэлний багш нар хэн бэ?')
+        for said in ('Хичээл хэдний өдөр эхлэх вэ?', 'хичээл хэзээ эхлэх вэ?'):
+            self.assertEqual(normalize_wording(said).casefold(), 'энэ улирлын хичээл хэзээ эхлэх вэ?')
+        self.assertEqual(normalize_wording('Хичээл хэзээ эхэлдэг вэ?').casefold(), 'хичээл хэзээ эхэлдэг вэ?')       # the hour
+        self.assertEqual(normalize_wording('Одоо амралтаар хичээллэж байгаа юу?').casefold(), 'улирлын амралт хэзээ дуусах вэ?')
 
     def test_a_reply_from_the_tables_says_when_they_were_given(self):
         path = ReceptionAnswerPath(self.path.tables, enabled=True, given_on='2026-11-12')
@@ -984,6 +1010,11 @@ class SchoolTimeTests(unittest.TestCase):
             self.assertIn('бүртгэгдээгүй', text, query)
             self.assertIn('2026-12-25', text, query)
             self.assertIn('Сургалтын алба (4-р давхар, 406 тоот)', text, query)
+
+class BeginsAndEndsTests(unittest.TestCase):
+    def test_begins_and_ends_are_one_question(self):
+        self.assertEqual(normalize_wording('Энэ улирлын хичээл хэзээ эхэлж, хэзээ дуусах вэ?').casefold(), 'энэ улирлын хичээл хэзээ дуусах вэ?')
+
 
 if __name__ == '__main__':
     unittest.main()

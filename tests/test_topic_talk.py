@@ -147,6 +147,17 @@ class TalkServer(unittest.TestCase):
 
 
 class ServerTests(TalkServer):
+    def test_a_firm_that_asks_whom_to_contact_is_read_whole(self):
+        """«Манай компани … авах сонирхолтой байна. Хэнтэй холбогдох вэ?»: its last words alone got the school's phone (1/2)."""
+        reply = self.ask('Сайн байна уу. Манай компани танай оюутнуудаас дадлагажигч авах сонирхолтой байна. Хэнтэй холбогдох вэ?')
+        self.assertIn(reply['reason_code'], ('not_recorded', 'referral_office'))
+
+    def test_one_question_with_two_choices_is_not_split(self):
+        """«Улсын сургууль уу, хувийн уу?»: its second half alone got a soil mechanics olympiad (1/2)."""
+        reply = self.ask('Улсын сургууль уу, хувийн уу?')
+        self.assertEqual(reply['reason_code'], 'not_recorded')
+        self.assertFalse(reply.get('parts'))
+
     def test_the_subject_travels_with_the_page(self):
         first = self.ask('Олимпиадад хэн орох вэ?')
         self.assertEqual(first['focus']['topic'], OLYMPIAD)
@@ -417,10 +428,16 @@ class SecondVisitors1227(unittest.TestCase):
         self.assertFalse(unclear('хэдэн давхарт вэ', talk=True))
         self.assertFalse(unclear('номын сан хэдэн давхарт вэ'))
 
+    def test_a_code_unlike_any_class(self):
+        gaps = Gaps((), tables())
+        self.assertIn('C-22 гэсэн анги хуваарьт алга', gaps.find('C-22 ийн хуваарийг хаанаас харах вэ')['message'])
+        for other in ('N-2 ангийн япон хэл', 'В-6 өрөөний хуваарь'):
+            self.assertNotIn('гэсэн анги', str(gaps.find(other)), other)
+
     def test_what_the_school_has_not_published(self):
         gaps = Gaps((), None)
         self.assertIsNone(gaps.find('Өөр сургуулиас шилжиж ирж болох уу?'))        # coming here, which the rules speak of
-        for asked, hint in (('ном авч болох уу', 'номын сан'), ('энэ улирлын дүн хэзээ гарах вэ', 'дүн'), ('оюутны үнэмлэхээ хаячихсан дахин яаж авах вэ', 'оюутны үнэмлэх')):
+        for asked, hint in (('ном авч болох уу', 'номын сан'), ('энэ улирлын дүн хэзээ гарах вэ', 'дүн'), ('Намрын улирлын дүн нь гарсан уу', 'дүн'), ('улирлын дүнг хаанаас харах вэ', 'дүн'), ('Улсын сургууль уу, хувийн уу?', 'сургуулийн өмч'), ('Хувийн сургууль уу?', 'сургуулийн өмч'), ('Манай компани оюутан дадлагаар авч болох уу?', 'дадлага'), ('Японы компанид дадлага хийх боломжтой юу?', None), ('оюутны үнэмлэхээ хаячихсан дахин яаж авах вэ', 'оюутны үнэмлэх')):
             with self.subTest(asked=asked):
                 self.assertEqual((gaps.find(asked) or {}).get('hint'), hint)
 

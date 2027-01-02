@@ -119,5 +119,17 @@ class OneProgramme(unittest.TestCase):
         self.assertEqual(near_answer.of_programme('Барилгын анги', ('faq.exam',), 'faq.list'), ('faq.exam',))
 
 
+class EntranceTests(unittest.TestCase):
+    def test_the_entrance_exam_is_one_for_every_programme(self):
+        faq = dict(question='Ямар элсэлтийн шалгалтаар авдаг вэ?', question_aliases=['Элсэхэд ямар шалгалт өгөх вэ?'], answer='Бичиг болон ярилцлагаар авна. Математик 40, Физик 20 оноо.')
+        self.assertEqual(near_answer.unsaid('Компьютерын ухааны хөтөлбөрт элсэхэд ямар шалгалт өгөх вэ?', faq), [])
+        self.assertTrue(near_answer.unsaid('Компьютерын ухааны хөтөлбөр юу заадаг вэ?', faq))
+
+    def test_a_firm_takes_trainees_in_other_cases_too(self):
+        self.assertTrue(near_answer.takes_trainees('Манай компани цахилгааны чиглэлээр суралцаж буй оюутнуудыг дадлагаар авч болох уу?'))
+        self.assertFalse(near_answer.takes_trainees('Би танайд суралцаж байгаа, манай компани дээр дадлагаар ирж болох уу?'))
+        self.assertTrue(near_answer.takes_trainees('Манай компани төгсөхөөс нь өмнө дадлагаар авч болох уу?'))
+
+
 if __name__ == '__main__':
     unittest.main()

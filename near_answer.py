@@ -218,6 +218,7 @@ _HOW_MANY = re.compile(r'(?<!\w)хэр\s+(?:олон|их\s+(?:сурдаг|су
 # A fine, a room or a meal is not paid by the rules on tuition; a job is not got at the entrance interview (12/29 review).
 _OTHER_PAY = re.compile(r'(?<!\w)(?:номын\s+сан|торгуул|дотуур\s+байр|хоол)')
 _WORK = re.compile(r'(?<!\w)(?:ажил|ажлын|компани|дадлаг|тэтгэлэг|виз)')
+_ENTRANCE = re.compile(r'(?<!\w)элс\w*\s+(?:\S+\s+){0,4}?(?:шалгалт|бичиг\s+баримт|материал|бүртг|ярилцлаг|эссэ)')
 _SIGN_UP = re.compile(r'(?<!\w)(?:бүртг|элсэлт)')
 _INTERVIEW = re.compile(r'(?<!\w)ярилцлаг')
 _RELIEF = re.compile(r'(?<!\w)(?:хөнгөлөлт|тэтгэл[эг])')
@@ -228,7 +229,7 @@ _FIRM = re.compile(r'(?<!\w)(?:манай|манайх|бидний)\s+(?:(?!а�
 # Who asks of getting in or paying asks for themselves or a child, whoever sends them there (12/29 review).
 _STUDIES = re.compile(r'(?<!\w)(?:элс|намайг|суралц|сурах|сургалтын\s+төлбөр|бичиг\s+баримт|шалгалт)')
 # What a firm asks, said without the firm: «оюутнуудаас зуны дадлагад авах боломжтой юу».
-_TAKES = re.compile(r'(?<!\w)(?:дадлагад\s+ав|дадлагажигч\w*\s+(?:\S+\s+)?(?:ав|хүс)|дадлага\w*\s+хийлгэ|оюутн\w*(?:аас|ыг)(?:\s+\S+){0,5}?\s+(?:ав(?:ах|ч|маар|ъя)(?!\w)|хийлгэ))')
+_TAKES = re.compile(r'(?<!\w)(?:дадлаг(?:ад|аар|ат)\s+ав|дадлагажигч\w*\s+(?:\S+\s+)?(?:ав|хүс)|дадлага\w*\s+хийлгэ|оюутн\w*(?:аас|ыг)(?:\s+\S+){0,5}?\s+(?:ав(?:ах|ч|маар|ъя)(?!\w)|хийлгэ))')
 # And how the model words it: «Барилгын компани сургуультай хамтран ажиллах хүсэлтэй бол …».
 _WISHES = re.compile(r'(?<!\w)(?:компани|байгууллага|үйлдвэр)\w*\s+(?:\S+\s+)?(?:сургууль|коллеж)\w*\s+хамтран')
 _TRANSFER = re.compile(r'(?<!\w)шилж\w*\s+(?:элс|суралц)|(?:сургуулиас|коллежоос|коллежээс)(?:\s+\S+){0,6}?\s+шилж')
@@ -258,7 +259,9 @@ def offers(question, answer):
 
 
 def asks_as_firm(question):
-    return bool(_FIRM.search(question.casefold())) and not _STUDIES.search(question.casefold())
+    # «… чиглэлээр суралцаж буй оюутнуудыг … авч болох уу»: whom the firm wants, not the one who asks (1/2).
+    said = re.sub(r'(?:суралц|сур)\w*\s+(?:буй|байгаа|байсан)\s+(?=оюут)', '', question.casefold())
+    return bool(_FIRM.search(said)) and not _STUDIES.search(said)
 
 
 def takes_trainees(question):
@@ -360,6 +363,8 @@ def unsaid(question, faq, picked=False):
     # how many, who or where there.
     others = [word for word in nouns if not (FIELD_NAME.fullmatch(word) or _LEFT_OVER.fullmatch(word) or _held(word, _GENERAL) or _held(word, _WHO_ASKS))]
     every_field = picked and (any(_held(word, keys) for word in others) or any(_does(word, told) and not _held(word, _GENERAL) for word in verbs)) and not _asks(question) & {'count', 'who', 'where'} and not any(name.search(told.casefold()) for name in _FIELDS)
+    # The exam, its papers and the registration are one for all five programmes («Компьютерын ухааны хөтөлбөрт элсэхэд ямар шалгалт өгөх вэ», 1/2).
+    every_field = every_field or bool(_ENTRANCE.search(question.casefold()) and _ENTRANCE.search(wordings.casefold()) and len(others) > 0 and any(_held(word, keys) for word in others))
     missing = [word for word in nouns if not (_LEFT_OVER.fullmatch(word) or cases and cases.match(word) or every_field and FIELD_NAME.fullmatch(word) or _held(word, keys) or _held(word, _GENERAL) or _held(word, _WHO_ASKS) or _KIND_OF_VALUE.fullmatch(word)
                                                 or _NAMES_NOTHING.fullmatch(word))]
     acts = [word for word in verbs if not (_does(word, told) or _held(word, _GENERAL) or _held(word, _WHO_ASKS) or _BEGINS.fullmatch(word))]

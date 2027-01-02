@@ -230,7 +230,7 @@ def beside_the_point(question, result, understood):
                  or near_answer.weighs_nothing(question, result['answer'])))
 
 
-SAY_AGAIN = re.compile(r'(?:дахи|давт|хэл|гэ(?:л|э|ж|сэн)|ойлго|түрүүн|нөгөө|одоо|тайлбарл|бич)\w*|\?')
+SAY_AGAIN = re.compile(r'(?:дахи|давт|хэл|товч|богин|хураанг|энгийн|юм|гэ(?:л|э|ж|сэн)|ойлго|түрүүн|нөгөө|одоо|тайлбарл|бич)\w*|\?')
 
 
 def of_another_matter(said, question, answer):
@@ -245,9 +245,11 @@ def with_holiday(result, said, rag):
     «08:00–17:00» alone (1/1), because the tables are asked without the day."""
     told, answer = getattr(getattr(rag, 'reception', None), 'holiday_told', None), result.get('answer')
     clock = getattr(rag, 'reception_clock', None)
-    if told is None or clock is None or not isinstance(answer, str) or 'баярын өдөр' in answer or not HOURS_TOLD.search(answer):
+    if told is None or clock is None or not isinstance(answer, str) or re.search(r'баярын өдөр|(?<!\w)бямба,? \d|\(бямба|\(ням|ажлын өдөр:', answer) or not HOURS_TOLD.search(answer):
         return result
     holiday = told(said, clock())
+    if 'ням гарагийн ажлын цагийн мэдээлэл алга' in answer:      # said already; that today is such a day is not
+        holiday = holiday.replace('; бямба, ням гарагийн ажлын цагийн мэдээлэл алга.', '.')
     return dict(result, answer=answer.rstrip() + '\n' + holiday) if holiday else result
 
 
@@ -540,7 +542,7 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             gap = gaps.find(query, topic)
             if gap is None:
                 return None
-            if gap['hint'] and re.search(r'(?:(?:хэнд|хаана|хаашаа)\s+ханд|хэнтэй\s+уулз)', query.casefold()) and hasattr(rag, '_who_to_ask'):
+            if gap['hint'] and re.search(r'(?:(?:хэнд|хаана|хаашаа)\s+ханд|хэнтэй\s+(?:уулз|холбогд|ярих|ярилц))', query.casefold()) and hasattr(rag, '_who_to_ask'):
                 office = rag._who_to_ask(database, query, gap['hint'], False, pattern=re.compile(''))
                 if office is not None:
                     return office
@@ -1211,13 +1213,19 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             is asked here like a typed one, and what it finds is the school's own text. No answer to the whole question means
             that a rule's stored answer to the bare words was beside the point."""
             reason, answered, first = str(result.get('reason_code') or ''), bool(result.get('answer')), not body.get('talk')
-            if reason in SETTLED or reason.startswith('personal_') or answered and reason.startswith('reception_') and (first or reason not in OFFICE_LOOKUPS):
+            # «амралт хэзээ дуусах вэ»: that the calendar holds no such day, and the day the term ended, is all that is known (1/2).
+            # A firm that wants trainees was sent to the career office; the reading gave it the students' own practice again (1/2).
+            if reason in ('not_recorded', 'referral_office') and near_answer.takes_trainees(body['query']):
+                return result
+            if reason in SETTLED or reason == 'reception_term_break' or reason.startswith('personal_') or answered and reason.startswith('reception_') and (first or reason not in OFFICE_LOOKUPS):
                 return result
             read = reading()
             if read is None:
                 return result
             said = self.talk_so_far(body.get('talk'))
             if read.kind == 'chat':
+                if reason == 'reception_what_about':      # «манай хүүхэд БИ 4 ангид сурдаг»: what can be asked of that class, not «За.» (1/2)
+                    return result
                 if answered and (first or small_talk.asks_of_school(body['query'], str(result.get('query') or ''))) and result.get('answer_kind') not in EXTRACTS:
                     return result       # «лавлах юм байна» got the exam's points out of a page (12/31)
                 kind = small_talk.kind_of(body['query'], str(result.get('query') or ''), sure=False) or read.act
@@ -1232,7 +1240,7 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             elif read.kind == 'about_answer':
                 # «хэрхэн төлдөг вэ» after «яаж төлдөг вэ» was read as «дахиад хэлээч»: the lines that say it, not the whole text again (12/30)
                 last = said.entries[-1] if said is not None else None
-                if said is None or talk_memory.act_of(read.act) == talk_memory.act_of('Дахиад хэлээч') and of_another_matter(body['query'], last.read or last.asked, last.text):
+                if said is None or talk_memory.act_of(read.act) in (talk_memory.act_of('Дахиад хэлээч'), talk_memory.act_of('Товчхон хэлээч')) and of_another_matter(body['query'], last.read or last.asked, last.text):
                     return result
                 if answered and (written['acted'] or self.of_its_own(result, body['query'].strip())
                                                  or reason == 'talk_answer' and talk_memory.act_of(read.act) == talk_memory.act_of('Дахиад хэлээч')):
@@ -1374,9 +1382,10 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
 
         def asked_one(self, one):
             """The reply to one question of a reading: a listed table question in the tables' own wording, any other as it was written."""
-            wording = table_questions.query_of(one.known)
+            offered = table_questions.copied(one.text)      # the very wording of the list, holidays and all
+            wording = offered or table_questions.query_of(one.known)
             if wording:
-                of_class = any(own.search(one.text) and not own.search(wording) for own in (OWN_CLASS, OTHER_TIME))
+                of_class = not offered and any(own.search(one.text) and not own.search(wording) for own in (OWN_CLASS, OTHER_TIME))
                 if of_class or OWN_DAY.search(one.text) and not OWN_DAY.search(wording):
                     reply, _ = self.one_message(dict(query=one.text, no_log=True), meant=question_reader.Asked(one.text, '', one.near, one.office))
                     if of_class or reply.get('answer') or str(reply.get('reason_code') or '').startswith('reception_'):
@@ -1431,6 +1440,8 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             if reason in ('safety_support', 'staff_answer', 'conversation_help', 'talk_answer', 'talk_message') or reason.startswith('personal_') \
                     or whole.get('settled') or crisis_question(text):
                 return whole
+            if reason in ('not_recorded', 'referral_office') and near_answer.takes_trainees(text):
+                return whole                    # «… дадлагажигч авах сонирхолтой. Хэнтэй холбогдох вэ?»: the last words alone got the school's phone (1/2)
             message = message_parts.read(text)
             if message is None:
                 return whole
@@ -1752,6 +1763,9 @@ def make_server(*, port=PORT, project_root=None, voice_service=None, rag_service
             if read is None and own is None and plan is not None and (plan.get('followup') or {}).get('rule') == 'followup_context' \
                     and not crisis_question(asked) and self.not_recorded(asked, before_topic) is not None:
                 plan = None                     # «буруу байвал яах вэ» after one's own marks: joined with them it found the entrance papers
+            if read is None and plan is not None and plan['compound'] and len(plan['parts']) == 2 and len(plan['parts'][1]['original'].split()) <= 2 \
+                    and not crisis_question(asked) and self.not_recorded(asked, before_topic) is not None:
+                plan = None                     # «улсын сургууль уу, хувийн уу»: one question with two choices (1/2)
             for place, part in enumerate(plan['parts'] if plan is not None and plan['compound'] else ()):
                 # «… сургууль ямар оролцоотой вэ, сургуулийн дэмжлэг байгаа болов уу»: a stored question of its own does not take the words before it (12/30)
                 said_part, first = part['original'].strip(), plan['parts'][0]['original']

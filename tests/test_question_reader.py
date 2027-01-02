@@ -608,7 +608,7 @@ class InTheChatTests(ServerCase):
     def test_say_again_about_something_else_is_no_repeat(self):
         last = ('Амралтаар номын сан ажиллах уу?', 'Номын сан 10-р давхарт.')
         for said, other in (('нөгөө унасан хичээлийн талаар хэнтэй уулзах ёстой вэ дахиад хэлээч', True), ('шалгалтын өдрийг дахиад хэлээч', True),
-                            ('дахиад хэлээч', False), ('ойлгосонгүй ээ, дахиад хэлээд өгөөч', False), ('номын сангийн тухай дахиад хэлээч', False)):
+                            ('дахиад хэлээч', False), ('ойлгосонгүй ээ, дахиад хэлээд өгөөч', False), ('номын сангийн тухай дахиад хэлээч', False), ('товчхон хэлээч', False), ('үнэмлэхний юмыг товчхон хэлчих', True)):
             self.assertEqual(chat_server.of_another_matter(said, *last), other, said)
 
     def test_the_hours_of_a_holiday_say_the_holiday(self):
@@ -697,12 +697,27 @@ class InTheChatTests(ServerCase):
         reply = self.say('nom hezee')
         self.assertEqual((reply['answer'], reply['read_as']), ('10-р давхарт.', 'Номын сан аль давхарт байрладаг вэ?'))
 
+    def test_an_offered_wording_written_out_is_still_the_tables_question(self):
+        import table_questions
+        self.assertEqual(table_questions.copied('Энэ улирлын хичээл хэзээ дуусах вэ, амралт хэзээ эхлэх вэ?'), 'Энэ улирлын хичээл хэзээ дуусах вэ?')
+        self.assertEqual(table_questions.copied('Дараагийн улирлын хичээл хэдний өдөр эхлэх вэ, амралт хэзээ дуусах вэ?'), 'Хаврын улирал хэзээ эхлэх вэ?')
+        self.assertEqual(table_questions.copied('Номын сан хаана байдаг вэ?'), '')
+
     def test_a_reply_that_was_not_shown_is_not_remembered(self):
         first = self.say('Сургалтын төлбөр хэд вэ?')
         self.reader.readings['Номын сан хаана байдаг вэ'] = Reading('chat')
         second = self.say('Номын сан хаана байдаг вэ', talk=[first['turn_id']], context_query=first['context_query'])
         self.assertFalse(second.get('turn_id'))
         self.assertIsNone(second['conversation']['clarification_id'])
+
+    def test_a_class_that_is_only_told_keeps_what_can_be_asked_of_it(self):
+        """«манай хүүхэд БИ 4 ангид сурдаг» got «За. Сургуулийн талаар асуух зүйл байвал бичээрэй.» (1/2)."""
+        said = 'манай хүүхэд БИ 4 ангид сурдаг'
+        told = dict(answer='', message='БИ-4 ангийн талаар юу мэдэхийг хүсэж байна вэ?', reason_code='reception_what_about')
+        self.reader.readings[said] = Reading('chat')
+        real = KnowingRAG.route
+        with mock.patch.object(KnowingRAG, 'route', lambda rag, database, query, **options: dict(real(rag, database, query, **options), **(told if query == said else {}))):
+            self.assertIn('БИ-4 ангийн талаар', self.say(said)['message'])
 
     def test_no_reading_leaves_the_rules_reply(self):
         reply = self.say('ойлгомжгүй зүйл')

@@ -312,6 +312,18 @@ _ROOM_DAY_FREE = r'(?P<room>[а-яөүё]?\d{1,4}[а-яөүё]?)\s+(?:тоот|�
 _FREE_DAY = r'өнөөдөр|маргааш|(?:даваа|мягмар|лхагва|пүрэв|баасан|бямба|ням)\s+гар[аи]гт'
 _FRESH_WORDINGS = tuple((re.compile(pattern, re.I), replacement) for pattern, replacement in (
     (r'(?<!\w)хэдийд(?=\s+(?:эхэл|эхл|дуус|тар|ажилла|нээ|хаа|уулз|орох|ордог))', 'хэдэн цагт'),
+    # 1/2: «Сургууль дээр сэтгэл зүйч ажилладаг уу?» got the library floor's rooms out of a page; «амралт нь хэзээ болдог вэ» was «олдсонгүй».
+    (r'^\s*(?:(?:танай|манай|энэ)\s+)?(?:(?:сургууль|коллеж)(?:д|\s+дээр)\s+|энд\s+|танайд\s+)?(эмч|сэтгэл\s*зүйч)\s+ажилладаг\s+(?:уу|юу)(?=\s*[?!.]*$)', r'\1 байдаг уу'),
+    (r'^\s*(?:(?:одоо|өнөөдөр|энэ)\s+)?амралт(?:аар|аараа|ын\s+үеэр|ын\s+үед)\s+хичээл(?:лэж\s+(?:байгаа|байна)|лэдэг|лэх|\s+ордог|\s+орох|\s+орж\s+байгаа|тэй)(?:\s+(?:уу|үү|юу))?(?=\s*[?!.]*$)', 'улирлын амралт хэзээ дуусах вэ'),
+    # «Япон багш байдаг уу?»: the teachers of Japanese are in the table (1/2: «Аль тэнхимийн эсвэл ямар багшийн мэдээлэл …»).
+    (r'^\s*(?:(?:танайд|энд|сургуульд)\s+)?(япон|англи)\s+багш(?:\s+нар)?(?:тай\s+(?:юу|уу)|\s+(?:байдаг|бий|байгаа|ажилладаг)\s+(?:уу|юу))(?=\s*[?!.]*$)', r'\1 хэлний багш нар хэн бэ'),
+    # «за, хичээл хэдний өдөр эхлэх вэ»: a day is asked, not the hour of the first lesson.
+    (r'^\s*(?:(?:манай|танай|сургуулийн|оюутны)\s+)?хичээл\s+(?:нь\s+)?(?:хэдний\s+өдөр|хэдний\s+өдрөөс|хэдэнд|хэзээнээс|хэзээ(?!\s+эхэлдэг))\s+(эхлэх|эхэлнэ|эхэлдэг)(?=(?:\s+(?:вэ|бэ))?\s*[?!.]*$)', r'энэ улирлын хичээл хэзээ \1'),
+    (r'(?<=\s)хэзээ\s+эхэлж,?\s+(?:мөн\s+|бас\s+)?хэзээ\s+(?=дуус)', 'хэзээ '),
+    # «Сэтгэл зүйн хувьд хүндрэлтэй байгаа үед сургуулийн сэтгэл зүйчтэй хэрхэн уулзах вэ?»: the room and the e-mail are recorded (1/2).
+    (r'^(?:.{0,90}?\s)?(эмч|сэтгэл\s*зүйч)тэй\s+(?:хэрхэн|яаж|хаана)\s+(?:уулзах|уулзаж\s+болох|ярих|холбогдох)(?=(?:\s+(?:вэ|бэ))?\s*[?!.]*$)', r'\1тэй хэрхэн холбогдох'),
+    (r'^\s*(?:(?:сургуулийн|коллежийн|оюутны|хичээлийн|оюутнуудын|энэ\s+улирлын(?:\s+хичээл)?)\s+)?амралт\s+(?:нь\s+)?(?:хэзээ|хэзээнээс|хэдний\s+өдөр|хэдний\s+өдрөөс)\s+'
+     r'(эхлэх|эхэлдэг|эхэлнэ|болох|болдог|болно|дуусах|дуусна)(?=(?:\s+(?:вэ|бэ))?\s*[?!.]*$)', r'улирлын амралт хэзээ \1'),
     (r'(?<!\w)хичээл\s+(хэдэн\s+цагт)\s+(эхлэх|эхэлдэг|тарах|дуусах)\s+(?:вэ\s+)?(өнөөдөр|маргааш|нөгөөдөр)(?=\s*[?!.]*$)',
      r'\3 хичээл \1 \2 вэ'),
     (r'(?<!\w)(барилга),\s+(?=дэд\s+бүтц)', r'\1 '),
@@ -1225,6 +1237,12 @@ _PUBLIC_HOLIDAYS = {(1, 1): 'Шинэ жил', (3, 8): 'Олон улсын эм
                     (12, 29): 'Үндэсний эрх чөлөө, тусгаар тогтнолоо сэргээсний баярын өдөр', **{(7, day): 'Үндэсний их баяр наадам' for day in range(10, 16)}}
 _BREAK_HOURS = ' Хичээлийн улирлаас гадуурх өдөр тул ажиллах цаг өөр байж болно.'
 _OFFICE_NOTES = ('office_weekend', 'office_lunch', 'office_payment_hours')
+_BREAK = r'(?:(?:шинэ жилийн|өвлийн|улирлын|энэ) )?амралт'
+_BREAK_OVER = r'(?:ын(?: өдр(?:үүд)?(?:ийн)?)?)? (?:дараа|дуусаад|дуусахаар|дууссаны дараа)'
+_WHICH_DATE = r'(?:хэзээ|хэзээнээс|хэдний өдрөөс|хэдний өдөр|хэдэнд|хэдийд)'
+_OPENS_AGAIN = r'(?:(?:ажиллаж|нээгдэж) (?:эхлэх|эхэлнэ|эхэлдэг)|ажиллах|ажиллана|ажилладаг|нээгдэх|нээгдэнэ|нээх|онгойх)(?: (?:вэ|бэ))?'
+_DURING = r'(?:аар|ын (?:үеэр|үед|хооронд|хугацаанд|өдрүүдэд|өдрүүдээр))'
+_OPEN_THEN = r'(?:ажиллах|ажилладаг|ажиллана|ажиллаж (?:байгаа|байх)|нээлттэй(?: (?:байх|байдаг|байгаа))?|хаалттай(?: (?:байх|байдаг))?|хаах|хаадаг) (?:уу|юу|үү)'
 # A person named with the initial («Б.Сэлмаа», «А.Номин-Эрдэнэ»); question_planner.py reads the same pattern.
 PERSON_NAME = r'([А-ЯӨҮЁ]\.\s?[А-ЯӨҮЁа-яөүё][а-яөүё-]{2,})'
 # What a completed answer says once, at its end (see ReceptionAnswerPath._completed).
@@ -1433,6 +1451,14 @@ class ReceptionAnswerPath:
             ('office_weekend', r'(.{1,120}?) (?:бямба|ням|бямба,? ням|амралтын)(?: (?:гар[аи]гт|гар[аи]г|өдөр|өдөрт|өдрүүдэд))? '
                                r'(?:(?:хэдэн цагт|хэдэн цагаас|хэдэн цаг хүртэл) )?(?:ажилладаг|ажиллах|нээлттэй(?: байдаг)?|'
                                r'үйлчилдэг) (?:уу|юу|үү|вэ|бэ)'),
+            # 1/2 (the 24 new talks): «Санхүүгийн алба амралтын дараа хэзээ ажиллаж эхлэх вэ?», «Шинэ жилийн амралтаар номын сан ажиллах уу?»
+            # were «олдсонгүй», though the hours and the public holidays are known.
+            ('office_after_break', r'(.{2,80}?) ' + _BREAK + _BREAK_OVER + ' ' + _WHICH_DATE + ' ' + _OPENS_AGAIN),
+            ('office_after_break', _BREAK + _BREAK_OVER + r' (.{2,80}?) ' + _WHICH_DATE + ' ' + _OPENS_AGAIN),
+            ('office_after_break', r'(.{2,80}?) (?:хэзээнээс|хэдний өдрөөс|хэдний өдөр|хэзээ) (?:ажиллаж|нээгдэж) (?:эхлэх|эхэлнэ)(?: (?:вэ|бэ))?'),
+            ('office_after_break', _BREAK + _BREAK_OVER + '() ' + _WHICH_DATE + ' ' + _OPENS_AGAIN),      # no office named: the school
+            ('office_in_break', r'(.{2,80}?) ' + _BREAK + _DURING + ' ' + _OPEN_THEN),
+            ('office_in_break', _BREAK + _DURING + r' (.{2,80}?) ' + _OPEN_THEN),
             ('office_lunch', r'(.{1,120}?) (?:(?:өдрийн|үдийн) )?(?:цайны цаг(?:аар(?:аа)?|т(?:аа)?)|цайны завсарлагаар(?:аа)?) '
                              r'(?:ажилладаг|ажиллах|ажиллаж байгаа|нээлттэй(?: байдаг)?|үйлчилдэг|үйлчлэх|хаадаг|хаалттай(?: байдаг)?|амардаг|завсарладаг) (?:уу|юу|үү)'),
             ('office_payment_hours', r'(.{1,120}?) (?:хэдэн цаг хүртэл|хэдэн цагаас(?: хэдэн цаг хүртэл)?|хэдэн цагт|'
@@ -1808,6 +1834,8 @@ class ReceptionAnswerPath:
             return self._staff_named(extra[1]) is not None
         if extra is not None and extra[0] in _OFFICE_NOTES:
             return self._service(extra[1]) is not None
+        if extra is not None and extra[0] in ('office_after_break', 'office_in_break'):
+            return self._break_hours_of(extra[1]) is not None
         return any(self._match(query)) or extra is not None
 
     def _room_of(self, person):
@@ -1940,6 +1968,47 @@ class ReceptionAnswerPath:
         confirmed it, when (the user asked on 11/20 that office answers say the hours too)."""
         return (service.name + ': ' + floor_text(room.floor) + ', ' + room.name + ' тоот.'
                 + (' Ажлын цаг ' + service.office_hours + '.' if _recorded(service.office_hours) else ''))
+
+    def _break_hours_of(self, value):
+        """(name, hours, place) of an office, or of the school itself, whose working hours are recorded; else None."""
+        if not _key(value) or re.fullmatch(r'(?:(?:танай|манай|энэ) )?(?:сургууль|коллеж|шмтк)(?: өөрөө| маань| чинь)?', _key(value)):
+            return ('Сургууль', self.tables.school_hours, '') if self.tables.school_hours else None
+        found = self._service(value)
+        if found is None or not _recorded(found[1].office_hours):
+            return None
+        return found[1].name, found[1].office_hours, ' (' + floor_text(found[0].floor) + ', ' + found[0].name + ' тоот)'
+
+    def _next_work_day(self, now):
+        """The first weekday from now on that is no public or recorded holiday; today while the working hours last."""
+        window = self._school_window()
+        for offset in range(0 if window and now.hour * 60 + now.minute < window[1] else 1, 15):
+            day = now.date() + timedelta(days=offset)
+            if day.weekday() < 5 and not self._public_holiday(day) and day not in self.tables.holidays:
+                return day
+        return None
+
+    def _break_reply(self, query, intent, value, now, reply, missing):
+        """Whether an office works in the holidays, or when it opens after them: its working hours, the public holiday near by and the
+        next working day. That the school may close longer is not recorded, and that is said."""
+        known = self._break_hours_of(value)
+        if known is None:
+            return None
+        if not isinstance(now, datetime):
+            return missing('reception_date_required')
+        name, hours, place = known
+        works = name + ' ажлын өдрүүдэд ' + hours + ' цагийн хооронд ажилладаг' + place + '.'
+        day = self._next_work_day(now)
+        label = self._day_label(day, now.date()) if day else ''
+        coming = ('' if not day else label[:1].upper() + label[1:] + ' ажлын өдөр.' if day == now.date() else 'Дараагийн ажлын өдөр: ' + label + '.')
+        unsure = 'Сургууль үүнээс өөр өдөр амрах эсэх энд бүртгэгдээгүй.'
+        if intent == 'office_after_break':
+            return reply(' '.join(filter(None, (coming, works, unsure))), 'rooms', 'reception_break_hours')
+        if re.search(r'шинэ\s+жил', query.casefold()):
+            near = date(now.year + (now.month > 6), 1, 1)
+        else:
+            near = next((one for one in (now.date() + timedelta(days=offset) for offset in range(15)) if self._public_holiday(one)), None)
+        holiday = f'{near.month}-р сарын {near.day}' + self._public_holiday(near) if near else ''
+        return reply('\n'.join(filter(None, (works, holiday, coming, unsure))), 'rooms', 'reception_break_hours')
 
     def _office_note(self, query, intent, service, room, prefix):
         """An office's weekend, lunch-break or payment hours: the confirmed weekday hours and the place, then what is
@@ -2339,6 +2408,8 @@ class ReceptionAnswerPath:
         day = now.date() + timedelta(days={'маргааш': 1, 'нөгөөдөр': 2}.get(named[0], 0))
         told = self._public_holiday(day)
         label = self._day_label(day, now.date())
+        if not told and day.weekday() >= 5:      # «өнөөдөр хүн байгаа юу тэнд» on a Saturday got «08:00–17:00 … ажилладаг» alone (1/2)
+            told = ' — амралтын өдөр; бямба, ням гарагийн ажлын цагийн мэдээлэл алга.'
         return label[:1].upper() + label[1:] + told if told else ''
 
     def _relative_day(self, word, now):
@@ -4399,6 +4470,8 @@ class ReceptionAnswerPath:
                      + ', ' + person.email for person in mailed[:8]]
             lines = [unit + ' — ажилтнуудын сургуулийн имэйл: ' + items[0]] + ['• ' + item for item in items[1:]]
             return reply('\n'.join(lines), 'staff', 'reception_office_email')
+        if intent in ('office_after_break', 'office_in_break'):
+            return self._break_reply(query, intent, value, now, reply, missing)
         if intent.startswith('office_'):
             found = self._service(value)
             rooms = self._purpose_rooms(value) if found is None and intent == 'office_floor' else []
@@ -4830,6 +4903,11 @@ class ReceptionAnswerPath:
             of_year = re.search(r'(20\d\d)\s*[-–—]\s*20\d\d\s+оны', str(query))
             if of_year and (int(of_year.group(1)) != self.tables.term_start.year or self.tables.term_start.month < 8):
                 return missing('reception_calendar_unknown')
+            if isinstance(now, datetime) and now.date() > self.tables.term_end and re.search(r'эхл|эхэлнэ|эхэлдэг', _key(value)) and not of_year \
+                    and not re.search(r'(?<!\w)(?:намрын|1-р|нэгдүгээр)\s+улир', _key(query)):
+                # Asked after the term («хичээл хэдний өдөр эхлэх вэ» on 2 January) it is the next one: the past term's days were no answer.
+                return reply('Ресепшний хуанлид дараагийн улирлын огноо бүртгэгдээгүй; энэ улирлын хичээл ' + self.tables.term_end.isoformat()
+                             + '-нд дууссан. Яг хугацааг тодруулах газар: ' + self._training_office_text() + '.', 'timetable', 'reception_term_break')
             return reply('Ресепшний хуваарийн хүснэгтэд бүртгэсэн энэ улирлын хугацаа: '
                          + self.tables.term_start.isoformat() + '-оос ' + self.tables.term_end.isoformat()
                          + ' хүртэл. Шалгалт, амралтын өдрийг сургалтын албанаас тодруулна уу.',

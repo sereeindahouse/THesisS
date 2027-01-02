@@ -20,6 +20,8 @@ _FILLER = re.compile(r'(?<!\w)(?:сн\s+уу|sn\s+uu|за|зза|ok|okay|ок|о
 _SCHOOL = re.compile(r'сургууль|сургалт|коллеж|шмтк|элсэ|төлбөр|хичээл|шалгалт|багш|анги|тэнхим|мэргэж|номын|санхүү|алба|өрөө|давхар|хуваар|'
                      r'төгсөгч|хүүхэд|хүүхд|солилц|ярилцлага|дотуур|байранд|эчнээ|дадлага|оюутан|клуб|дугуйлан|захирал|тэтгэлэг|хөтөлбөр|олимпиад|эссэ|тодорхойлолт|диплом|баримт|бичиг|дүн|амар|амра|завсарла|school|college|teacher|major|exam|tuition|library|lesson')
 _WHOM = re.compile(r'(?<!\w)(?:хэнд|хэнтэй|хэнээс|хаана|хаашаа|өөр\s+утас)(?!\w)')
+# A second sentence in English that asks something: «Do you speak English? I want to know what majors your college has.» (1/2).
+_ENGLISH_ASK = re.compile(r'\b(?:what|which|where|when|how|who|whose|want|need|tell|looking|interested|information)\b', re.I)
 _ASKS = re.compile(r'(?<!\w)(?:хэзээ|хаана|хэдэн|хэд|яаж|хэрхэн|хэн|ямар|аль|юу|вэ|бэ|уу|үү|юу)(?!\w)|\?')
 
 _WHO = re.compile(r'(?<!\w)(?:чи|та|энэ\s+чинь|нөгөө\s+талд|надтай)(?!\w)(?:\s+\w+){0,3}?\s+(?:(?:хүн|робот|бот|программ?|машин|хиймэл\s+оюун(?:\s+ухаан)?)\s+'
@@ -109,7 +111,7 @@ def kind_of(*texts, sure=True):
         if 1 < len(parts) <= 4:
             kinds = [kind_of(part.rstrip(' ?!.')) for part in parts]
             strong = {kind for kind in kinds if kind in ('language', 'robot', 'abilities', 'robot_abilities')}
-            if len(strong) == 1 and not any(not kind and (_ASKS.search(_plain(part) + ('?' if '?' in part else '')) or _WANTS.search(_plain(part))) for kind, part in zip(kinds, parts)):
+            if len(strong) == 1 and not any(not kind and (_ENGLISH_ASK.search(part) or _ASKS.search(_plain(part) + ('?' if '?' in part else '')) or _WANTS.search(_plain(part))) for kind, part in zip(kinds, parts)):
                 return strong.pop()
     return ''
 

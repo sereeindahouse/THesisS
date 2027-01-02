@@ -77,6 +77,7 @@ Examples:
 talk: «сургалтын төлбөр хэд вэ» → answered. message: «хувааж болох уу» → question: «Сургалтын төлбөрийг хувааж төлж болох уу?»
 talk: «Япон руу дадлагаар явдаг уу» → answered. message: «хэдэн хоног» → question: «Японд хийх дадлага хэдэн хоног үргэлжилдэг вэ?»
 talk: «механикийн тэнхимийн эрхлэгч хэн бэ» → Хүн1. message: «өрөө нь» → question: «Хүн1 багшийн өрөө хаана байдаг вэ?»
+message: «Do you speak English? What majors do you have?» or «この学校について教えてください» → question, in Mongolian: «Ямар мэргэжлээр суралцах вэ?», «Энэ сургуулийн талаар танилцуулна уу»
 message: «manai huu 10 r angi tugsuh gej bga yaj oruulah ve bas tulbur ni» → questions: «10-р анги төгссөн сурагч яаж элсэх вэ?», «Сургалтын төлбөр хэд вэ?»
 talk: a long answer. message: «ойлгосонгүй товчхон» → about_answer, short
 talk: «дахин шалгалт төлбөртэй юу» → not found. message: «hezee» → question: «Дахин шалгалт хэзээ болдог вэ?»

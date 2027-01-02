@@ -14,8 +14,8 @@ SCHOOL = (
     ('Сургууль хэдэн цагаас хэдэн цаг хүртэл ажилладаг вэ?', 'Сургууль хэдэн цагаас хэдэн цаг хүртэл ажилладаг вэ?'),
     ('Сургууль бямба, ням гарагт ажилладаг уу?', 'Сургууль бямба гарагт ажилладаг уу?'),
     ('Цайны цаг хэдээс хэд хүртэл вэ (бүх алба, оюутнууд)?', 'Цайны цаг хэдэн цагт вэ?'),
-    ('Энэ улирлын хичээл хэзээ эхэлж, хэзээ дуусах вэ, амралт хэзээ эхлэх вэ?', 'Энэ улирлын хичээл хэзээ дуусах вэ?'),
-    ('Дараагийн (хаврын) улирал хэзээ эхлэх вэ, амралт хэзээ дуусах вэ?', 'Хаврын улирал хэзээ эхлэх вэ?'),
+    ('Энэ улирлын хичээл хэзээ дуусах вэ, амралт хэзээ эхлэх вэ?', 'Энэ улирлын хичээл хэзээ дуусах вэ?'),
+    ('Дараагийн улирлын хичээл хэдний өдөр эхлэх вэ, амралт хэзээ дуусах вэ?', 'Хаврын улирал хэзээ эхлэх вэ?'),
     ('Сургуульд ямар ямар анги, бүлэг байдаг вэ?', 'Ямар ангиуд байдаг вэ?'),
 )
 OFFICE = (
@@ -64,6 +64,13 @@ def wordings(tables):
 def offered(tables, answers):
     """[(id, question), …] of the wordings that ``answers`` (a wording → whether the tables answer it) accepts."""
     return [(PREFIX + query, asked) for asked, query in wordings(tables) if answers(query)]
+
+
+def copied(text):
+    """The tables' wording behind an offered question that the model wrote out instead of naming its number, or '': «Энэ улирлын хичээл
+    хэзээ дуусах вэ, амралт хэзээ эхлэх вэ?» was searched as written and got «олдсонгүй» (1/2)."""
+    bare = lambda one: re.sub(r'\W+', ' ', one).casefold().strip()
+    return next((query for asked, query in SCHOOL if bare(text) in (bare(asked), bare(re.sub(r'\([^)]*\)', ' ', asked)))), '')
 
 
 def query_of(name):

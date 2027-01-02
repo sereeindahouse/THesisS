@@ -218,5 +218,21 @@ class PointTests(unittest.TestCase):
         self.assertFalse(same_text(LIST, SECTIONS[0].text))
 
 
+class PlainWordsTests(unittest.TestCase):
+    def test_not_understood_after_a_request_in_mongolian(self):
+        # After an answer: «монголоор хариулаач, сайн ойлгосонгүй» was looked up as a question of its own (1/2).
+        self.assertEqual(act_of('монголоор хариулаач, сайн ойлгосонгүй').kind, 'meaning')
+        self.assertIsNone(act_of('Гэрээгээ ойлгосонгүй, хэнээс асуух вэ?'))
+
+    def test_an_earlier_matter_by_its_name(self):
+        act = act_of('за баярлалаа, жоохон гайгүй боллоо. үндсэн үнэмлэхний юмыг дахиад товчхон хэлчих')
+        self.assertEqual((act.kind, act.rest, act.then), ('recall', 'үндсэн үнэмлэхний', 'short'))
+        self.assertEqual(act_of('үнэмлэхний талаар дахиад хэлээч').then, 'again')
+        talk = Talk([Entry(asked='оюутны үнэмлэхээ гээчихлээ яах вэ', read='Оюутны үнэмлэхээ гээгдүүлсэн бол яах вэ?'), entry('номын сан хэдэн цагт хаадаг вэ', 'Номын сан 08:00–18:00.')])
+        self.assertEqual(talk._recall(act, talk.entries[-1])['ask'], 'Оюутны үнэмлэхээ гээгдүүлсэн бол яах вэ?')       # not found then: said again, not the library
+        for own in ('Сургуулийн тухай товчхон хэлээч', 'элсэлтийн талаар хэлээч', 'тэр юмыг дахиад хэлээч'):
+            self.assertNotEqual(getattr(act_of(own), 'kind', None), 'recall', own)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -53,5 +53,14 @@ class ReadTests(unittest.TestCase):
             self.assertIsNone(message_parts.read(text), text)
 
 
+class CalledTests(unittest.TestCase):
+    def test_whom_the_visitor_speaks_to_is_no_question(self):
+        import message_parts
+        self.assertEqual(message_parts.read('Амралтын өдрүүд дуусаад хэдний өдрөөс ажиллах вэ, миний охин?').questions, ['Амралтын өдрүүд дуусаад хэдний өдрөөс ажиллах вэ'])
+        self.assertEqual(len(message_parts.read('Төлбөр хэд вэ, миний охин сурч болох уу?').questions), 2)
+        self.assertEqual(message_parts.opening('чи өөрөө юу гэж бодож байна, япон явах нь дээр үү'), 'япон явах нь дээр үү')
+        self.assertEqual(message_parts.opening('чи юу гэж бодож байна?'), 'чи юу гэж бодож байна?')
+
+
 if __name__ == '__main__':
     unittest.main()

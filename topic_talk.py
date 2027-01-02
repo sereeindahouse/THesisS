@@ -15,6 +15,8 @@ No model and no facts here: only wordings.
 from pathlib import Path
 import re
 import sqlite3
+import near_answer
+from question_planner import CLASS_ALIASES
 
 ADMISSION, OLYMPIAD, SCHOLARSHIP, CLUB, CANTEEN, DORMITORY, STUDY, PAPER, FEE = (
     'admission', 'olympiad', 'scholarship', 'club', 'canteen', 'dormitory', 'study', 'paper', 'fee')
@@ -355,7 +357,11 @@ class Gaps:
          'номын сан', ('ном зээл', 'уншигчийн карт', 'номын сангийн карт')),
         # 12/27 (round4.json): borrowing itself, the day marks come out, a lost student card, papers of earlier years, word to parents.
         (r'(?<!\w)ном(?:ыг|оо)?\s+(?:гэрт(?:ээ)?\s+|гэрлүү\w*\s+|гэр\s+лүү\w*\s+)?(?:авч|зээлж|зээлээд|аваад)(?:\s+(?:явж|яваад|унших|уншиж))?\s+(?:болох|болно|болдог|өгдөг|гар)', None, 'номын сан', ('ном зээл', 'номын сангийн карт')),
-        (r'улирл\w*\s+(?:шалгалтын\s+)?дүн(?:\s+нь)?\s+(?:хэзээ|хэдэнд)\s+гар', None, 'дүн', ()),
+        # «Улсын сургууль уу, хувийн уу?» got a soil mechanics olympiad out of a page (1/2).
+        (r'(?<!\w)(?:улсын|төрийн|хувийн)\s+(?:өмчийн\s+|хэвшлийн\s+)?(?:сургууль|коллеж)\s+(?:юм\s+)?(?:уу|юу)|(?<!\w)(?:улсын|төрийн|хувийн)\s+(?:юу|уу),?\s+(?:эсвэл\s+)?(?:улсын|төрийн|хувийн)', None, 'сургуулийн өмч',
+         ('хувийн хэвшлийн сургууль', 'хувийн сургууль', 'төрийн өмчийн сургууль')),
+        # «Намрын улирлын дүн нь гарсан уу» got a tree-planting news item (1/2).
+        (r'улирл\w*\s+(?:шалгалтын\s+|хичээлийн\s+)?дүн(?:\s+нь)?\s+(?:(?:хэзээ|хэдэнд|одоо|аль\s+хэдийн)\s+)?гар|улирл\w*\s+(?:шалгалтын\s+|хичээлийн\s+)?дүн\w*\s+(?:нь\s+)?(?:хаана|хаанаас|яаж|хэрхэн)\s+(?:хар|үз|мэд|шалг)', None, 'дүн', ()),
         (r'үнэмлэх\w*\s+(?:\S+\s+){0,3}?(?:хая|дахин|нөхөж)', None, 'оюутны үнэмлэх', ('үнэмлэх дахин',)),
         (r'(?:өмнөх|өнгөрсөн)\s+(?:жил|он)\w*\s+(?:элсэлтийн\s+)?шалгалт\w*\s+(?:материал|даалгавар|асуулт)', None, 'шалгалт', ('жишиг даалгавар', 'даалгаврын сан')),
         (r'(?:тасл|тасал|хоцр|ирэхгүй|ирц)\w*\s+(?:\S+\s+){0,3}?(?:бидэнд|эцэг\s+эх\w*|ээж\s+аав\w*|надад|гэрийнх\w*)\s+(?:\S+\s+)?(?:мэдэгд|хэл|дуулга)', None, 'ирц', ('эцэг эхэд мэдэгд',)),
@@ -396,6 +402,8 @@ class Gaps:
         plain = _plain(text)
         if not plain or len(plain) > 200:
             return None
+        if near_answer.takes_trainees(text):        # a firm's wish is the career office's, not the students' own practice (1/2)
+            return dict(message='Энэ талаар мэдээлэл олдсонгүй.', hint='дадлага')
         for pattern, topics, hint, _ in self.rows:
             if (topics is None or topic in topics) and pattern.search(plain):
                 return dict(message='Энэ талаар мэдээлэл олдсонгүй.', hint=hint)
@@ -426,6 +434,10 @@ class Gaps:
             if name not in self.groups and (joined or code.group(1) != 'би') and (
                     code.group(1).upper() in known or joined and (re.search(r'(?<!\w)анги', plain) or len(plain) <= 5)):
                 return dict(message=f'{name} гэсэн анги хуваарьт алга. Ангийн кодууд: ' + ', '.join(self._codes()) + '.', hint='анги')
+        # «C-22-ийн хуваарийг хаанаас харах вэ»: no code of this school looks like it, the real ones help (1/2).
+        odd = re.search(r'(?<![\w-])([a-zа-яөү]{1,3})-(\d{1,2})(?!\d)(?=\W*(?:-?\s?(?:ийн|ын|н))?\s*(?:анги|хуваар))', plain) if self.groups else None
+        if odd and odd.group(1).upper() not in ('N', 'JLPT', *CLASS_ALIASES) and odd.group().upper() not in self.groups and not re.search(r'өрөө|тоот', plain):
+            return dict(message=f'{odd.group().upper()} гэсэн анги хуваарьт алга. Ангийн кодууд: ' + ', '.join(self._codes()) + '.', hint='анги')
         return None
 
     def _codes(self):

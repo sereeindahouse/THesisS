@@ -131,7 +131,7 @@ class Rules:
             named = re.compile('(?:' + rule['named'] + r')\w*')
             if named.search(said) and all(named.fullmatch(word) or word == 'оюутан' for word in rest):
                 return self._whole(rule)
-        if len(rest) > 2 or re.search(r'зөвл', said) or any(re.search(rule['named'], said) for rule in self.rules):
+        if len(rest) > 2 or re.search(r'зөвл|хүсэлт|(?<!\w)(?:хэрхэн|яаж)(?!\w)', said) or any(re.search(rule['named'], said) for rule in self.rules):
             return None
         name = ' '.join(rest)
         if not name and graded:             # «буруу байна, журам байгаа, харуул» after how students are graded

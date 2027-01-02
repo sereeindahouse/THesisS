@@ -455,5 +455,21 @@ class AskedLineFirst(unittest.TestCase):
         self.assertEqual(self.first('Карьерын албаны сонгон шалгаруулалт яаж явагддаг вэ?', text), 'Сонгон шалгаруулалт:')
 
 
+class EitherOrTests(unittest.TestCase):
+    def test_an_area_card_is_one_line(self):
+        self.assertIn('Нийт талбай: 1004.7 м²', clean_text('Биеийн тамирын хичээл, секц зохион байгуулдаг.\n1004.7\nм² нийт талбай'))
+
+    def test_an_either_or_question_gets_no_yes(self):
+        from answer_presentation import drop_yes
+        text = 'Тийм. ЕБС-ийн 9-р ангийн сурагчдад зориулж олимпиад зохиодог.'
+        self.assertEqual(drop_yes('Оюутнууд оролцож болох уу эсвэл зөвхөн 9-р ангийнхан уу?', text), text[6:])
+        self.assertEqual(drop_yes('Олимпиад зохиодог уу?', text), text)
+
+    def test_the_line_of_another_language_is_not_lifted(self):
+        from answer_presentation import asked_line_first
+        text = ('Клуб, дугуйлан:\n• Соёл: Номын клуб, Япон хэлний клуб\n• Механик инженерийн тэнхим: NewRobo клуб, CAD CAM нэмэлт сургалт\n• Спорт: Сагсан бөмбөг')
+        self.assertEqual(asked_line_first('Япон хэлний нэмэлт дугуйлан байдаг уу?', text), text)
+
+
 if __name__ == '__main__':
     unittest.main()

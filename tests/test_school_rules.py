@@ -42,6 +42,8 @@ class RuleTests(unittest.TestCase):
         told = self.rules.find('ирцийн журам харуулаач')
         self.assertEqual(told['reason'], 'rule_not_published')
         self.assertTrue(told['offers'])
+        for how in ('Чөлөөг хэрхэн авах журамтай вэ?', 'чөлөөний хүсэлтийг журмаар яаж гаргах вэ'):       # how to get leave is the office's matter (1/2)
+            self.assertIsNone(self.rules.find(how), how)
 
     def test_a_letter_a_retake_and_a_missed_lesson(self):
         self.assertIn('A дүн бол 90–94 оноо', self.rules.find('A авахад хэдэн оноо хэрэгтэй')['answer'])

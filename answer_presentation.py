@@ -272,6 +272,8 @@ def clean_text(text, *, keep_website_hours=True):
     text = _HEADING_TWICE.sub(lambda m: '' if m['h'][:1].isupper() else m.group(0), text)
     text = _sentence_case(text)
     text = _numbered(text)
+    # «1004.7 / м² нийт талбай» under the gym: one line (1/2).
+    text = re.sub(r'(?m)^[ \t]*(\d[\d.,]*)[ \t]*\n[ \t]*(м²|м2|га)[ \t]+(\S[^\n]{2,40})$', lambda m: m[3][:1].upper() + m[3][1:] + ': ' + m[1] + ' ' + m[2], text)
     text = _stat_cards(text)
     text = _drop_labels(text)
     text = re.sub(r'[ \t]{2,}', ' ', text)
@@ -396,7 +398,8 @@ def drop_yes(query, text):
     («Нийтийн хоолны газрын талаар») that word answers nothing, so it goes and the sentences stay. «Үгүй.»
     always stays: without it the rest would read as a yes (code review, 11/25)."""
     if (not isinstance(text, str) or not isinstance(query, str) or not _CYRILLIC.search(query)
-            or _YES_NO_ASKED.search(query.casefold())):
+            # «… оролцож болох уу эсвэл зөвхөн 9-р ангийнхан уу» is no yes/no question (1/2).
+            or _YES_NO_ASKED.search(query.casefold()) and not re.search(r'(?<!\w)эсвэл(?!\w)', query.casefold())):
         return text
     opened = re.match(r'Тийм[.!]\s+(?=\S)', text)
     return _cap(text[opened.end():]) if opened else text
@@ -469,6 +472,10 @@ def asked_line_first(query, text):
     if len(hits) != 1 or told[hits[0]] != set(nouns):
         return text
     line = lines[hits[0]]
+    # «Япон хэлний нэмэлт дугуйлан»: the line with «нэмэлт сургалт» speaks of no Japanese, another line does (1/2).
+    common = [word for word in _nouns(query)[0] if _EVERYWHERE.match(word) and not _held(word, opened) and not _held(word, _keys(line))]
+    if any(_held(word, _keys(lines[index])) for word in common for index in told if index != hits[0]):
+        return text
     if label and not re.match(r'[^\W\d_][^:.\n]{2,40}:\s+\S', line.strip()):
         return text
     if expected_value(query) is not None and (value_supported(query, opening) or not value_supported(query, line)):

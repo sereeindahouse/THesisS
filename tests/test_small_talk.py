@@ -202,5 +202,11 @@ class ShorterTests(unittest.TestCase):
         self.assertIn('Цахилгаан', told)
 
 
+class AnotherLanguageTests(unittest.TestCase):
+    def test_a_question_after_the_language_is_not_lost(self):
+        self.assertEqual(small_talk.kind_of('Hello, do you speak English? I want to know what majors your college has.'), '')
+        self.assertEqual(small_talk.kind_of('Hello! Do you speak English?'), 'language')
+
+
 if __name__ == '__main__':
     unittest.main()

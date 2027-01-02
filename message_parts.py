@@ -51,9 +51,13 @@ class Message:
     story: list = field(default_factory=list)         # what was only told
 
 
+# «чи өөрөө юу гэж бодож байна, 5 жил сураад япон явах нь дээр үү»: the question is what follows (1/2).
+_WHAT_YOU_THINK = re.compile(r'^(?:чи|та)\s+(?:өөрөө\s+)?(?:юу\s+гэж|яаж|ямар)\s+бод(?:ож\s+байна|дог|ох)(?:\s+(?:вэ|бэ|даа))?[\s,.?!]+(?=\S+\s+\S+)', re.I)
+
+
 def opening(text):
     """The message without «өө тийм үү», «за ойлголоо», when a question is left after it."""
-    text = str(text or '').strip()
+    text = _WHAT_YOU_THINK.sub('', str(text or '').strip())
     cut = _OPENING.match(text)
     left = text[cut.end():].strip() if cut else text
     return left if len(left.split()) >= 2 else text
@@ -95,6 +99,10 @@ def _either_or(words, rest):
         or not _CLOSED.fullmatch(here) and end <= 1 and not re.search(r'(?:байгаа|бий|тай|тэй|той|гүй)$', here)
 
 
+# «… хэдний өдрөөс ажиллах вэ, миний охин?»: whom the visitor speaks to, no second question (1/2: it was answered with the fee's discount).
+_CALLED = re.compile(r'(?:миний|хонгор)\s+(?:охин|хүү|дүү|хүүхэд)|(?:охин|хүү|дүү|хүүхэд)\s+(?:минь|мину)')
+
+
 def clauses(text):
     """[(words as written, kind)] with kind 'question', 'request' or 'told'."""
     tokens = str(text or '').split()
@@ -118,7 +126,7 @@ def clauses(text):
         if not word:
             continue
         if re.search(r'[?？]\W*$', token):
-            close(index + 1, 'told' if found and not _has_wh(here) and _PLANS.search(' '.join(here)) else 'question')
+            close(index + 1, 'told' if found and not _has_wh(here) and (_PLANS.search(' '.join(here)) or _CALLED.fullmatch(' '.join(here))) else 'question')
             continue
         if re.search(r'[.!…]\W*$', token) and len(word) >= 3 and rest and not word.isdigit() and not re.fullmatch(r'[a-zа-яөүё]\.[a-zа-яөүё-]+', word):
             close(index + 1)

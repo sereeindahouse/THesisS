@@ -113,7 +113,7 @@ _OPEN = re.compile(r'(?:(?:за|тэгвэл|тэгээд|тэр|нь|чинь|�
                    r'(?:\s+(?:вэ|бэ|юм|уу|үү|юу|байдаг|байна|болох|нь|хэрэгтэй|ёстой|дээр|зүгээр))*')
 _WHO_DOES = re.compile(r'(?:(?:за|тэгвэл|тэр|энэ)\s+)*(?:үүнийг|энийг|тэрийг|түүнийг|(?:энэ|тэр)\s+(?:асуудлыг|ажлыг)|үүнд)\s+хариуц\w+(?:\s+(?:хүн|багш|ажилтан))?(?:\s+нь)?\s+(?:хэн|аль)(?:\s+(?:вэ|бэ|юм))*')
 _WHY = re.compile(r'(?:(?:за|харин|тэр|энэ|тэгээд|тэгвэл|нь)\s+)*яагаад(?:\s+(?:вэ|бэ|ийм|тийм|гэж|юм|нь|тэгдэг|ингэдэг|байдаг|байхгүй|уу))*')
-_MEANING = re.compile(r'(?:би\s+)?(?:сайн\s+|юу\s+ч\s+|нээх\s+)?ойлго(?:сонгүй|хгүй|дохгүй|ж\s+чадсангүй|ж\s+өгсөнгүй)\w*(?:\s+(?:байна|бна|юм|шүү|дээ|ээ|л))*(?:\s+(?:тайлбарла\w*|хэлээч))?(?:\s+өгөөч)?|'
+_MEANING = re.compile(r'(?:би\s+)?(?:(?:монголоор|энгийнээр|өөрөөр)\s+(?:хариул|хэл|тайлбарла)\w*(?:\s+өгөөч)?\s+)?(?:сайн\s+|юу\s+ч\s+|нээх\s+)?ойлго(?:сонгүй|хгүй|дохгүй|ж\s+чадсангүй|ж\s+өгсөнгүй)\w*(?:\s+(?:байна|бна|юм|шүү|дээ|ээ|л))*(?:\s+(?:тайлбарла\w*|хэлээч))?(?:\s+өгөөч)?|'
                       r'(?:(?:энэ|тэр|дээрх|үүний|энэний)(?:\s+(?:чинь|нь))?\s+)?юу\s+гэсэн\s+(?:үг|утгатай)(?:\s+(?:вэ|бэ|юм))*')
 _HOW = re.compile(r'(?:(?:за|харин|тэр|тэгээд|тэгвэл|тэгэхээр)\s+)*(?:яаж|хэрхэн)(?:\s+(?:вэ|бэ|тэгэх|ингэх|явдаг|хийх|хийдэг|болох|авах))*')
 _THEN = re.compile(r'(?:(?:за|харин|тэр|тэгээд|түүний|үүний|тэрний|энэний)\s+)*(?:(?:дараа|дараагаар)(?:\s*нь)?|дараагийн\s+(?:алхам|шат)(?:\s+нь)?|(?:цаашаа|цааш)(?:\s+нь)?(?=\s+(?:юу|яах|яадаг)))'
@@ -173,6 +173,10 @@ def act_of(text):
         return Act('yes')
     if said in _NO:
         return Act('no')
+    # «(за баярлалаа, …) үнэмлэхний юмыг дахиад товчхон хэлчих»: an earlier matter by its name, not the last reply once more (1/2).
+    named = re.fullmatch(r'(?:.*?(?:баярлалаа|боллоо|ойлголоо)\s+)?(?P<matter>\S+(?:\s+\S+)?)\s+(?:юмыг|юмаа|тухай|талаар|талаарх|тухайгаа)\s+(?P<how>(?:дахиад|дахин|ахиад)\s+(?:(?:товч|богино)\w*\s+)?)хэл\w*(?:\s+өг\w*)?', said)
+    if named and not any(pattern.fullmatch(word) for word in named['matter'].split() for pattern in _WORDS.values()) and not re.match(r'(?:энэ|тэр|үүний|түүний|энэний|тэрний)(?!\w)', named['matter']):
+        return Act('recall', rest=named['matter'], then='short' if re.search(r'товч|богино', named['how']) else 'again')
     earlier = _EARLIER.search(said)
     if earlier:
         left, kinds, matter = (said[:earlier.start()] + ' ' + said[earlier.end():]).split(), [], []
@@ -837,6 +841,10 @@ class Talk:
                 return dict(ask=field, of=named)
         found = max(((told(one), index, one) for index, one in enumerate(self.entries) if one.answered), key=lambda row: row[:2], default=None)
         found = found[2] if found and found[0] else None
+        if found is None and act.then and nouns:      # «үнэмлэхний юмыг дахиад хэлчих»: nothing was found on it then, and that is said again (1/2)
+            unfound = next((one for one in reversed(self.entries) if not one.answered and all(_held(word, _keys(one.asked + ' ' + one.read)) for word in nouns)), None)
+            if unfound is not None:
+                return dict(ask=unfound.read or unfound.asked, of=None)
         if found is None or asking and not (field and len(words) <= 5):
             return dict(ask=act.rest, of=None)          # «түрүүн асуусан барилгын тэнхимийн эрхлэгч нь хэн юм бэ» asks it whole
         if field:
