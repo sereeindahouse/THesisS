@@ -29,6 +29,6 @@
       "statusBar.foreground": "#FFFFFF",
       "activityBar.activeBorder": "#88D4BB"
     },
-    "window.title": "[THesisS · I] I · Бодит байдлыг шалгасан: энгийн яриаг таньж хариулдаг болсон, олон хүн зэрэг асуухад… ${separator} ${dirty}${activeEditorShort}"
+    "window.title": "[THesisS · I] I · Чатын хариултыг сайжруулав: амралт, улирал, компанийн асуултууд зассан (01/02, хөгж… ${separator} ${dirty}${activeEditorShort}"
   }
 }
